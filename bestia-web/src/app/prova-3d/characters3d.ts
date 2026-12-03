@@ -1,0 +1,366 @@
+/**
+ * Prova dei personaggi 3D: un corpo vestito con scheletro, una testa unica per tutti
+ * e accessori rigidi agganciati alla testa. I file escono da `avatar-pipeline/3d`.
+ */
+import * as THREE from "three";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+
+export const BODIES = ["body_base", "body_suit", "body_giubbotto", "body_muscoli", "body_tunica", "body_suora"] as const;
+export type BodyId = (typeof BODIES)[number];
+/** Skin: stesso modello, texture diversa (da `avatar-pipeline/3d/skin.mjs`). */
+export const SKINS = [
+  { id: "palermo", label: "Palermo", body: "body_base" },
+  { id: "nostalgia", label: "Nostalgia", body: "body_base" },
+  { id: "homeless", label: "Homeless", body: "body_base" },
+] as const satisfies readonly { id: string; label: string; body: BodyId }[];
+export type SkinId = (typeof SKINS)[number]["id"];
+
+export interface Look {
+  body: BodyId;
+  /** Solo per il corpo a cui appartiene; null = texture originale. */
+  skin: SkinId | null;
+  hair: HairId | null;
+  hat: HatId | null;
+  glasses: GlassesId | null;
+  /** Colore dei capelli; null = naturale. */
+  hairHex: string | null;
+}
+
+/** Animazioni (nomi di Meshy) fatte solo sul corpo base. */
+export const CLIPS = [
+  { id: "Chair_Sit_Idle_M", label: "Attesa" },
+  { id: "Chair_Sit_Idle_F", label: "Attesa 2" },
+  { id: "Stand_Wave_and_Sit_Down", label: "Saluta" },
+  { id: "Sit_Cheer_with_Left_Hand", label: "Esulta" },
+  { id: "Sitting_Clap", label: "Applaude" },
+  { id: "Sit_Hands_on_Head_Lean_Back", label: "Mani in testa" },
+  { id: "Seated_Fist_Pump", label: "Pugno" },
+  { id: "Stand_Cheer_and_Sit_Down", label: "In piedi!" },
+  { id: "Sit_Thumbs_Up_Right", label: "Pollice" },
+  { id: "Sit_Finger_Wag_No", label: "No no" },
+  { id: "Sit_Shout_Hands_on_Mouth", label: "Urla" },
+  { id: "Sitting_Answering_Questions", label: "Chiacchiera" },
+  { id: "Sit_and_Drink", label: "Beve" },
+  { id: "Sit_and_Doze_Off", label: "Si appisola" },
+  { id: "Sit_on_Chair_Arms_Crossed", label: "Braccia conserte" },
+  { id: "Sit_Dodge", label: "Schiva" },
+  { id: "Angry_To_Tantrum_Sit", label: "Scenata" },
+] as const;
+/** Pose d'attesa: si ripetono, e ogni personaggio torna alla sua. */
+export const IDLES: readonly string[] = [CLIPS[0].id, CLIPS[1].id];
+export const IDLE = CLIPS[0].id;
+/** Si alza e finisce per terra: non va bene seduti al tavolo. */
+export const FLOOR: string = "Angry_To_Tantrum_Sit";
+
+/** Dove sta la testa sul corpo in T-pose (metri) e gli accessori rispetto alla testa. */
+const HEAD = { position: [0, 1.54, 0.0], scale: 0.338 } as const;
+export const HAIRS = {
+  hair: { label: "Corti", position: [0, 0.14, -0.07], rotation: [0, 0, 0], scale: [0.92, 0.86, 1.07] },
+  hair_long: { label: "Lunghi", position: [0, -0.195, -0.07], rotation: [0, 0, 0], scale: [1.73, 1.77, 2.15], flatNape: true },
+} satisfies Record<string, Piece>;
+/**
+ * `covers`: sopra questa altezza (unità della testa) il cappello copre e i capelli non si disegnano;
+ * "all" = niente capelli (cappucci).
+ */
+export const HATS = {
+  hat: { label: "Cowboy", position: [0, 0.36, -0.02], rotation: [-0.08, 0, 0], scale: [1.5, 1.35, 1.5], covers: 0.18 },
+  hat_velo: { label: "Velo", position: [0, -0.235, -0.085], rotation: [0, 0, 0], scale: [1.7, 1.594, 1.4], covers: "all", flatNape: true },
+  hat_lupo: { label: "Lupo", position: [0, -0.1, -0.05], rotation: [0, 0, 0], scale: [1.85, 1.9, 1.85], covers: "all", flatNape: true },
+} satisfies Record<string, Piece & { covers: number | "all" }>;
+export const GLASSES = {
+  glasses_sun_black: { label: "Da sole", position: [0, 0.01, 0.12], rotation: [0, 0, 0], scale: [0.8, 0.8, 0.6] },
+} satisfies Record<string, Piece>;
+export type HairId = keyof typeof HAIRS;
+export type HatId = keyof typeof HATS;
+export type GlassesId = keyof typeof GLASSES;
+interface Piece {
+  label: string;
+  position: readonly number[];
+  rotation: readonly number[];
+  scale: readonly number[];
+  /** Copre la nuca: il cranio si appiattisce per non spuntare da sotto. */
+  flatNape?: boolean;
+}
+const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T & string)[];
+
+interface Assets {
+  skins: Map<SkinId, THREE.Texture>;
+  bodies: Record<BodyId, THREE.Group>;
+  /** Animazioni adattate al corpo (calcolate la prima volta che servono). */
+  clips: (body: BodyId) => THREE.AnimationClip[];
+  /** Testa e capelli, tagliati se il cappello li copre. */
+  head: (hat: HatId | null, hair: HairId | null) => THREE.Group;
+  hair: (id: HairId, hat: HatId | null) => THREE.Group | null;
+  piece: (id: HatId | GlassesId) => THREE.Group;
+}
+
+export async function loadAssets(): Promise<Assets> {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const get = (n: string) => loader.loadAsync(`/prova3d/${n}.glb`);
+  const table: Record<string, Piece> = { ...HAIRS, ...HATS, ...GLASSES };
+  const [[clips, clips2, clips3, head], pieceFiles, bodyFiles] = await Promise.all([
+    Promise.all(["clips", "clips_2", "clips_3", "head"].map(get)),
+    Promise.all(keys(table).map(get)),
+    Promise.all(BODIES.map(get)),
+  ]);
+  const bodies = Object.fromEntries(BODIES.map((id, i) => [id, bodyFiles[i].scene])) as Record<BodyId, THREE.Group>;
+  const baseClips = [...clips.animations, ...clips2.animations, ...clips3.animations];
+  const perBody = new Map<BodyId, THREE.AnimationClip[]>([["body_base", baseClips]]);
+  const textures = new THREE.TextureLoader();
+  const skins = new Map(
+    await Promise.all(
+      SKINS.map(async ({ id }) => {
+        const t = await textures.loadAsync(`/prova3d/skin_${id}.webp`);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        return [id, t] as const;
+      }),
+    ),
+  );
+  const pieces = new Map(keys(table).map((id, i) => [id, pieceFiles[i].scene]));
+  for (const [id, scene] of pieces) place(scene, table[id]);
+  const cuts = new Map<string, THREE.Group>();
+  let flatHead: THREE.Group | undefined;
+  const cut = (key: string, src: THREE.Group, y: number) => {
+    let g = cuts.get(key);
+    if (!g) cuts.set(key, (g = cutAbove(src, y)));
+    return g;
+  };
+  for (const g of [...bodyFiles, ...pieceFiles, head])
+    g.scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = o.material as THREE.MeshStandardMaterial;
+      m.metalness = 0;
+      m.roughness = 0.75;
+      if (m.map) m.map.anisotropy = 4;
+      // Il riquadro dello scheletro a riposo non segue l'animazione: niente scarto fuori campo.
+      o.frustumCulled = !(o instanceof THREE.SkinnedMesh);
+    });
+  // La testa è un po' più rosa delle braccia: si schiarisce verso lo stesso tono.
+  head.scene.traverse((o) => {
+    if (o instanceof THREE.Mesh) (o.material as THREE.MeshStandardMaterial).color.setRGB(1.05, 1.16, 1.12);
+  });
+  const seatY = baseClips.find((c) => c.name === IDLE)!.tracks.find((t) => t.name === "Hips.position")!.values[1];
+  for (const c of baseClips) centerOnSeat(c, seatY);
+  return {
+    skins,
+    bodies,
+    clips: (body) => {
+      let list = perBody.get(body);
+      if (!list) perBody.set(body, (list = baseClips.map((c) => retarget(c, bodies.body_base, bodies[body]))));
+      return list;
+    },
+    head: (hat, hair) => {
+      const covers = hat && HATS[hat].covers;
+      const flat = !!((hat && table[hat].flatNape) || (hair && (hat || table[hair].flatNape)));
+      const src = flat ? (flatHead ??= flattenNape(head.scene)) : head.scene;
+      return typeof covers === "number" ? cut(`head ${hat} ${flat}`, src, covers) : src;
+    },
+    hair: (id, hat) => {
+      const covers = hat && HATS[hat].covers;
+      if (covers === "all") return null;
+      const src = pieces.get(id)!;
+      return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers) : src;
+    },
+    piece: (id) => pieces.get(id)!,
+  };
+}
+
+/** Ogni animazione di Meshy siede in un punto e a un'altezza diversi: il bacino parte sempre dallo stesso posto. */
+function centerOnSeat(clip: THREE.AnimationClip, seatY: number) {
+  const hips = clip.tracks.find((t) => t.name === "Hips.position");
+  if (!hips) return;
+  const [x0, y0, z0] = hips.values;
+  const dy = clip.name === FLOOR ? 0 : seatY - y0;
+  for (let i = 0; i < hips.values.length; i += 3) {
+    hips.values[i] -= x0;
+    hips.values[i + 1] += dy;
+    hips.values[i + 2] -= z0;
+  }
+}
+
+function place(o: THREE.Object3D, t: Piece) {
+  o.position.fromArray(t.position as number[]);
+  o.rotation.set(t.rotation[0], t.rotation[1], t.rotation[2]);
+  o.scale.fromArray(t.scale as number[]);
+}
+
+/** Copia della testa con la parte dietro (sopra il collo) schiacciata in avanti; viso e orecchie non cambiano. */
+function flattenNape(src: THREE.Group) {
+  const out = src.clone(true);
+  out.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  out.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = (o.geometry as THREE.BufferGeometry).clone();
+    const from = g.getAttribute("position");
+    const pos = new THREE.BufferAttribute(new Float32Array(from.count * 3), 3);
+    const inverse = o.matrixWorld.clone().invert();
+    for (let i = 0; i < from.count; i++) {
+      v.fromBufferAttribute(from, i).applyMatrix4(o.matrixWorld);
+      const back = THREE.MathUtils.smoothstep(-v.z, 0, 0.4) * THREE.MathUtils.smoothstep(v.y, -0.35, -0.1);
+      v.z *= 1 - 0.4 * back;
+      v.y -= 0.06 * back * Math.max(0, v.y);
+      v.applyMatrix4(inverse).toArray(pos.array, i * 3);
+    }
+    g.setAttribute("position", pos);
+    o.geometry = g;
+  });
+  return out;
+}
+
+/** Copia del modello senza i triangoli sopra `y` (nello spazio del genitore). */
+function cutAbove(src: THREE.Group, y: number) {
+  const out = src.clone(true);
+  out.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  out.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = (o.geometry as THREE.BufferGeometry).clone();
+    const pos = g.getAttribute("position");
+    const idx = g.getIndex()!;
+    const keep: number[] = [];
+    for (let i = 0; i < idx.count; i += 3) {
+      let sum = 0;
+      for (let k = 0; k < 3; k++) sum += v.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(o.matrixWorld).y;
+      if (sum / 3 <= y) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
+    }
+    g.setIndex(keep);
+    o.geometry = g;
+  });
+  return out;
+}
+
+/**
+ * Adatta a un altro corpo un'animazione fatta sul corpo base: stessi nomi delle ossa, ma
+ * orientamenti a riposo un po' diversi. Ogni osso compie nel mondo la stessa rotazione.
+ */
+export function retarget(clip: THREE.AnimationClip, from: THREE.Object3D, to: THREE.Object3D): THREE.AnimationClip {
+  from.updateMatrixWorld(true);
+  to.updateMatrixWorld(true);
+  const diff = (name: string) => {
+    const a = from.getObjectByName(name), b = to.getObjectByName(name);
+    if (!a || !b) return new THREE.Quaternion();
+    return a.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(b.getWorldQuaternion(new THREE.Quaternion()));
+  };
+  const tracks = clip.tracks.map((t) => {
+    const name = t.name.slice(0, t.name.lastIndexOf("."));
+    const out = t.clone();
+    if (t.name.endsWith(".quaternion")) {
+      const parent = from.getObjectByName(name)?.parent;
+      const pre = diff(parent?.name ?? "").invert();
+      const post = diff(name);
+      const q = new THREE.Quaternion();
+      for (let i = 0; i < out.values.length; i += 4) {
+        q.fromArray(t.values, i).premultiply(pre).multiply(post).normalize().toArray(out.values, i);
+      }
+    } else if (t.name.endsWith(".position")) {
+      const k = to.getObjectByName(name)!.position.y / from.getObjectByName(name)!.position.y;
+      for (let i = 0; i < out.values.length; i++) out.values[i] = t.values[i] * k;
+    }
+    return out;
+  });
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/** Colora i capelli mantenendo luci e ombre della texture. */
+function tint(src: THREE.Material, hex: string) {
+  const m = (src as THREE.MeshStandardMaterial).clone();
+  const color = { value: new THREE.Color(hex) };
+  m.onBeforeCompile = (s) => {
+    s.uniforms.hairTint = color;
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 hairTint;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = hairTint * clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 5.5, 0.15, 1.8);");
+  };
+  return m;
+}
+
+export class Character3D {
+  readonly root: THREE.Object3D;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private readonly owned: THREE.Material[] = [];
+  private current?: THREE.AnimationAction;
+
+  constructor(a: Assets, look: Look, private idle: string = IDLE) {
+    this.root = cloneSkinned(a.bodies[look.body]);
+    const skin = look.skin && a.skins.get(look.skin);
+    if (skin)
+      this.root.traverse((o) => {
+        if (!(o instanceof THREE.SkinnedMesh)) return;
+        const m = (o.material as THREE.MeshStandardMaterial).clone();
+        m.map = skin;
+        o.material = m;
+        this.owned.push(m);
+      });
+    this.root.updateMatrixWorld(true);
+    const bone = this.root.getObjectByName("Head")!;
+    const frame = new THREE.Group();
+    frame.name = "headFrame";
+    const at = new THREE.Matrix4().compose(
+      new THREE.Vector3().fromArray(HEAD.position as unknown as number[]),
+      new THREE.Quaternion(),
+      new THREE.Vector3().setScalar(HEAD.scale),
+    );
+    bone.matrixWorld.clone().invert().multiply(at).decompose(frame.position, frame.quaternion, frame.scale);
+    bone.add(frame);
+    frame.add(a.head(look.hat, look.hair).clone(true));
+    const hair = look.hair && a.hair(look.hair, look.hat)?.clone(true);
+    if (hair) {
+      if (look.hairHex)
+        hair.traverse((o) => {
+          if (o instanceof THREE.Mesh) {
+            o.material = tint(o.material as THREE.Material, look.hairHex!);
+            this.owned.push(o.material as THREE.Material);
+          }
+        });
+      frame.add(hair);
+    }
+    for (const id of [look.hat, look.glasses]) if (id) frame.add(a.piece(id).clone(true));
+
+    this.mixer = new THREE.AnimationMixer(this.root);
+    for (const c of a.clips(look.body)) this.actions.set(c.name, this.mixer.clipAction(c));
+    this.mixer.addEventListener("finished", () => this.play(this.idle));
+    this.play(this.idle);
+  }
+
+  /** L'attesa si ripete; le altre si fanno una volta e poi si torna seduti. */
+  play(id: string, offset = 0) {
+    const next = this.actions.get(id);
+    const loops = IDLES.includes(id);
+    if (loops) this.idle = id;
+    if (!next || (next === this.current && loops)) return;
+    next.reset();
+    next.time = offset % next.getClip().duration;
+    if (!loops) {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    }
+    if (this.current && this.current !== next) next.crossFadeFrom(this.current, 0.35, false);
+    next.play();
+    this.current = next;
+  }
+
+  get playing() {
+    return this.current?.getClip().name;
+  }
+
+  seek(t: number) {
+    if (this.current) this.current.time = t;
+  }
+
+  update(dt: number) {
+    this.mixer.update(dt);
+  }
+
+  dispose() {
+    this.mixer.stopAllAction();
+    this.root.removeFromParent();
+    this.owned.forEach((m) => m.dispose());
+  }
+}
+export type { Assets };

@@ -1,0 +1,30 @@
+# Personaggi 3D
+
+Pochi modelli base (forme) fatti con Meshy, tante skin disegnate con Nano Banana.
+
+```
+Meshy → Downloads/Assets/3d/*.glb → npm run build → bestia-web/public/prova3d
+Nano Banana → Downloads/Assets/3d/skin/<nome>_fronte.* e _retro.* → node skin.mjs applica maglietta <nome>
+```
+
+## Fare una skin
+
+Le immagini devono restare quadrate, con il personaggio identico alla sagoma: ogni pixel corrisponde a un punto del corpo.
+
+**Fronte.** Allega `maglietta_fronte.png` e l'immagine 2D del vestito:
+
+> Edit the first image. Keep the character, pose, body outline, hands, face, position, framing and light blue background completely identical, pixel for pixel. Only repaint the clothes so that they look like the outfit in the second image: [descrizione]. The clothes must keep exactly the same outline as the grey t-shirt, the jeans and the shoes: paint on them, do not add volume, do not add new objects. Flat even lighting, no cast shadows. Square image.
+
+**Retro.** Allega `maglietta_retro.png` e il fronte appena fatto:
+
+> Edit the first image, which shows the same character from behind. Keep the pose, body outline, hands, head, position, framing and light blue background completely identical, pixel for pixel. Only repaint the clothes as the back of the outfit worn in the second image: same colors, same fabric, same stripes and borders at the same height. [descrizione del retro]. Do not add volume, do not add new objects. Flat even lighting, no cast shadows. Square image.
+
+Le sagome si rifanno con `node skin.mjs sagome <forma>` (maglietta, giacca, giubbotto, muscoli, tunica, suora).
+
+## Fare un accessorio per la testa
+
+1. In Nano Banana, dall'immagine 2D del pezzo: "Only the [pezzo] from this image, isolated as a single hollow object, without the person… Same design, colors and 3D stylized cartoon render style. Frontal view, plain white background." **Non ritagliare né ingrandire**: se il pezzo resta dov'era nel 2D, posizione e scala si calcolano.
+2. Meshy image-to-3d (meshy-t2.5 + meshy-n1, 2.500–8.000 triangoli): 15 crediti. Salvare in `Downloads/Assets/3d`.
+3. Aggiungerlo all'elenco in `build.mjs` e alla tabella giusta in `characters3d.ts`. Con l'immagine a 2048 px e i modelli di Meshy centrati nell'origine, in unità della testa:
+   `x = (px - 1024) / 813`, `y = 0.476 - (py - 476) / 813`, scala = misura nell'immagine / misura del modello. La profondità si regola a occhio.
+   Cappucci e capelli lunghi vogliono `flatNape`, altrimenti la nuca spunta da dietro.
