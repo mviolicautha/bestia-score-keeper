@@ -121,7 +121,13 @@ const BLINK: ExprId = "expr_occhi_chiusi";
 const CLIP_FACES: Record<string, { face: ExprId; from: number }> = {
   Sit_and_Doze_Off: { face: "expr_occhi_chiusi", from: 0.3 },
 };
-export type HairId = keyof typeof HAIRS;
+/** Capelli costruiti nel codice: rasati = guscio della testa sopra l'attaccatura; ricci = forma dei lunghi con il disegno 2D. */
+export const PROC_HAIRS = {
+  hair_very_short: { label: "Rasati" },
+  hair_ricci: { label: "Ricci", flatNape: true },
+} satisfies Record<string, { label: string; flatNape?: boolean }>;
+export type HairId = keyof typeof HAIRS | keyof typeof PROC_HAIRS;
+export const ALL_HAIRS: Record<HairId, { label: string }> = { ...HAIRS, ...PROC_HAIRS };
 export type HatId = keyof typeof HATS | ProcHatId;
 /** Tutti i cappelli, quelli di Meshy e quelli costruiti nel codice. */
 export const ALL_HATS: Record<HatId, { label: string }> = { ...HATS, ...PROC_HATS };
@@ -223,6 +229,11 @@ export async function loadAssets(): Promise<Assets> {
   );
   const pieces = new Map(keys(table).map((id, i) => [id, pieceFiles[i].scene]));
   for (const [id, scene] of pieces) place(scene, table[id]);
+  const ricci = await textures.loadAsync("/prova3d/proc_hair_ricci.webp");
+  ricci.flipY = false;
+  ricci.colorSpace = THREE.SRGBColorSpace;
+  (pieces as Map<string, THREE.Group>).set("hair_very_short", buzzCut(head.scene));
+  (pieces as Map<string, THREE.Group>).set("hair_ricci", projected(pieces.get("hair_long")!, ricci, [714, 393, 620, 912]));
   const cuts = new Map<string, THREE.Group>();
   let flatHead: THREE.Group | undefined;
   const cut = (key: string, src: THREE.Group, y: number, slope = 0) => {
@@ -259,14 +270,14 @@ export async function loadAssets(): Promise<Assets> {
     },
     head: (hat, hair) => {
       const covers = hat && coversOf(hat);
-      const flat = !!((hat && table[hat]?.flatNape) || (hair && (hat || table[hair].flatNape)));
+      const flat = !!((hat && table[hat]?.flatNape) || (hair && (hat || ({ ...table, ...PROC_HAIRS } as Record<string, { flatNape?: boolean }>)[hair]?.flatNape)));
       const src = flat ? (flatHead ??= flattenNape(head.scene)) : head.scene;
       return typeof covers === "number" ? cut(`head ${hat} ${flat}`, src, covers, slopeOf(hat!)) : src;
     },
     hair: (id, hat) => {
       const covers = hat && coversOf(hat);
       if (covers === "all") return null;
-      const src = pieces.get(id)!;
+      const src = (pieces as Map<string, THREE.Group>).get(id)!;
       return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers, slopeOf(hat!)) : src;
     },
     piece: (id) => {
@@ -432,9 +443,66 @@ function lids(head: THREE.Object3D, owned: THREE.Material[]) {
   return group;
 }
 
+/** Rasati: la parte della testa sopra l'attaccatura (alta sulla fronte, bassa sulla nuca), un filo più grande. */
+function buzzCut(head: THREE.Group) {
+  const out = head.clone(true);
+  out.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), c = new THREE.Vector3();
+  out.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = (o.geometry as THREE.BufferGeometry).clone();
+    const pos = g.getAttribute("position"), idx = g.getIndex()!;
+    const keep: number[] = [];
+    for (let i = 0; i < idx.count; i += 3) {
+      c.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(o.matrixWorld));
+      c.multiplyScalar(1 / 3);
+      const theta = Math.atan2(c.x, c.z + 0.02);
+      const line = 0.34 + (-0.22 - 0.34) * (1 - Math.cos(theta)) / 2;
+      if (c.y > line && Math.abs(c.x) < 0.34) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
+    }
+    g.setIndex(keep);
+    o.geometry = g;
+    o.material = new THREE.MeshStandardMaterial({ color: new THREE.Color(123 / 255, 75 / 255, 63 / 255).convertSRGBToLinear(), roughness: 0.95 });
+  });
+  const group = new THREE.Group();
+  group.add(out);
+  group.scale.setScalar(1.015);
+  return group;
+}
+
+/** La forma di un altro pezzo con il disegno 2D proiettato di fronte; dietro, una ciocca laterale del disegno. */
+function projected(src: THREE.Group, map: THREE.Texture, [cx, cy, cw, ch]: readonly [number, number, number, number]) {
+  const out = src.clone(true);
+  out.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  out.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const g = (o.geometry as THREE.BufferGeometry).clone();
+    const pos = g.getAttribute("position");
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      uv[i * 2] = (1024 + v.x * 813 - cx) / cw;
+      uv[i * 2 + 1] = (476 + (0.476 - v.y) * 813 - cy) / ch;
+      // Dietro, al centro, il disegno 2D ha il buco del viso: lì si pesca da una ciocca di lato.
+      if (v.z < -0.02) uv[i * 2] = 0.02 + 0.06 * Math.min(1, Math.abs(v.x) / 0.4);
+    }
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    o.geometry = g;
+    o.material = new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide });
+  });
+  return out;
+}
+
 /** Colora i capelli mantenendo luci e ombre della texture. */
 function tint(src: THREE.Material, hex: string) {
   const m = (src as THREE.MeshStandardMaterial).clone();
+  // Senza disegno (capelli rasati): basta il colore.
+  if (!m.map) {
+    m.color.set(hex);
+    return m;
+  }
   const color = { value: new THREE.Color(hex) };
   m.onBeforeCompile = (s) => {
     s.uniforms.hairTint = color;

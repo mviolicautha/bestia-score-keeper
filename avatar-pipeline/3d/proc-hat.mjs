@@ -13,7 +13,7 @@ const [id, ...box] = process.argv.slice(2);
 const [left, top, width, height] = box.map(Number);
 if (!id || !height) throw new Error("Uso: node proc-hat.mjs <id> <x> <y> <larghezza> <altezza>");
 
-const file = join(import.meta.dirname, "..", "output", "layers", id.split("_")[0], `${id}.png`);
+const file = join(import.meta.dirname, "..", "output", "layers", id.split("_")[0], `${id}.png`); // anche capelli (hair_…)
 const { data, info } = await sharp(file).extract({ left, top, width, height }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const w = info.width, h = info.height;
 const valid = new Uint8Array(w * h);
