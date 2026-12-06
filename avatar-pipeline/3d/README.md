@@ -72,3 +72,7 @@ prende per ogni riga il colore dei fianchi: strisce sì, scritte no. Una skin di
 
 `node proc-glasses.mjs` toglie dal livello 2D occhi e pelle visti attraverso le lenti, tiene la montatura e mette un vetro
 colorato; la forma (lastra curva + stanghette) è in `proceduralGlasses.ts`.
+
+## Sfondi ed extra (0 crediti)
+
+`node cards.mjs back_dragon extra_pig …` ritaglia i livelli 2D; i riquadri stampati vanno in `proceduralCards.ts`. Sono sagome piatte agganciate al petto: di lato si vede che sono piatte.

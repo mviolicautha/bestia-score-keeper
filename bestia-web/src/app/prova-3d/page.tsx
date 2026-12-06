@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { catalog } from "@/lib/avatar/catalog";
+import { CARDS, type CardId } from "./proceduralCards";
 import { Character3D, CLIPS, DECALS, EXPRESSIONS, type ExprId, ALL_GLASSES, ALL_HATS, FLOOR, HAIRS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
 
 type Mode = "uno" | "tavolo";
@@ -16,15 +17,15 @@ const OUTFITS: { label: string; body: Look["body"]; skin: Look["skin"] }[] = [
   { label: "Suora", body: "body_suora", skin: null },
   { label: "Grigia", body: "body_base", skin: null },
 ];
-const HEADS: Pick<Look, "hair" | "hat" | "glasses" | "decals">[] = [
+const HEADS: Pick<Look, "hair" | "hat" | "glasses" | "decals" | "back" | "extra">[] = [
   { hair: "hair", hat: "hat_d", glasses: null, decals: ["facial_beard_short"] },
-  { hair: "hair_long", hat: "hat", glasses: null },
+  { hair: "hair_long", hat: "hat", glasses: null, back: "back_dragon_wings" },
   { hair: "hair", hat: null, glasses: "glasses_sun_black", decals: ["facial_mustache_big", "mouth_cigarette"] },
   { hair: null, hat: null, glasses: "glasses_sun_black" },
   { hair: null, hat: "hat_lupo", glasses: null },
   { hair: "hair_long", hat: "hat_straw_hat", glasses: null },
   { hair: "hair", hat: "hat_flat_cap", glasses: null },
-  { hair: null, hat: "hat_velo", glasses: null },
+  { hair: null, hat: "hat_velo", glasses: null, extra: "extra_pig" },
 ];
 /** Un pulsante per pezzo: premuto di nuovo, lo toglie. */
 const options = <T extends string>(o: Record<T, { label: string }>) => Object.entries(o) as [T, { label: string }][];
@@ -249,6 +250,13 @@ export default function Prova3D() {
             {options(ALL_HATS).map(([id, o]) => (
               <button key={id} className={btn(look.hat === id)} aria-pressed={look.hat === id} onClick={() => setLook({ ...look, hat: look.hat === id ? null : id })}>{o.label}</button>
             ))}
+            {options(CARDS).map(([id, o]) => {
+              const slot = id.startsWith("back_") ? "back" : "extra";
+              const on = look[slot] === id;
+              return (
+                <button key={id} className={btn(on)} aria-pressed={on} onClick={() => setLook({ ...look, [slot]: on ? null : (id as CardId) })}>{o.label}</button>
+              );
+            })}
             {options(DECALS).map(([id, o]) => {
               const on = look.decals?.includes(id) ?? false;
               return (

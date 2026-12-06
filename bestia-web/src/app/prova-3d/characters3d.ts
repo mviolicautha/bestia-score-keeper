@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { cardMesh, CARDS, type CardId } from "./proceduralCards";
 import { glassesMesh, PROC_GLASSES, type ProcGlassesId } from "./proceduralGlasses";
 import { hatMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
 
@@ -50,6 +51,9 @@ export interface Look {
   glasses: GlassesId | null;
   /** Pezzi dipinti sulla testa (barba, sigaretta…). */
   decals?: DecalId[];
+  /** Sagome dal 2D: sfondo dietro (back_…) ed extra davanti (extra_…). */
+  back?: CardId | null;
+  extra?: CardId | null;
   /** Colore dei capelli; null = naturale. */
   hairHex: string | null;
 }
@@ -147,6 +151,7 @@ interface Assets {
   head: (hat: HatId | null, hair: HairId | null) => THREE.Group;
   hair: (id: HairId, hat: HatId | null) => THREE.Group | null;
   piece: (id: HatId | GlassesId) => THREE.Group;
+  cards: Map<string, THREE.Texture>;
 }
 
 export async function loadAssets(): Promise<Assets> {
@@ -163,6 +168,15 @@ export async function loadAssets(): Promise<Assets> {
   const perBody = new Map<BodyId, THREE.AnimationClip[]>([["body_base", baseClips]]);
   const textures = new THREE.TextureLoader();
   const procHats = new Map<string, THREE.Group>();
+  const cards = new Map<string, THREE.Texture>(
+    await Promise.all(
+      keys(CARDS).map(async (id) => {
+        const t = await textures.loadAsync(`/prova3d/card_${id}.webp`);
+        t.colorSpace = THREE.SRGBColorSpace;
+        return [id, t] as const;
+      }),
+    ),
+  );
   const procMaps = new Map<string, THREE.Texture>(
     await Promise.all(
       [...keys(PROC_HATS), ...keys(PROC_GLASSES)].map(async (id) => {
@@ -233,6 +247,7 @@ export async function loadAssets(): Promise<Assets> {
   const seatY = baseClips.find((c) => c.name === IDLE)!.tracks.find((t) => t.name === "Hips.position")!.values[1];
   for (const c of baseClips) centerOnSeat(c, seatY);
   return {
+    cards,
     faces,
     decals,
     skins,
@@ -514,6 +529,16 @@ export class Character3D {
       frame.add(hair);
     }
     for (const id of [look.hat, look.glasses]) if (id) frame.add(a.piece(id).clone(true));
+    // Sagome agganciate al petto: si muovono con il busto.
+    const chest = this.root.getObjectByName("Spine")!;
+    for (const id of [look.back, look.extra]) {
+      if (!id) continue;
+      const card = cardMesh(CARDS[id], a.cards.get(id)!);
+      this.owned.push(card.material as THREE.Material);
+      card.updateMatrix();
+      chest.matrixWorld.clone().invert().multiply(card.matrix).decompose(card.position, card.quaternion, card.scale);
+      chest.add(card);
+    }
 
     this.mixer = new THREE.AnimationMixer(this.root);
     for (const c of a.clips(look.body)) this.actions.set(c.name, this.mixer.clipAction(c));
