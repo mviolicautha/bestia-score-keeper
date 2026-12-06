@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { catalog } from "@/lib/avatar/catalog";
-import { Character3D, CLIPS, DECALS, EXPRESSIONS, type ExprId, ALL_HATS, FLOOR, GLASSES, HAIRS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
+import { Character3D, CLIPS, DECALS, EXPRESSIONS, type ExprId, ALL_GLASSES, ALL_HATS, FLOOR, HAIRS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
 
 type Mode = "uno" | "tavolo";
 const SEATS = 8;
@@ -255,7 +255,7 @@ export default function Prova3D() {
                 <button key={id} className={btn(on)} aria-pressed={on} onClick={() => setLook({ ...look, decals: on ? look.decals!.filter((d) => d !== id) : [...(look.decals ?? []), id] })}>{o.label}</button>
               );
             })}
-            {options(GLASSES).map(([id, o]) => (
+            {options(ALL_GLASSES).map(([id, o]) => (
               <button key={id} className={btn(look.glasses === id)} aria-pressed={look.glasses === id} onClick={() => setLook({ ...look, glasses: look.glasses === id ? null : id })}>{o.label}</button>
             ))}
             {options(HAIRS).map(([id, o]) => (

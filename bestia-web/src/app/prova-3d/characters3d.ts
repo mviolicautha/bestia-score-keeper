@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { glassesMesh, PROC_GLASSES, type ProcGlassesId } from "./proceduralGlasses";
 import { hatMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
 
 export const BODIES = ["body_base", "body_suit", "body_giubbotto", "body_muscoli", "body_tunica", "body_suora"] as const;
@@ -15,6 +16,28 @@ export const SKINS = [
   { id: "palermo", label: "Palermo", body: "body_base" },
   { id: "nostalgia", label: "Nostalgia", body: "body_base" },
   { id: "homeless", label: "Homeless", body: "body_base" },
+  // Automatiche, dai vestiti 2D (avatar-pipeline/3d/auto-skin.mjs).
+  { id: "auto_outfit_ce", label: "Maglia del Che", body: "body_base" },
+  { id: "auto_outfit_tshirt", label: "Tutto sotto controllo", body: "body_base" },
+  { id: "auto_outfit_tshirt_iqos", label: "Maglietta IQOS", body: "body_base" },
+  { id: "auto_outfit_polo_white", label: "Polo", body: "body_base" },
+  { id: "auto_outfit_bandit", label: "Ladro", body: "body_base" },
+  { id: "auto_outfit_apron_abs", label: "Grembiule addominali", body: "body_base" },
+  { id: "auto_outfit_vest", label: "Gilet", body: "body_base" },
+  { id: "auto_outfit_milo", label: "Gilet patchwork", body: "body_base" },
+  { id: "auto_outfit_tecno_camicia", label: "Camicia e cravatta", body: "body_base" },
+  { id: "auto_costume_olianti", label: "Olianti", body: "body_base" },
+  { id: "auto_outfit_tecno_outfit", label: "Gessato", body: "body_suit" },
+  { id: "auto_outfit_esqueleto", label: "Giacca scheletro", body: "body_suit" },
+  { id: "auto_outfit_random", label: "Camicia aperta", body: "body_suit" },
+  { id: "auto_costume_gnomo", label: "Folletto", body: "body_suit" },
+  { id: "auto_costume_book_of_ra", label: "Esploratore", body: "body_suit" },
+  { id: "auto_outfit_bomber", label: "Bomber", body: "body_giubbotto" },
+  { id: "auto_outfit_cortona_camucia", label: "Piumino Cortona", body: "body_giubbotto" },
+  { id: "auto_outfit_bellagianda", label: "Felpa Bella Gianda", body: "body_giubbotto" },
+  { id: "auto_outfit_grandma", label: "Cardigan della nonna", body: "body_giubbotto" },
+  { id: "auto_costume_hoodie", label: "Felpa col cappuccio", body: "body_giubbotto" },
+  { id: "auto_costume_lupo_lucio", label: "Lupo Lucio", body: "body_giubbotto" },
 ] as const satisfies readonly { id: string; label: string; body: BodyId }[];
 export type SkinId = (typeof SKINS)[number]["id"];
 
@@ -100,7 +123,9 @@ export type HatId = keyof typeof HATS | ProcHatId;
 export const ALL_HATS: Record<HatId, { label: string }> = { ...HATS, ...PROC_HATS };
 const coversOf = (hat: HatId) => (hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].covers : HATS[hat as keyof typeof HATS].covers);
 const slopeOf = (hat: HatId) => (hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].coversSlope : 0);
-export type GlassesId = keyof typeof GLASSES;
+export type GlassesId = keyof typeof GLASSES | ProcGlassesId;
+/** Tutti gli occhiali, quelli di Meshy e quelli costruiti nel codice. */
+export const ALL_GLASSES: Record<GlassesId, { label: string }> = { ...GLASSES, ...PROC_GLASSES };
 interface Piece {
   label: string;
   position: readonly number[];
@@ -137,10 +162,10 @@ export async function loadAssets(): Promise<Assets> {
   const baseClips = [...clips.animations, ...clips2.animations, ...clips3.animations];
   const perBody = new Map<BodyId, THREE.AnimationClip[]>([["body_base", baseClips]]);
   const textures = new THREE.TextureLoader();
-  const procHats = new Map<ProcHatId, THREE.Group>();
-  const procMaps = new Map(
+  const procHats = new Map<string, THREE.Group>();
+  const procMaps = new Map<string, THREE.Texture>(
     await Promise.all(
-      keys(PROC_HATS).map(async (id) => {
+      [...keys(PROC_HATS), ...keys(PROC_GLASSES)].map(async (id) => {
         const t = await textures.loadAsync(`/prova3d/proc_${id}.webp`);
         t.flipY = false;
         t.colorSpace = THREE.SRGBColorSpace;
@@ -230,12 +255,14 @@ export async function loadAssets(): Promise<Assets> {
       return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers, slopeOf(hat!)) : src;
     },
     piece: (id) => {
-      if (!(id in PROC_HATS)) return pieces.get(id)!;
-      let g = procHats.get(id as ProcHatId);
+      const isHat = id in PROC_HATS, isGlasses = id in PROC_GLASSES;
+      if (!isHat && !isGlasses) return pieces.get(id)!;
+      let g = procHats.get(id);
       if (!g) {
         g = new THREE.Group();
-        g.add(hatMesh(PROC_HATS[id as ProcHatId], procMaps.get(id as ProcHatId)!));
-        procHats.set(id as ProcHatId, g);
+        const map = procMaps.get(id)!;
+        g.add(isHat ? hatMesh(PROC_HATS[id as ProcHatId], map) : glassesMesh(PROC_GLASSES[id as ProcGlassesId], map));
+        procHats.set(id, g);
       }
       return g;
     },

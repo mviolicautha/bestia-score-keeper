@@ -60,3 +60,15 @@ sopra cui capelli e cranio spariscono. Altre parti: `brim.perspective` (tese lar
 
 Gli occhi vanno lasciati come sono: sulla testa 3D un disegno sugli occhi non si proietta bene (pupille che si intravedono).
 Occhi chiusi e battito di ciglia sono già fatti con palpebre 3D.
+
+## Skin automatiche dai vestiti 2D (0 crediti, niente Nano Banana)
+
+`node auto-skin.mjs <forma> outfit_ce outfit_bomber …` ridisegna il pezzo 2D sulle sagome della forma (busto alla stessa
+scala della testa, braccia "ruotate" da lungo i fianchi a T) e lo applica con skin.mjs. Il retro, che il 2D non mostra,
+prende per ogni riga il colore dei fianchi: strisce sì, scritte no. Una skin disegnata in Nano Banana resta più pulita
+(retro vero, niente zone grigie sotto le ascelle): quelle automatiche servono ad avere subito tutto il catalogo.
+
+## Occhiali dal 2D (0 crediti)
+
+`node proc-glasses.mjs` toglie dal livello 2D occhi e pelle visti attraverso le lenti, tiene la montatura e mette un vetro
+colorato; la forma (lastra curva + stanghette) è in `proceduralGlasses.ts`.
