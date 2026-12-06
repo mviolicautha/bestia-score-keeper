@@ -83,6 +83,17 @@ export const DECALS = {
   mouth_albania: { label: "Mascherina" },
 } satisfies Record<string, { label: string; hidesHair?: boolean }>;
 export type DecalId = keyof typeof DECALS;
+/** Espressioni del viso (`avatar-pipeline/3d/expression.mjs`): si accendono e spengono sopra la testa. */
+export const EXPRESSIONS = {
+  /** Palpebre 3D: dipingerle non basta, gli occhi del modello sono a frammenti e in rilievo. */
+  expr_occhi_chiusi: { label: "Occhi chiusi", lids: true },
+} satisfies Record<string, { label: string; lids?: boolean }>;
+export type ExprId = keyof typeof EXPRESSIONS;
+const BLINK: ExprId = "expr_occhi_chiusi";
+/** Animazioni che cambiano la faccia, da un certo punto in poi (frazione della durata). */
+const CLIP_FACES: Record<string, { face: ExprId; from: number }> = {
+  Sit_and_Doze_Off: { face: "expr_occhi_chiusi", from: 0.3 },
+};
 export type HairId = keyof typeof HAIRS;
 export type HatId = keyof typeof HATS | ProcHatId;
 /** Tutti i cappelli, quelli di Meshy e quelli costruiti nel codice. */
@@ -101,6 +112,7 @@ interface Piece {
 const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T & string)[];
 
 interface Assets {
+  faces: Map<ExprId, THREE.Texture>;
   decals: Map<DecalId, THREE.Texture>;
   skins: Map<SkinId, THREE.Texture>;
   bodies: Record<BodyId, THREE.Group>;
@@ -147,6 +159,18 @@ export async function loadAssets(): Promise<Assets> {
       }),
     ),
   );
+  const faces = new Map(
+    await Promise.all(
+      keys(EXPRESSIONS)
+        .filter((id) => !("lids" in EXPRESSIONS[id]))
+        .map(async (id) => {
+        const t = await textures.loadAsync(`/prova3d/decal_${id}.webp`);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        return [id, t] as const;
+      }),
+    ),
+  );
   const skins = new Map(
     await Promise.all(
       SKINS.map(async ({ id }) => {
@@ -184,6 +208,7 @@ export async function loadAssets(): Promise<Assets> {
   const seatY = baseClips.find((c) => c.name === IDLE)!.tracks.find((t) => t.name === "Hips.position")!.values[1];
   for (const c of baseClips) centerOnSeat(c, seatY);
   return {
+    faces,
     decals,
     skins,
     bodies,
@@ -330,6 +355,41 @@ function turn(root: THREE.Object3D, bone: THREE.Object3D, axis: THREE.Vector3, a
   bone.quaternion.premultiply(q.setFromAxisAngle(axisLocal.normalize(), angle));
 }
 
+/** Occhi sulla testa (unità della testa) e un punto di pelle della fronte nella sua texture. */
+const EYES = [
+  { x: -0.118, y: -0.012 },
+  { x: 0.12, y: -0.006 },
+];
+const FOREHEAD_UV = [0.538, 0.3386] as const;
+
+/** Palpebre chiuse: due calotte con la pelle della fronte e la riga delle ciglia. */
+function lids(head: THREE.Object3D, owned: THREE.Material[]) {
+  const group = new THREE.Group();
+  let skin: THREE.Material | undefined;
+  head.traverse((o) => {
+    if (!skin && o instanceof THREE.Mesh) skin = o.material as THREE.Material;
+  });
+  const lash = new THREE.MeshStandardMaterial({ color: "#2b1513", roughness: 0.9 });
+  owned.push(lash);
+  for (const e of EYES) {
+    const cap = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI);
+    const uv = cap.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, FOREHEAD_UV[0], FOREHEAD_UV[1]);
+    const lid = new THREE.Mesh(cap, skin);
+    lid.scale.set(0.105, 0.078, 0.062);
+    lid.position.set(e.x, e.y, 0.258);
+    // Riga delle ciglia: punti sulla superficie della calotta, un filo più fuori, a sorriso verso il basso.
+    const onLid = (t: number) => {
+      const px = (t - 0.5) * 2 * 0.93, py = -0.38 * Math.sin(Math.PI * t);
+      const pz = Math.sqrt(Math.max(0, 1 - px * px - py * py));
+      return new THREE.Vector3(e.x + px * 0.105, e.y + py * 0.078, 0.258 + pz * 0.062 + 0.004);
+    };
+    const curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => onLid(i / 8)));
+    group.add(lid, new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0075, 6), lash));
+  }
+  return group;
+}
+
 /** Colora i capelli mantenendo luci e ombre della texture. */
 function tint(src: THREE.Material, hex: string) {
   const m = (src as THREE.MeshStandardMaterial).clone();
@@ -355,6 +415,11 @@ export class Character3D {
   private yaw = 0;
   /** Dove guarda (angolo rispetto al davanti, radianti); null = segue solo la clip. */
   gaze: number | null = null;
+  /** Espressione scelta; le animazioni possono cambiarla per un po' (es. occhi chiusi quando si appisola). */
+  expression: ExprId | null = null;
+  private readonly faces = new Map<ExprId, THREE.Object3D>();
+  private blinkIn = 1 + Math.random() * 4;
+  private blinking = 0;
 
   constructor(a: Assets, look: Look, private idle: string = IDLE) {
     this.root = cloneSkinned(a.bodies[look.body]);
@@ -382,20 +447,32 @@ export class Character3D {
     bone.add(frame);
     const head = a.head(look.hat, look.hair).clone(true);
     frame.add(head);
-    const decals = look.decals ?? [];
-    for (const id of decals) {
-      const map = a.decals.get(id);
-      if (!map) continue;
-      // Copia della testa con sopra solo il disegno trasparente.
+    // Copia della testa con sopra solo un disegno trasparente (barba, espressione…).
+    const overlay = (map: THREE.Texture, order: number) => {
       const layer = head.clone(true);
       layer.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
-        const m = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.75 });
+        const m = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - order, polygonOffsetUnits: -2 - order, roughness: 0.75 });
         o.material = m;
-        o.renderOrder = 1;
+        o.renderOrder = order;
         this.owned.push(m);
       });
       frame.add(layer);
+      return layer;
+    };
+    // Prima le espressioni (sotto), poi barba e sigaretta (sopra).
+    for (const id of keys(EXPRESSIONS)) {
+      const map = a.faces.get(id);
+      const layer = "lids" in EXPRESSIONS[id] ? lids(head, this.owned) : map && overlay(map, 1);
+      if (!layer) continue;
+      if (!layer.parent) frame.add(layer);
+      layer.visible = false;
+      this.faces.set(id, layer);
+    }
+    const decals = look.decals ?? [];
+    for (const id of decals) {
+      const map = a.decals.get(id);
+      if (map) overlay(map, 2);
     }
     const bald = decals.some((id) => "hidesHair" in DECALS[id] && DECALS[id].hidesHair);
     const hair = !bald && look.hair && a.hair(look.hair, look.hat)?.clone(true);
@@ -449,6 +526,15 @@ export class Character3D {
     this.yaw += ((this.gaze ?? 0) - this.yaw) * Math.min(1, dt * 3);
     turn(this.root, this.spine, AXIS_X, Math.sin(this.time * 1.7) * 0.012);
     turn(this.root, this.neck, AXIS_Y, this.gaze === null && Math.abs(this.yaw) < 0.01 ? 0 : this.yaw);
+    // Faccia: quella dell'animazione se c'è, se no quella scelta; ogni tanto un battito di ciglia.
+    const clip = this.current && CLIP_FACES[this.current.getClip().name];
+    const face = clip && this.current!.time >= clip.from * this.current!.getClip().duration ? clip.face : this.expression;
+    if ((this.blinkIn -= dt) <= 0) {
+      this.blinkIn = 2.5 + Math.random() * 4;
+      this.blinking = 0.14;
+    }
+    this.blinking = Math.max(0, this.blinking - dt);
+    for (const [id, layer] of this.faces) layer.visible = id === face || (id === BLINK && this.blinking > 0);
   }
 
   dispose() {

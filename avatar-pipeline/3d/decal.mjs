@@ -38,7 +38,9 @@ for (let i = 0; i < idx.length; i += 3) {
   const [a, b, c] = [pos[idx[i]], pos[idx[i + 1]], pos[idx[i + 2]]];
   const u = b.map((x, k) => x - a[k]), v = c.map((x, k) => x - a[k]);
   const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-  facing.push(n[2] / (Math.hypot(...n) || 1));
+  // Nel viso alcuni triangoli (pupille) hanno il verso invertito: davanti conta solo quanto guardano avanti o indietro.
+  const nz = n[2] / (Math.hypot(...n) || 1);
+  facing.push((a[2] + b[2] + c[2]) / 3 > 0.2 ? Math.abs(nz) : nz);
 }
 
 for (const id of process.argv.slice(2)) {

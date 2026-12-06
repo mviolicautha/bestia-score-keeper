@@ -46,3 +46,17 @@ e il colore viene dal livello 2D:
 Nella scheda del cappello: `crownBottomPx` = dove finisce la cupola nel 2D, `visor` = fasce del 2D per sopra e sotto
 la visiera, `backPx` = fascia di sola stoffa da usare dietro (dove il 2D non mostra niente), `covers`/`coversSlope` = piano
 sopra cui capelli e cranio spariscono. Altre parti: `brim.perspective` (tese larghe viste dall'alto, come il sombrero), `bulge` (berretti col piatto largo), `tube` + `ring` + `ball` (Babbo Natale).
+
+## Espressioni del viso (0 crediti)
+
+1. In Nano Banana allega `Downloads/Assets/3d/espressioni/base_da_modificare.png` e chiedi di cambiare **solo l'espressione**
+   (prompt sotto). Salva come `Downloads/Assets/3d/espressioni/<nome>.png`.
+2. `node expression.mjs <nome>`: tiene solo ciò che è cambiato e lo proietta sulla testa (`decal_expr_<nome>.webp`).
+3. Aggiungi il nome a `EXPRESSIONS` in `characters3d.ts` (ed eventualmente a `CLIP_FACES`, per legarla a un'animazione).
+
+> Edit this image. Keep everything completely identical, pixel for pixel: head shape, position, size, skin, ears, eyebrow shape,
+> t-shirt, magenta background. Only change the facial expression to [very happy, big open smile] — mouth and eyebrows only,
+> keep the eyes open and exactly as they are. Same 3D cartoon render style and lighting. Square image.
+
+Gli occhi vanno lasciati come sono: sulla testa 3D un disegno sugli occhi non si proietta bene (pupille che si intravedono).
+Occhi chiusi e battito di ciglia sono già fatti con palpebre 3D.

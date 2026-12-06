@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { catalog } from "@/lib/avatar/catalog";
-import { Character3D, CLIPS, DECALS, ALL_HATS, FLOOR, GLASSES, HAIRS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
+import { Character3D, CLIPS, DECALS, EXPRESSIONS, type ExprId, ALL_HATS, FLOOR, GLASSES, HAIRS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
 
 type Mode = "uno" | "tavolo";
 const SEATS = 8;
@@ -34,6 +34,7 @@ const GESTURES = SEATED.filter((c) => !IDLES.includes(c.id));
 interface Stage {
   show: (mode: Mode, look: Look) => void;
   play: (id: string) => void;
+  face: (id: ExprId | null) => void;
   dispose: () => void;
 }
 
@@ -169,6 +170,7 @@ function createStage(el: HTMLElement, assets: Assets, onFps: (fps: number) => vo
       frame();
     },
     play(id: string) { chars.forEach((c) => c.play(id)); },
+    face(id: ExprId | null) { chars.forEach((c) => (c.expression = id)); },
     dispose() {
       renderer.setAnimationLoop(null);
       ro.disconnect();
@@ -189,6 +191,7 @@ export default function Prova3D() {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [fps, setFps] = useState(0);
   const [mode, setMode] = useState<Mode>("uno");
+  const [face, setFace] = useState<ExprId | null>(null);
   const [look, setLook] = useState<Look>({ body: "body_base", skin: "palermo", hair: "hair", hat: null, glasses: null, hairHex: null });
 
   useEffect(() => {
@@ -264,6 +267,12 @@ export default function Prova3D() {
             ))}
           </div>
         )}
+        <div className="flex flex-wrap gap-2">
+          <button className={btn(face === null)} onClick={() => { setFace(null); stage.current?.face(null); }}>Faccia normale</button>
+          {options(EXPRESSIONS).map(([id, o]) => (
+            <button key={id} className={btn(face === id)} aria-pressed={face === id} onClick={() => { setFace(id); stage.current?.face(id); }}>{o.label}</button>
+          ))}
+        </div>
         <div className="flex flex-wrap gap-2">
           {(mode === "uno" ? CLIPS : SEATED).map((c) => (
             <button key={c.id} className={btn(false)} onClick={() => stage.current?.play(c.id)}>{c.label}</button>
