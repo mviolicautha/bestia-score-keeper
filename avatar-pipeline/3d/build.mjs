@@ -19,10 +19,15 @@ import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 const SRC = process.argv[2] ?? join(homedir(), "Downloads", "Assets", "3d");
 const OUT = join(import.meta.dirname, "..", "..", "bestia-web", "public", "prova3d");
 /** Altezze (m): dove si taglia il collo del corpo e fin dove risale, dentro la testa. */
-const NECK_CUT = 1.375;
+const NECK_CUT = 1.352;
 const NECK_TOP = 1.47;
-/** Raggio (m) del collo dentro la testa: anche i colli larghi si stringono fin qui. */
-const NECK_RADIUS = 0.048;
+/** Raggio (m) del collo: un cilindro dritto, non un cono che si allarga verso la scollatura. */
+const NECK_RADIUS = { body_muscoli: 0.07 };
+const NECK_RADIUS_DEFAULT = 0.052;
+/** Alla base il collo si allarga appena, come verso le spalle (1 = cilindro). */
+const NECK_FLARE = 1.22;
+/** Corpi senza colletto: attorno al collo si taglia tutto, anche la pelle così chiara da sembrare stoffa. */
+const NO_COLLAR = new Set(["body_tunica"]);
 /** Sopra questa altezza non c'è più stoffa, solo testa. */
 const COLLAR_TOP = 1.42;
 
@@ -34,13 +39,16 @@ mkdirSync(OUT, { recursive: true });
 const prims = (doc) => doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives());
 
 /**
- * Toglie la testa del corpo e prolunga il collo fin dentro la testa unica: il bordo del taglio
- * sale a NECK_TOP stringendosi un po' e segue l'osso della testa. Il tratto nuovo prende il colore dalla
- * nuca della vecchia testa, che `skin.mjs` non dipinge mai: così i colletti delle skin non salgono sul collo.
+ * Toglie la testa del corpo e ci mette un collo nuovo: dal bordo della scollatura un raccordo quasi piano
+ * fino al collo, poi un cilindro dritto fin dentro la testa unica (NECK_TOP), che segue l'osso della testa. Il tratto nuovo prende il colore dalla
+ * pelle chiara della nuca della vecchia testa, sopra la zona che skin.mjs dipinge, con UV fisse: così i colletti delle skin
+ * non salgono sul collo.
  * La stoffa (colletti) resta fino a COLLAR_TOP: si riconosce dal colore. Va chiamata dopo padTextures.
  */
-async function swapNeck(doc) {
-  const headJoint = doc.getRoot().listSkins()[0].listJoints().findIndex((j) => j.getName() === "Head");
+async function swapNeck(doc, radius, noCollar = false) {
+  const joints = doc.getRoot().listSkins()[0].listJoints();
+  const headJoint = joints.findIndex((j) => j.getName() === "Head");
+  const neckJoint = joints.findIndex((j) => j.getName() === "neck");
   for (const p of prims(doc)) {
     const { data, info } = await sharp(p.getMaterial().getBaseColorTexture().getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
     const pos = p.getAttribute("POSITION");
@@ -64,30 +72,43 @@ async function swapNeck(doc) {
     for (let i = 0; i < idx.length; i += 3) {
       const t = idx.slice(i, i + 3);
       const h = (y(t[0]) + y(t[1]) + y(t[2])) / 3;
-      if (h > COLLAR_TOP || (h > NECK_CUT && isSkin(t))) removed.push(t);
+      // Sotto COLLAR_TOP si toglie solo la pelle vicina al collo: le spalle scoperte (tunica, muscoli) restano.
+      const c = [0, 2].map((k) => (pos.getElement(t[0], [])[k] + pos.getElement(t[1], [])[k] + pos.getElement(t[2], [])[k]) / 3);
+      const nearNeck = Math.hypot(c[0], c[1] + 0.02) < radius * 3.3;
+      if (h > COLLAR_TOP || (h > NECK_CUT && nearNeck && (noCollar || isSkin(t)))) removed.push(t);
       else {
         keep.push(...t);
         for (let k = 0; k < 3; k++) keptEdges.add(edge(t[k], t[(k + 1) % 3]));
       }
     }
     // Lati tra ciò che resta e la pelle tolta, presi dal lato della pelle (così hanno le sue UV).
-    const rim = removed.filter(isSkin).flatMap((t) => [0, 1, 2].map((k) => [t[k], t[(k + 1) % 3]])).filter(([a, b]) => keptEdges.has(edge(a, b)));
+    const rim = removed.filter((t) => noCollar || isSkin(t)).flatMap((t) => [0, 1, 2].map((k) => [t[k], t[(k + 1) % 3]])).filter(([a, b]) => keptEdges.has(edge(a, b)));
     if (!rim.length) throw new Error("Collo non trovato");
     const verts = [...new Set(rim.flat())];
-    const mean = (c) => verts.reduce((n, v) => n + pos.getElement(v, [])[c], 0) / verts.length;
-    const [cx, cz] = [mean(0), mean(2)];
+    // Centro del collo: sotto l'osso della testa. La media della scollatura sbaglia con le scollature asimmetriche (tunica).
+    const headAt = joints[headJoint].getWorldTranslation();
+    const [cx, cz] = [headAt[0], headAt[2]];
     const n = pos.getCount();
     const added = new Map(verts.map((v, i) => [v, n + i]));
     const foot = new Map(verts.map((v, i) => [v, n + verts.length + i]));
-    const nape = removed.filter(isSkin).reduce((best, t) => {
-      const d = (q) => Math.hypot(...q.map((i) => pos.getElement(i, [])).reduce((m, p) => m.map((x, k) => x + p[k] / 3), [0, 0, 0]).map((x, k) => x - [0, 1.6, -0.1][k]));
+    const base = new Map(verts.map((v, i) => [v, n + verts.length * 2 + i]));
+    // Colore del collo nuovo: la pelle chiara più vicina alla nuca bassa del vecchio collo (niente barba né ombre).
+    const bright = (t) => {
+      const q = uv.getElement(t[0], []);
+      const o = (Math.min(info.height - 1, Math.floor(q[1] * info.height)) * info.width + Math.min(info.width - 1, Math.floor(q[0] * info.width))) * 3;
+      return data[o] + data[o + 1] + data[o + 2] > 420;
+    };
+    // Solo sopra 1,44 m: lì skin.mjs non dipinge mai (i colletti delle skin non arrivano sul collo).
+    const unpainted = (t) => t.every((i) => y(i) > 1.44);
+    const nape = removed.filter((t) => isSkin(t) && bright(t) && unpainted(t)).reduce((best, t) => {
+      const d = (q) => Math.hypot(...q.map((i) => pos.getElement(i, [])).reduce((m, p) => m.map((x, k) => x + p[k] / 3), [0, 0, 0]).map((x, k) => x - [0, 1.47, -0.08][k]));
       return !best || d(t) < d(best) ? t : best;
     }, null);
     const skinUv = [0, 1].map((k) => nape.reduce((m, i) => m + uv.getElement(i, [])[k] / 3, 0));
     for (const sem of p.listSemantics()) {
       const acc = p.getAttribute(sem);
       const old = acc.getArray();
-      const arr = new old.constructor((n + verts.length * 2) * acc.getElementSize());
+      const arr = new old.constructor((n + verts.length * 3) * acc.getElementSize());
       arr.set(old);
       acc.setArray(arr);
       // Luce da cilindro liscio, qualunque sia la forma del bordo.
@@ -97,23 +118,40 @@ async function swapNeck(doc) {
         return [(q[0] - cx) / l, 0, (q[2] - cz) / l];
       };
       for (const [v, w] of foot) acc.setElement(w, sem === "TEXCOORD_0" ? skinUv : sem === "NORMAL" ? round(v) : acc.getElement(v, []));
-      for (const [v, w] of added) {
-        const el = acc.getElement(v, []);
-        if (sem === "TEXCOORD_0") el.splice(0, 2, ...skinUv);
-        if (sem === "POSITION") {
-          const [nx, , nz] = round(v);
-          const r = Math.min(NECK_RADIUS, Math.hypot(el[0] - cx, el[2] - cz));
-          el[0] = cx + nx * r;
-          el[1] = NECK_TOP;
-          el[2] = cz + nz * r;
+      // Anello alla base del collo (segue l'osso del collo) e anello in cima, dentro la testa (segue la testa).
+      for (const [ring, top] of [[base, false], [added, true]]) {
+        for (const [v, w] of ring) {
+          const el = acc.getElement(v, []);
+          if (sem === "TEXCOORD_0") el.splice(0, 2, ...skinUv);
+          if (sem === "POSITION") {
+            const [nx, , nz] = round(v);
+            const r = Math.min(top ? radius : radius * NECK_FLARE, Math.hypot(el[0] - cx, el[2] - cz));
+            el[0] = cx + nx * r;
+            // Il raccordo resta alla stessa altezza del bordo: orizzontale, mai una parete di pelle.
+            if (top) el[1] = NECK_TOP;
+            el[2] = cz + nz * r;
+          }
+          if (sem === "NORMAL") el.splice(0, 3, ...round(v));
+          if (sem === "JOINTS_0") el.fill(top ? headJoint : neckJoint);
+          if (sem === "WEIGHTS_0") el.fill(0).splice(0, 1, 1);
+          acc.setElement(w, el);
         }
-        if (sem === "NORMAL") el.splice(0, 3, ...round(v));
-        if (sem === "JOINTS_0") el.fill(headJoint);
-        if (sem === "WEIGHTS_0") el.fill(0).splice(0, 1, 1);
-        acc.setElement(w, el);
       }
     }
-    for (const [a, b] of rim) keep.push(foot.get(a), foot.get(b), added.get(b), foot.get(a), added.get(b), added.get(a));
+    // Ogni quadrato guarda fuori dal collo: alcuni bordi hanno il verso invertito e mostrerebbero il retro (righe scure).
+    const quad = (lo, hi, a, b) => {
+      const P = (i) => pos.getElement(i, []);
+      const [pa, pb, ph] = [P(lo.get(a)), P(lo.get(b)), P(hi.get(a))];
+      const u = pb.map((x, k) => x - pa[k]), w = ph.map((x, k) => x - pa[k]);
+      const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      const out = [pa[0] - cx, 0, pa[2] - cz];
+      if (n[0] * out[0] + n[2] * out[2] < 0) [a, b] = [b, a];
+      keep.push(lo.get(a), lo.get(b), hi.get(b), lo.get(a), hi.get(b), hi.get(a));
+    };
+    for (const [a, b] of rim) {
+      quad(foot, base, a, b);
+      quad(base, added, a, b);
+    }
     p.getIndices().setArray(new Uint32Array(keep));
     console.log(`  collo: ${rim.length} lati prolungati`);
   }
@@ -189,7 +227,7 @@ for (const name of ["body_base", "body_suit", "body_giubbotto", "body_muscoli", 
   doc.getRoot().listAnimations().forEach((a) => a.dispose());
   await doc.transform(weld());
   await padTextures(doc, 1024);
-  await swapNeck(doc);
+  await swapNeck(doc, NECK_RADIUS[name] ?? NECK_RADIUS_DEFAULT, NO_COLLAR.has(name));
   await save(doc, name);
 }
 for (const [name, size] of [["head", 1024], ["hair", 512], ["hair_long", 512], ["hat", 512], ["hat_velo", 512], ["hat_lupo", 1024], ["glasses_sun_black", 256]]) {
