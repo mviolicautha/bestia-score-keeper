@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { capMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
+import { hatMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
 
 export const BODIES = ["body_base", "body_suit", "body_giubbotto", "body_muscoli", "body_tunica", "body_suora"] as const;
 export type BodyId = (typeof BODIES)[number];
@@ -209,7 +209,7 @@ export async function loadAssets(): Promise<Assets> {
       let g = procHats.get(id as ProcHatId);
       if (!g) {
         g = new THREE.Group();
-        g.add(capMesh(PROC_HATS[id as ProcHatId], procMaps.get(id as ProcHatId)!));
+        g.add(hatMesh(PROC_HATS[id as ProcHatId], procMaps.get(id as ProcHatId)!));
         procHats.set(id as ProcHatId, g);
       }
       return g;

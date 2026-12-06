@@ -17,13 +17,13 @@ const OUTFITS: { label: string; body: Look["body"]; skin: Look["skin"] }[] = [
   { label: "Grigia", body: "body_base", skin: null },
 ];
 const HEADS: Pick<Look, "hair" | "hat" | "glasses" | "decals">[] = [
-  { hair: "hair", hat: null, glasses: null, decals: ["facial_beard_short"] },
+  { hair: "hair", hat: "hat_d", glasses: null, decals: ["facial_beard_short"] },
   { hair: "hair_long", hat: "hat", glasses: null },
   { hair: "hair", hat: null, glasses: "glasses_sun_black", decals: ["facial_mustache_big", "mouth_cigarette"] },
   { hair: null, hat: null, glasses: "glasses_sun_black" },
   { hair: null, hat: "hat_lupo", glasses: null },
-  { hair: "hair_long", hat: null, glasses: null },
-  { hair: "hair", hat: "hat", glasses: null },
+  { hair: "hair_long", hat: "hat_straw_hat", glasses: null },
+  { hair: "hair", hat: "hat_flat_cap", glasses: null },
   { hair: null, hat: "hat_velo", glasses: null },
 ];
 /** Un pulsante per pezzo: premuto di nuovo, lo toglie. */
