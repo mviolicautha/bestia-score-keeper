@@ -24,6 +24,8 @@ export interface Look {
   hair: HairId | null;
   hat: HatId | null;
   glasses: GlassesId | null;
+  /** Pezzi dipinti sulla testa (barba, sigaretta…). */
+  decals?: DecalId[];
   /** Colore dei capelli; null = naturale. */
   hairHex: string | null;
 }
@@ -72,6 +74,14 @@ export const HATS = {
 export const GLASSES = {
   glasses_sun_black: { label: "Da sole", position: [0, 0.01, 0.12], rotation: [0, 0, 0], scale: [0.8, 0.8, 0.6] },
 } satisfies Record<string, Piece>;
+/** Decalcomanie dai livelli 2D (`avatar-pipeline/3d/decal.mjs`): costano 0 crediti. */
+export const DECALS = {
+  facial_beard_short: { label: "Barba" },
+  facial_mustache_big: { label: "Baffi" },
+  mouth_cigarette: { label: "Sigaretta" },
+  mouth_albania: { label: "Mascherina" },
+} satisfies Record<string, { label: string; hidesHair?: boolean }>;
+export type DecalId = keyof typeof DECALS;
 export type HairId = keyof typeof HAIRS;
 export type HatId = keyof typeof HATS;
 export type GlassesId = keyof typeof GLASSES;
@@ -86,6 +96,7 @@ interface Piece {
 const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T & string)[];
 
 interface Assets {
+  decals: Map<DecalId, THREE.Texture>;
   skins: Map<SkinId, THREE.Texture>;
   bodies: Record<BodyId, THREE.Group>;
   /** Animazioni adattate al corpo (calcolate la prima volta che servono). */
@@ -109,6 +120,16 @@ export async function loadAssets(): Promise<Assets> {
   const baseClips = [...clips.animations, ...clips2.animations, ...clips3.animations];
   const perBody = new Map<BodyId, THREE.AnimationClip[]>([["body_base", baseClips]]);
   const textures = new THREE.TextureLoader();
+  const decals = new Map(
+    await Promise.all(
+      keys(DECALS).map(async (id) => {
+        const t = await textures.loadAsync(`/prova3d/decal_${id}.webp`);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        return [id, t] as const;
+      }),
+    ),
+  );
   const skins = new Map(
     await Promise.all(
       SKINS.map(async ({ id }) => {
@@ -146,6 +167,7 @@ export async function loadAssets(): Promise<Assets> {
   const seatY = baseClips.find((c) => c.name === IDLE)!.tracks.find((t) => t.name === "Hips.position")!.values[1];
   for (const c of baseClips) centerOnSeat(c, seatY);
   return {
+    decals,
     skins,
     bodies,
     clips: (body) => {
@@ -266,6 +288,17 @@ export function retarget(clip: THREE.AnimationClip, from: THREE.Object3D, to: TH
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
+const AXIS_X = new THREE.Vector3(1, 0, 0);
+const AXIS_Y = new THREE.Vector3(0, 1, 0);
+const q = new THREE.Quaternion(), pq = new THREE.Quaternion(), axisLocal = new THREE.Vector3();
+/** Ruota un osso attorno a un asse del personaggio, non del suo. */
+function turn(root: THREE.Object3D, bone: THREE.Object3D, axis: THREE.Vector3, angle: number) {
+  if (!angle) return;
+  bone.parent!.updateWorldMatrix(true, false);
+  axisLocal.copy(axis).applyQuaternion(root.getWorldQuaternion(q)).applyQuaternion(bone.parent!.getWorldQuaternion(pq).invert());
+  bone.quaternion.premultiply(q.setFromAxisAngle(axisLocal.normalize(), angle));
+}
+
 /** Colora i capelli mantenendo luci e ombre della texture. */
 function tint(src: THREE.Material, hex: string) {
   const m = (src as THREE.MeshStandardMaterial).clone();
@@ -285,6 +318,12 @@ export class Character3D {
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly owned: THREE.Material[] = [];
   private current?: THREE.AnimationAction;
+  private readonly neck: THREE.Object3D;
+  private readonly spine: THREE.Object3D;
+  private time = Math.random() * 10;
+  private yaw = 0;
+  /** Dove guarda (angolo rispetto al davanti, radianti); null = segue solo la clip. */
+  gaze: number | null = null;
 
   constructor(a: Assets, look: Look, private idle: string = IDLE) {
     this.root = cloneSkinned(a.bodies[look.body]);
@@ -298,6 +337,8 @@ export class Character3D {
         this.owned.push(m);
       });
     this.root.updateMatrixWorld(true);
+    this.neck = this.root.getObjectByName("neck")!;
+    this.spine = this.root.getObjectByName("Spine01")!;
     const bone = this.root.getObjectByName("Head")!;
     const frame = new THREE.Group();
     frame.name = "headFrame";
@@ -308,8 +349,25 @@ export class Character3D {
     );
     bone.matrixWorld.clone().invert().multiply(at).decompose(frame.position, frame.quaternion, frame.scale);
     bone.add(frame);
-    frame.add(a.head(look.hat, look.hair).clone(true));
-    const hair = look.hair && a.hair(look.hair, look.hat)?.clone(true);
+    const head = a.head(look.hat, look.hair).clone(true);
+    frame.add(head);
+    const decals = look.decals ?? [];
+    for (const id of decals) {
+      const map = a.decals.get(id);
+      if (!map) continue;
+      // Copia della testa con sopra solo il disegno trasparente.
+      const layer = head.clone(true);
+      layer.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const m = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.75 });
+        o.material = m;
+        o.renderOrder = 1;
+        this.owned.push(m);
+      });
+      frame.add(layer);
+    }
+    const bald = decals.some((id) => "hidesHair" in DECALS[id] && DECALS[id].hidesHair);
+    const hair = !bald && look.hair && a.hair(look.hair, look.hat)?.clone(true);
     if (hair) {
       if (look.hairHex)
         hair.traverse((o) => {
@@ -355,6 +413,11 @@ export class Character3D {
 
   update(dt: number) {
     this.mixer.update(dt);
+    // Sopra l'animazione, senza crediti: respiro leggero e testa che si gira verso chi guarda.
+    this.time += dt;
+    this.yaw += ((this.gaze ?? 0) - this.yaw) * Math.min(1, dt * 3);
+    turn(this.root, this.spine, AXIS_X, Math.sin(this.time * 1.7) * 0.012);
+    turn(this.root, this.neck, AXIS_Y, this.gaze === null && Math.abs(this.yaw) < 0.01 ? 0 : this.yaw);
   }
 
   dispose() {

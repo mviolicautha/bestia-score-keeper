@@ -28,3 +28,9 @@ Le sagome si rifanno con `node skin.mjs sagome <forma>` (maglietta, giacca, giub
 3. Aggiungerlo all'elenco in `build.mjs` e alla tabella giusta in `characters3d.ts`. Con l'immagine a 2048 px e i modelli di Meshy centrati nell'origine, in unità della testa:
    `x = (px - 1024) / 813`, `y = 0.476 - (py - 476) / 813`, scala = misura nell'immagine / misura del modello. La profondità si regola a occhio.
    Cappucci e capelli lunghi vogliono `flatNape`, altrimenti la nuca spunta da dietro.
+
+## Barba, baffi e altri pezzi dipinti (0 crediti)
+
+`node decal.mjs facial_beard_short mouth_cigarette …` proietta di fronte i livelli 2D di `output/layers` sulla testa 3D
+e scrive `bestia-web/public/prova3d/decal_<id>.webp`. Poi si aggiunge il pezzo a `DECALS` in `characters3d.ts`.
+Va bene solo per ciò che sta sul viso: un pezzo che gira dietro la testa (passamontagna, bandana) resterebbe tagliato a metà.

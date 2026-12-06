@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { catalog } from "@/lib/avatar/catalog";
-import { Character3D, CLIPS, FLOOR, GLASSES, HAIRS, HATS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
+import { Character3D, CLIPS, DECALS, FLOOR, GLASSES, HAIRS, HATS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
 
 type Mode = "uno" | "tavolo";
 const SEATS = 8;
@@ -16,10 +16,10 @@ const OUTFITS: { label: string; body: Look["body"]; skin: Look["skin"] }[] = [
   { label: "Suora", body: "body_suora", skin: null },
   { label: "Grigia", body: "body_base", skin: null },
 ];
-const HEADS: Pick<Look, "hair" | "hat" | "glasses">[] = [
-  { hair: "hair", hat: null, glasses: null },
+const HEADS: Pick<Look, "hair" | "hat" | "glasses" | "decals">[] = [
+  { hair: "hair", hat: null, glasses: null, decals: ["facial_beard_short"] },
   { hair: "hair_long", hat: "hat", glasses: null },
-  { hair: "hair", hat: null, glasses: "glasses_sun_black" },
+  { hair: "hair", hat: null, glasses: "glasses_sun_black", decals: ["facial_mustache_big", "mouth_cigarette"] },
   { hair: null, hat: null, glasses: "glasses_sun_black" },
   { hair: null, hat: "hat_lupo", glasses: null },
   { hair: "hair_long", hat: null, glasses: null },
@@ -113,11 +113,17 @@ function createStage(el: HTMLElement, assets: Assets, onFps: (fps: number) => vo
   window.addEventListener("pointerup", up);
 
   const clock = new THREE.Clock();
-  let frames = 0, since = performance.now(), nextEvent = 3;
+  let frames = 0, since = performance.now(), nextEvent = 3, nextGaze = 1;
   renderer.setAnimationLoop(() => {
     const dt = Math.min(0.1, clock.getDelta());
     for (const c of chars) c.update(dt);
     if (mode === "uno" && soloStool) soloStool.visible = chars[0]?.playing !== FLOOR;
+    if (mode === "tavolo" && (nextGaze -= dt) < 0) {
+      // Ogni tanto qualcuno si volta verso un altro giocatore (o torna a guardare il tavolo).
+      nextGaze = 0.8 + Math.random() * 1.5;
+      const c = chars[Math.floor(Math.random() * chars.length)];
+      if (c) c.gaze = Math.random() < 0.35 ? null : (Math.random() - 0.5) * 1.6;
+    }
     if (mode === "tavolo" && (nextEvent -= dt) < 0) {
       nextEvent = 2.5;
       chars[Math.floor(Math.random() * chars.length)]?.play(GESTURES[Math.floor(Math.random() * GESTURES.length)].id);
@@ -240,6 +246,12 @@ export default function Prova3D() {
             {options(HATS).map(([id, o]) => (
               <button key={id} className={btn(look.hat === id)} aria-pressed={look.hat === id} onClick={() => setLook({ ...look, hat: look.hat === id ? null : id })}>{o.label}</button>
             ))}
+            {options(DECALS).map(([id, o]) => {
+              const on = look.decals?.includes(id) ?? false;
+              return (
+                <button key={id} className={btn(on)} aria-pressed={on} onClick={() => setLook({ ...look, decals: on ? look.decals!.filter((d) => d !== id) : [...(look.decals ?? []), id] })}>{o.label}</button>
+              );
+            })}
             {options(GLASSES).map(([id, o]) => (
               <button key={id} className={btn(look.glasses === id)} aria-pressed={look.glasses === id} onClick={() => setLook({ ...look, glasses: look.glasses === id ? null : id })}>{o.label}</button>
             ))}
