@@ -45,4 +45,4 @@ e il colore viene dal livello 2D:
 
 Nella scheda del cappello: `crownBottomPx` = dove finisce la cupola nel 2D, `visor` = fasce del 2D per sopra e sotto
 la visiera, `backPx` = fascia di sola stoffa da usare dietro (dove il 2D non mostra niente), `covers`/`coversSlope` = piano
-sopra cui capelli e cranio spariscono.
+sopra cui capelli e cranio spariscono. Altre parti: `brim.perspective` (tese larghe viste dall'alto, come il sombrero), `bulge` (berretti col piatto largo), `tube` + `ring` + `ball` (Babbo Natale).
