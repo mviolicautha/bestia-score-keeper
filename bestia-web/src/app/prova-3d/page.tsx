@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { catalog } from "@/lib/avatar/catalog";
-import { Character3D, CLIPS, DECALS, FLOOR, GLASSES, HAIRS, HATS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
+import { Character3D, CLIPS, DECALS, ALL_HATS, FLOOR, GLASSES, HAIRS, IDLES, loadAssets, SKINS, type Assets, type Look } from "./characters3d";
 
 type Mode = "uno" | "tavolo";
 const SEATS = 8;
@@ -243,7 +243,7 @@ export default function Prova3D() {
         )}
         {mode === "uno" && (
           <div className="flex flex-wrap items-center gap-2">
-            {options(HATS).map(([id, o]) => (
+            {options(ALL_HATS).map(([id, o]) => (
               <button key={id} className={btn(look.hat === id)} aria-pressed={look.hat === id} onClick={() => setLook({ ...look, hat: look.hat === id ? null : id })}>{o.label}</button>
             ))}
             {options(DECALS).map(([id, o]) => {

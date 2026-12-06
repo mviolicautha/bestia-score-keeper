@@ -34,3 +34,15 @@ Le sagome si rifanno con `node skin.mjs sagome <forma>` (maglietta, giacca, giub
 `node decal.mjs facial_beard_short mouth_cigarette …` proietta di fronte i livelli 2D di `output/layers` sulla testa 3D
 e scrive `bestia-web/public/prova3d/decal_<id>.webp`. Poi si aggiunge il pezzo a `DECALS` in `characters3d.ts`.
 Va bene solo per ciò che sta sul viso: un pezzo che gira dietro la testa (passamontagna, bandana) resterebbe tagliato a metà.
+
+## Cappelli costruiti nel codice (0 crediti)
+
+Per i cappelli dalla forma semplice (cappellini, berretti, caschi) non serve Meshy: la forma è in
+`bestia-web/src/app/prova-3d/proceduralHats.ts` (cupola inclinata + visiera, numeri in unità della testa)
+e il colore viene dal livello 2D:
+
+`node proc-hat.mjs hat_cap_camo 746 347 559 412` (id, poi il riquadro del cappello sul livello a 2048 px).
+
+Nella scheda del cappello: `crownBottomPx` = dove finisce la cupola nel 2D, `visor` = fasce del 2D per sopra e sotto
+la visiera, `backPx` = fascia di sola stoffa da usare dietro (dove il 2D non mostra niente), `covers`/`coversSlope` = piano
+sopra cui capelli e cranio spariscono.

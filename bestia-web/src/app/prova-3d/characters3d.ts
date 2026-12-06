@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { capMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
 
 export const BODIES = ["body_base", "body_suit", "body_giubbotto", "body_muscoli", "body_tunica", "body_suora"] as const;
 export type BodyId = (typeof BODIES)[number];
@@ -83,7 +84,11 @@ export const DECALS = {
 } satisfies Record<string, { label: string; hidesHair?: boolean }>;
 export type DecalId = keyof typeof DECALS;
 export type HairId = keyof typeof HAIRS;
-export type HatId = keyof typeof HATS;
+export type HatId = keyof typeof HATS | ProcHatId;
+/** Tutti i cappelli, quelli di Meshy e quelli costruiti nel codice. */
+export const ALL_HATS: Record<HatId, { label: string }> = { ...HATS, ...PROC_HATS };
+const coversOf = (hat: HatId) => (hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].covers : HATS[hat as keyof typeof HATS].covers);
+const slopeOf = (hat: HatId) => (hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].coversSlope : 0);
 export type GlassesId = keyof typeof GLASSES;
 interface Piece {
   label: string;
@@ -120,6 +125,18 @@ export async function loadAssets(): Promise<Assets> {
   const baseClips = [...clips.animations, ...clips2.animations, ...clips3.animations];
   const perBody = new Map<BodyId, THREE.AnimationClip[]>([["body_base", baseClips]]);
   const textures = new THREE.TextureLoader();
+  const procHats = new Map<ProcHatId, THREE.Group>();
+  const procMaps = new Map(
+    await Promise.all(
+      keys(PROC_HATS).map(async (id) => {
+        const t = await textures.loadAsync(`/prova3d/proc_${id}.webp`);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        return [id, t] as const;
+      }),
+    ),
+  );
   const decals = new Map(
     await Promise.all(
       keys(DECALS).map(async (id) => {
@@ -145,9 +162,9 @@ export async function loadAssets(): Promise<Assets> {
   for (const [id, scene] of pieces) place(scene, table[id]);
   const cuts = new Map<string, THREE.Group>();
   let flatHead: THREE.Group | undefined;
-  const cut = (key: string, src: THREE.Group, y: number) => {
+  const cut = (key: string, src: THREE.Group, y: number, slope = 0) => {
     let g = cuts.get(key);
-    if (!g) cuts.set(key, (g = cutAbove(src, y)));
+    if (!g) cuts.set(key, (g = cutAbove(src, y, slope)));
     return g;
   };
   for (const g of [...bodyFiles, ...pieceFiles, head])
@@ -176,18 +193,27 @@ export async function loadAssets(): Promise<Assets> {
       return list;
     },
     head: (hat, hair) => {
-      const covers = hat && HATS[hat].covers;
-      const flat = !!((hat && table[hat].flatNape) || (hair && (hat || table[hair].flatNape)));
+      const covers = hat && coversOf(hat);
+      const flat = !!((hat && table[hat]?.flatNape) || (hair && (hat || table[hair].flatNape)));
       const src = flat ? (flatHead ??= flattenNape(head.scene)) : head.scene;
-      return typeof covers === "number" ? cut(`head ${hat} ${flat}`, src, covers) : src;
+      return typeof covers === "number" ? cut(`head ${hat} ${flat}`, src, covers, slopeOf(hat!)) : src;
     },
     hair: (id, hat) => {
-      const covers = hat && HATS[hat].covers;
+      const covers = hat && coversOf(hat);
       if (covers === "all") return null;
       const src = pieces.get(id)!;
-      return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers) : src;
+      return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers, slopeOf(hat!)) : src;
     },
-    piece: (id) => pieces.get(id)!,
+    piece: (id) => {
+      if (!(id in PROC_HATS)) return pieces.get(id)!;
+      let g = procHats.get(id as ProcHatId);
+      if (!g) {
+        g = new THREE.Group();
+        g.add(capMesh(PROC_HATS[id as ProcHatId], procMaps.get(id as ProcHatId)!));
+        procHats.set(id as ProcHatId, g);
+      }
+      return g;
+    },
   };
 }
 
@@ -235,7 +261,7 @@ function flattenNape(src: THREE.Group) {
 }
 
 /** Copia del modello senza i triangoli sopra `y` (nello spazio del genitore). */
-function cutAbove(src: THREE.Group, y: number) {
+function cutAbove(src: THREE.Group, y: number, slope = 0) {
   const out = src.clone(true);
   out.updateMatrixWorld(true);
   const v = new THREE.Vector3();
@@ -246,9 +272,14 @@ function cutAbove(src: THREE.Group, y: number) {
     const idx = g.getIndex()!;
     const keep: number[] = [];
     for (let i = 0; i < idx.count; i += 3) {
-      let sum = 0;
-      for (let k = 0; k < 3; k++) sum += v.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(o.matrixWorld).y;
-      if (sum / 3 <= y) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
+      let sy = 0, sz = 0;
+      for (let k = 0; k < 3; k++) {
+        v.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(o.matrixWorld);
+        sy += v.y;
+        sz += v.z;
+      }
+      // Piano inclinato: con slope > 0 il taglio sale verso il davanti (cappellini portati alti sulla fronte).
+      if (sy / 3 <= y + (slope * sz) / 3) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
     }
     g.setIndex(keep);
     o.geometry = g;
