@@ -76,3 +76,5 @@ colorato; la forma (lastra curva + stanghette) è in `proceduralGlasses.ts`.
 ## Sfondi ed extra (0 crediti)
 
 `node cards.mjs back_dragon extra_pig …` ritaglia i livelli 2D; i riquadri stampati vanno in `proceduralCards.ts`. Sono sagome piatte agganciate al petto: di lato si vede che sono piatte.
+
+Cappelli troppo complicati (pollo, squalo, zucca, vongole, caschi…): sagome in `HAT_CARDS` (`proceduralCards.ts`), ritagliate con `cards.mjs`. Da davanti sembrano il 2D; girando, il buco del viso non segue più il viso.

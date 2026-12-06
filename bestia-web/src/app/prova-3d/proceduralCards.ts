@@ -51,3 +51,41 @@ export function cardMesh(spec: CardSpec, map: THREE.Texture): THREE.Mesh {
   if (spec.soft) mesh.renderOrder = -1;
   return mesh;
 }
+
+/** Cappelli troppo complicati da costruire: sagoma 2D sulla testa (davanti al viso se lo avvolgono, col buco trasparente). */
+export interface HatCardSpec {
+  label: string;
+  box: readonly [number, number, number, number];
+  /** Profondità nella testa (unità della testa): 0,25 sopra la fronte, 0,47 davanti al viso. */
+  z: number;
+  /** Come nei cappelli: altezza sopra cui i capelli spariscono, o "all". */
+  covers: number | "all";
+}
+
+export const HAT_CARDS = {
+  hat_bauli: { label: "Carta del Bauli", box: [657, 269, 731, 897], z: 0.47, covers: "all" },
+  hat_chicken: { label: "Gallina", box: [673, 112, 703, 722], z: 0.25, covers: 0.25 },
+  hat_clam_closed: { label: "Vongola chiusa", box: [306, 197, 1435, 1276], z: 0.47, covers: "all" },
+  hat_clam_open: { label: "Vongola aperta", box: [304, 186, 1439, 1248], z: 0.47, covers: "all" },
+  hat_funny: { label: "Cappellino a elica", box: [753, 248, 542, 459], z: 0.3, covers: 0.27 },
+  hat_jellyfish: { label: "Medusa", box: [611, 168, 830, 1134], z: 0.45, covers: "all" },
+  hat_jiad: { label: "Passamontagna", box: [704, 470, 640, 965], z: 0.47, covers: "all" },
+  hat_muratozoo: { label: "Muratozoo", box: [555, 54, 788, 1259], z: 0.47, covers: "all" },
+  hat_nido: { label: "Nido con anatra", box: [655, 151, 720, 557], z: 0.2, covers: 0.3 },
+  hat_pumpkin: { label: "Zucca", box: [430, 165, 1188, 1268], z: 0.47, covers: "all" },
+  hat_shark: { label: "Squalo", box: [442, 76, 1164, 1388], z: 0.47, covers: "all" },
+  hat_strange: { label: "Cappellaio matto", box: [599, 59, 858, 778], z: 0.25, covers: 0.27 },
+  hat_helmet_moto: { label: "Casco da moto", box: [614, 294, 819, 1019], z: 0.47, covers: "all" },
+  hat_carbon_helmet: { label: "Casco in carbonio", box: [644, 339, 759, 1088], z: 0.47, covers: "all" },
+  hat_bandana_green: { label: "Bandana", box: [699, 436, 647, 386], z: 0.36, covers: 0.27 },
+} satisfies Record<string, HatCardSpec>;
+export type HatCardId = keyof typeof HAT_CARDS;
+
+/** La sagoma nello spazio della testa (x = (px − 1024) / 813, y = 0,476 − (py − 476) / 813). */
+export function headCardMesh(spec: HatCardSpec, map: THREE.Texture): THREE.Mesh {
+  const [x, y, w, h] = spec.box;
+  const material = new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.8 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w / 813, h / 813), material);
+  mesh.position.set((x + w / 2 - 1024) / 813, 0.476 - (y + h / 2 - 476) / 813, spec.z);
+  return mesh;
+}
