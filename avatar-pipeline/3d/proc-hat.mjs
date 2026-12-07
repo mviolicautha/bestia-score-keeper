@@ -8,7 +8,8 @@
  * e riempie i pixel vuoti col colore vicino: dietro e ai lati il cappello pesca anche lì.
  * Con --alpha (gusci che avvolgono la testa) resta trasparente solo il buco del viso (le zone vuote chiuse
  * dal disegno, anche con piccole fessure); fuori dal contorno è pieno. Non toglie la pelle ed esce a 1024 px.
- * Altre opzioni: --size 1024 (pezzi grandi), --no-skin (colori simili alla pelle che fanno parte del cappello).
+ * Altre opzioni: --size 1024 (pezzi grandi), --no-skin (colori simili alla pelle che fanno parte del cappello),
+ * --vents (fori del casco: la pelle vista attraverso, ovunque, e i vuoti chiusi dal disegno diventano grigio scuro).
  */
 import { join } from "node:path";
 import sharp from "sharp";
@@ -16,6 +17,7 @@ import sharp from "sharp";
 const args = process.argv.slice(2);
 const keepAlpha = args.includes("--alpha");
 const noSkin = keepAlpha || args.includes("--no-skin");
+const vents = args.includes("--vents");
 const sizeAt = args.indexOf("--size");
 const size = sizeAt >= 0 ? Number(args[sizeAt + 1]) : keepAlpha ? 1024 : 512;
 const [id, ...box] = args.filter((a, i) => !a.startsWith("--") && (sizeAt < 0 || i !== sizeAt + 1));
@@ -29,8 +31,10 @@ const valid = new Uint8Array(w * h);
 for (let i = 0; i < w * h; i++) {
   const [r, g, b, a] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]];
   // Pelle nella metà bassa: è la fronte vista sotto la visiera, non il cappello.
-  const skin = !noSkin && i / w > h * 0.5 && r > 140 && r > g * 1.15 && b > g * 0.7 && g > r * 0.5; // il rosso pieno non è pelle
-  valid[i] = a > 128 && !skin ? 1 : 0;
+  const skin = !noSkin && (vents || i / w > h * 0.5) && r > 140 && r > g * 1.15 && b > g * 0.7 && g > r * 0.5; // il rosso pieno non è pelle
+  // Nei fori la pelle è in ombra: basta che sia più rossa che verde e blu.
+  const shadowSkin = vents && r > 80 && r > g * 1.2 && r > b * 1.3;
+  valid[i] = a > 128 && !skin && !shadowSkin ? 1 : 0;
 }
 // Gusci: il bordo del disegno (sfumato sulla pelle, più chiaro) non si propaga nei vuoti; si riempie dall'interno.
 if (keepAlpha) {
@@ -96,10 +100,28 @@ if (keepAlpha) {
     hole[i] = !solid[i] && (near[i] || fx * fx + fy * fy < 1) ? 1 : 0;
   }
 }
+// Fori: i pixel non validi che non toccano il bordo passando per altri non validi (la pelle dentro i fori).
+const vent = new Uint8Array(w * h);
+if (vents) {
+  const open = new Uint8Array(w * h);
+  let queue = [];
+  for (let x = 0; x < w; x++) queue.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) queue.push(y * w, y * w + w - 1);
+  queue = queue.filter((i) => !valid[i]);
+  for (const i of queue) open[i] = 1;
+  while (queue.length) {
+    const next = [];
+    for (const i of queue)
+      for (const n of [i % w ? i - 1 : -1, (i + 1) % w ? i + 1 : -1, i - w, i + w])
+        if (n >= 0 && n < w * h && !open[n] && !valid[n]) { open[n] = 1; next.push(n); }
+    queue = next;
+  }
+  for (let i = 0; i < w * h; i++) vent[i] = !valid[i] && !open[i] ? 1 : 0;
+}
 const channels = keepAlpha ? 4 : 3;
 const out = Buffer.alloc(w * h * channels);
 for (let i = 0; i < w * h; i++) {
-  for (let k = 0; k < 3; k++) out[i * channels + k] = data[Math.max(0, from[i]) * 4 + k];
+  for (let k = 0; k < 3; k++) out[i * channels + k] = vent[i] ? [38, 38, 44][k] : data[Math.max(0, from[i]) * 4 + k];
   if (keepAlpha) out[i * 4 + 3] = hole[i] ? 0 : 255;
 }
 const dest = join(import.meta.dirname, "..", "..", "bestia-web", "public", "prova3d", `proc_${id}.webp`);

@@ -23,7 +23,10 @@ export interface HatSpec {
   crownTopPx?: number;
   crownBottomPx?: number;
   crownHalfPx?: number;
-  /** Visiera davanti: quanto sporge, quanto è larga (gradi per lato); fasce del 2D per sopra e sotto (px). */
+  /**
+   * Visiera davanti: quanto sporge, quanto è larga (gradi per lato); fasce del 2D per sopra e sotto (px). Se nel 2D la
+   * visiera si vede di taglio (sotto c'è subito la fronte) si usa una fascia di sola stoffa della cupola, come backPx.
+   */
   visor?: { length: number; spread: number; topPx: readonly [number, number]; underPx: readonly [number, number] };
   /** Tesa tutto intorno: quanto sporge e quanto scende al bordo; fascia del 2D e mezza larghezza nel 2D (px). */
   brim?: {
@@ -55,6 +58,8 @@ export interface HatSpec {
   backPx?: readonly [number, number];
   /** Mezza larghezza (px) della fascia di dietro della cupola, se più stretta della base (gallina). */
   backHalfPx?: number;
+  /** Centro (px) della fascia di dietro, se al centro del 2D c'è uno stemma alto quanto la cupola (finanziere). */
+  backCenterPx?: number;
 }
 /** Rettangolo del livello 2D: x0, y0, x1, y1 in px su 2048. */
 type Rect = readonly [number, number, number, number];
@@ -71,10 +76,15 @@ interface Shell {
   rx: number; rz: number; z: number; cy: number; ay: number; front: number; back: number;
   square?: number; fit?: number; cap?: number; ribs?: { count: number; depth: number }; skirt?: { to: number; r: number };
   flip?: boolean; inner?: string;
+  /** Gradi in cui il fianco passa dal disegno alla fascia backPx (35): meno = meno sbavatura stirata sul fianco. */
+  blend?: number;
 }
 
 /** Quota della mezza larghezza del 2D usata ai fianchi. */
 const EDGE = 0.86;
+/** Da quest'angolo (dal davanti) la cupola sfuma verso la fascia di dietro. */
+const SIDE_FROM = THREE.MathUtils.degToRad(55);
+const BACK_SHRINK = 0.65;
 const CAP_COVERS = { covers: 0.2, coversSlope: 0.33 } as const;
 
 export const PROC_HATS = {
@@ -84,7 +94,7 @@ export const PROC_HATS = {
     crown: { rx: 0.37, rz: 0.47, z: -0.03, top: 0.64, front: 0.36, back: 0.06 },
     crownBottomPx: 548,
     crownHalfPx: 263,
-    visor: { length: 0.3, spread: 62, topPx: [470, 540], underPx: [575, 650] },
+    visor: { length: 0.3, spread: 62, topPx: [362, 430], underPx: [362, 430] },
     ...CAP_COVERS,
     backPx: [362, 430],
   },
@@ -94,9 +104,9 @@ export const PROC_HATS = {
     crown: { rx: 0.37, rz: 0.47, z: -0.03, top: 0.59, front: 0.33, back: 0.06 },
     crownBottomPx: 598,
     crownHalfPx: 250,
-    visor: { length: 0.3, spread: 62, topPx: [530, 595], underPx: [612, 700] },
+    visor: { length: 0.3, spread: 62, topPx: [392, 428], underPx: [392, 428] },
     ...CAP_COVERS,
-    backPx: [425, 470],
+    backPx: [392, 428],
   },
   hat_flat_cap: {
     label: "Coppola",
@@ -104,7 +114,7 @@ export const PROC_HATS = {
     crown: { rx: 0.41, rz: 0.5, z: -0.04, top: 0.61, front: 0.31, back: 0.05, square: 2.6 },
     crownBottomPx: 618,
     crownHalfPx: 322,
-    visor: { length: 0.17, spread: 58, topPx: [565, 612], underPx: [628, 700] },
+    visor: { length: 0.17, spread: 58, topPx: [450, 520], underPx: [450, 520] },
     covers: 0.19,
     coversSlope: 0.3,
     backPx: [450, 520],
@@ -126,7 +136,8 @@ export const PROC_HATS = {
     crown: { rx: 0.37, rz: 0.43, z: -0.03, top: 0.71, front: 0.37, back: 0.37, square: 2.4 },
     crownBottomPx: 562,
     crownHalfPx: 291,
-    brim: { width: 0.25, droop: 0.06, px: [572, 700], halfPx: 494 },
+    // La tesa nel 2D copre la fronte e sotto c'è la faccia: si usa la paglia della cupola (stretta come la cupola).
+    brim: { width: 0.25, droop: 0.06, px: [340, 460], halfPx: 240 },
     covers: 0.36,
     coversSlope: 0,
     backPx: [330, 470],
@@ -151,7 +162,10 @@ export const PROC_HATS = {
     visor: { length: 0.2, spread: 60, topPx: [598, 640], underPx: [598, 640] },
     covers: 0.27,
     coversSlope: 0.1,
-    backPx: [520, 545],
+    // Dietro: stoffa grigia della cupola a sinistra dello stemma (al centro c'è lo stemma, alto quanto la cupola).
+    backPx: [330, 470],
+    backCenterPx: 830,
+    backHalfPx: 90,
   },
   hat_sombrero: {
     label: "Sombrero",
@@ -172,7 +186,8 @@ export const PROC_HATS = {
     crownHalfPx: 346,
     covers: 0.2,
     coversSlope: 0.2,
-    backPx: [380, 470],
+    // Sotto i fori: dietro guscio blu pieno invece di strisce.
+    backPx: [575, 620],
   },
   hat_crazy: {
     label: "Scolapasta",
@@ -263,10 +278,11 @@ export const PROC_HATS = {
   hat_bauli: {
     label: "Carta del Bauli",
     crop: [657, 269, 731, 897],
-    shells: [{ rx: 0.46, rz: 0.52, z: -0.03, cy: 0.02, ay: 0.67, front: -0.36, back: -0.4, square: 2.4 }],
+    shells: [{ rx: 0.46, rz: 0.52, z: -0.03, cy: 0.02, ay: 0.67, front: -0.36, back: -0.4, square: 2.4, blend: 12 }],
     covers: "all",
     coversSlope: 0,
-    backPx: [300, 400],
+    // Fianchi e retro: la fascia blu con le stelle sopra la scritta (in cima c'è la piega rosa).
+    backPx: [335, 415],
   },
   hat_chicken: {
     label: "Gallina",
@@ -485,9 +501,17 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array, 
       const x = rx * widen * radial * Math.sin(theta);
       const z = cz + rz * widen * radial * Math.cos(theta);
       const y = base + (top - base) * rise;
-      // Davanti: la cupola del 2D va da crownTopPx (di solito la cima del ritaglio) a crownBottomPx. Dietro: fascia di sola stoffa, specchiata.
+      // Davanti: la cupola del 2D va da crownTopPx (di solito la cima del ritaglio) a crownBottomPx. Dietro: fascia di sola stoffa.
+      // Ai fianchi (oltre SIDE_FROM) il davanti sfuma verso la fascia di dietro, che sul fianco combacia: niente colonna
+      // del bordo stirata né giuntura tra le due metà.
       const t = 1 - rise;
-      return isBack ? [x, y, z, u(-x / rx, spec.backHalfPx ?? crownHalfPx), v(lerp(backPx, t))] : [x, y, z, u(x / rx, crownHalfPx), v(crownTopPx + t * (crownBottomPx - crownTopPx))];
+      // La fascia di dietro sta più in alto della base, dove la cupola del 2D è più stretta: senza backHalfPx si stringe.
+      const backUV = [u(x / rx, spec.backHalfPx ?? crownHalfPx * BACK_SHRINK) + ((spec.backCenterPx ?? 1024) - 1024) / cw, v(lerp(backPx, t))];
+      if (isBack) return [x, y, z, backUV[0], backUV[1]];
+      const s = Math.min(1, Math.max(0, (Math.abs(theta) - SIDE_FROM) / (Math.PI / 2 - SIDE_FROM)));
+      const w = s * s * (3 - 2 * s);
+      const fu = u(x / rx, crownHalfPx), fv = v(crownTopPx + t * (crownBottomPx - crownTopPx));
+      return [x, y, z, fu + (backUV[0] - fu) * w, fv + (backUV[1] - fv) * w];
     });
   if (spec.crown) group.add(new THREE.Mesh(dome(-Math.PI / 2, false), material), new THREE.Mesh(dome(Math.PI / 2, true), material));
 
@@ -602,7 +626,7 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array, 
 
 /** Il guscio: due metà, davanti col disegno 2D proiettato (e il buco del viso), dietro con la fascia di sola stoffa. */
 function shellMeshes(shell: Shell, spec: HatSpec, map: THREE.Texture, head?: Float32Array): THREE.Mesh[] {
-  const { rx, rz, z: cz, cy, ay, square = 2, fit, ribs, skirt, cap: capDeg = 50, flip = false, inner: innerColor } = shell;
+  const { rx, rz, z: cz, cy, ay, square = 2, fit, ribs, skirt, cap: capDeg = 50, flip = false, inner: innerColor, blend = 35 } = shell;
   // Scodella: si costruisce come un guscio normale col bordo specchiato, poi si ribalta in altezza.
   const front = flip ? 2 * cy - shell.front : shell.front, back = flip ? 2 * cy - shell.back : shell.back;
   const yTop = flip ? Math.max(shell.front, shell.back) : cy + ay;
@@ -661,10 +685,10 @@ function shellMeshes(shell: Shell, spec: HatSpec, map: THREE.Texture, head?: Flo
       }
       if (flip) q.y = 2 * cy - q.y;
       if (!isBack) return [q.x, q.y, q.z, u(q.x), v(q.y)];
-      // Ai lati e dietro: l'altezza passa (in 35°) dalla riga vera alla fascia backPx, schiacciata lì dentro.
+      // Ai lati e dietro: l'altezza passa (in `blend` gradi) dalla riga vera alla fascia backPx, schiacciata lì dentro.
       const tt = Math.min(1, Math.max(0, (yTop - q.y) / (yTop - yBottom)));
       const off = Math.min(Math.abs(theta - cap), Math.abs(Math.PI * 2 - cap - theta));
-      const w = THREE.MathUtils.smoothstep(off, 0, THREE.MathUtils.degToRad(35));
+      const w = THREE.MathUtils.smoothstep(off, 0, THREE.MathUtils.degToRad(blend));
       const band = (backPx[0] + tt * (backPx[1] - backPx[0]) - cy0) / ch;
       // In larghezza si stringe verso il centro: le righe della fascia sono più strette del fianco.
       return [q.x, q.y, q.z, u(q.x * (1 - 0.65 * w)), v(q.y) + (band - v(q.y)) * w];

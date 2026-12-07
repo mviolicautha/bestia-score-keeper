@@ -9,23 +9,15 @@ Niente: quelli di questa sezione sono stati sistemati il 2026-12-07 (vedi "Siste
 
 ## Da ritoccare (reggono da davanti, non da tutti i lati)
 
-| Pezzo | Problema |
-|---|---|
-| Magliette chiare: Maglia del Che, Tutto sotto controllo, IQOS, Polo, Olianti, Camicia e cravatta, Gilet | Spalle grigie a strisce, avambracci color lilla, dietro una riga orizzontale con il fondo lilla, chiazze di pelle attorno al collo. Il Che ha anche una fascia scura dietro. |
-| Ladro | Come sopra, e sulle maniche le righe vanno in verticale invece che in orizzontale. |
-| Cappellino camo, Cappellino D | La visiera quasi non si vede; sul camo la scritta TRUMP è doppia (una a specchio sotto); dietro al D si vede il logo. |
-| Coppola | La visiera non si vede. |
-| Paglia | La tesa è rossiccia e a strisce invece che di paglia. |
-| Casco bici | Nei fori si vede la pelle del disegno 2D invece del vuoto. |
-| Finanziere | Di lato e dietro la cupola è scura e deformata. |
-| Bandana | Di lato chiazze grigie a strisce. |
-| Carta del Bauli | Di lato una grande sbavatura rosa e blu. |
-| Rasati | L'attaccatura su fronte e tempie è a scalini. |
-| Mascherina Albania | Di lato sfuma nella pelle e non ha elastici. |
+Niente: sistemati anche questi il 2026-12-07 (vedi "Sistemati" in fondo).
 
 ## Piccoli difetti
 
-- Cappelli a cupola (Cappellino, Coppola, Elmetto, Paglia, Cilindro, Casco bici, Scolapasta, Bandana): sul fianco si vede la giuntura tra metà davanti e metà dietro, una più chiara e una più scura.
+- Carta del Bauli: sul fianco una macchia dorata sfocata (è la stella del 2D allargata).
+- Finanziere: la cupola dietro è un po' bitorzoluta e scura.
+- Casco bici: il foro di sinistra ha un bordino marroncino.
+- Magliette: tra manica e avambraccio un alone lilla (c'era già prima, viene dalla sagoma); sulla Camicia e cravatta gli
+  avambracci restano chiari.
 - Capelli tagliati sotto cappelli bassi (Cappellino, Cappellino D, Coppola, Gallina, Elica): dietro punte frastagliate sotto il bordo.
 - Casco da moto: di lato si vede l'imbottitura interna.
 - Passamontagna: piega scura sulla mascella, di lato.
@@ -56,3 +48,11 @@ Capelli corti e lunghi; tutti e quattro gli occhiali; barba, baffi, occhi chiusi
   senza la maglietta grigia della base.
 - Grembiule addominali: retro lasciato come la maglietta (`--retro sagoma`), sotto il disegno il grembiule continua blu.
 - Gilet patchwork: retro arancione a tinta unica (`--retro tinta`), sotto il disegno il gilet continua arancione.
+- Magliette chiare (Che, Tutto sotto controllo, IQOS, Polo, Olianti, Camicia e cravatta, Gilet): retro a tinta unica con le
+  ombre della sagoma (le strisce restano solo se il 2D ne ha, come il Ladro), maniche col disegno del 2D, niente spalle
+  grigie a strisce né chiazze di pelle al collo. Ladro: righe delle maniche in orizzontale, anche dietro.
+- Cappellino camo, Cappellino D, Coppola: visiera presa dalla stoffa (si vede dall'alto), niente TRUMP doppio, dietro
+  al D niente logo. Cupole: ai lati sfumano nella fascia di dietro, senza giuntura chiara/scura.
+- Paglia: tesa color paglia. Casco bici: fori grigio scuro (`--vents`). Finanziere: dietro niente stemma.
+- Bandana: niente chiazze grigie di lato. Bauli: niente sbavatura rosa e blu (resta una macchia dorata, vedi sopra).
+- Rasati: attaccatura liscia su fronte e tempie. Mascherina Albania: elastici rossi attorno alle orecchie.

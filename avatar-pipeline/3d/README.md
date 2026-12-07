@@ -45,7 +45,7 @@ e il colore viene dal livello 2D:
 
 Nella scheda del cappello: `crownBottomPx` = dove finisce la cupola nel 2D, `visor` = fasce del 2D per sopra e sotto
 la visiera, `backPx` = fascia di sola stoffa da usare dietro (dove il 2D non mostra niente), `covers`/`coversSlope` = piano
-sopra cui capelli e cranio spariscono. Altre parti: `brim.perspective` (tese larghe viste dall'alto, come il sombrero), `bulge` (berretti col piatto largo), `tube` + `ring` + `balls` (Babbo Natale; `balls` con `scale` fa anche asta ed eliche del cappellino a elica, o il nodo della bandana), `crownTopPx` (cupola che nel 2D comincia sotto altro, come l'elica).
+sopra cui capelli e cranio spariscono. Ai lati della cupola (oltre 55°) il colore sfuma nella fascia `backPx`, presa più stretta (65%) e attorno a `backCenterPx` (di solito il centro, 1024; il Finanziere la sposta a 830 per evitare lo stemma) e larga `backHalfPx`. Altre parti: `brim.perspective` (tese larghe viste dall'alto, come il sombrero), `bulge` (berretti col piatto largo), `tube` + `ring` + `balls` (Babbo Natale; `balls` con `scale` fa anche asta ed eliche del cappellino a elica, o il nodo della bandana), `crownTopPx` (cupola che nel 2D comincia sotto altro, come l'elica).
 
 Caschi, passamontagna, zucca, Bauli, squalo e Muratozoo avvolgono tutta la testa: `shells` (superellissoide attorno alla testa; `fit` la segue a quella distanza,
 `ribs` fa gli spicchi, `skirt` scende sul collo; con `flip` è una scodella, come la valva sotto della vongola, e `inner` colora
@@ -55,7 +55,11 @@ l'interno). La texture si fa con `--alpha`:
 
 che lascia trasparente solo il buco del viso (i vuoti chiusi dal disegno, più il vuoto dentro l'ovale del viso) e riempie il resto
 dall'interno, senza il bordo chiaro. Per i pezzi grandi `--size 1024`; `--no-skin` se il cappello ha colori simili alla pelle.
-Davanti il 2D è proiettato dritto; ai lati sfuma nella fascia `backPx`, che va scelta sopra il buco del viso e senza riflessi.
+Davanti il 2D è proiettato dritto; ai lati sfuma nella fascia `backPx`, che va scelta sopra il buco del viso e senza riflessi;
+`blend` dice in quanti gradi avviene la sfumatura (35 di solito, 12 per il Bauli). Per i caschi coi fori, `--vents` riempie di
+grigio scuro i buchi chiusi e la pelle del disegno che si vede dentro:
+
+`node proc-hat.mjs hat_helmet_bike 677 311 694 350 --vents`
 
 ## Espressioni del viso (0 crediti)
 
@@ -75,7 +79,9 @@ Occhi chiusi e battito di ciglia sono già fatti con palpebre 3D.
 
 `node auto-skin.mjs <forma> outfit_ce outfit_bomber …` ridisegna il pezzo 2D sulle sagome della forma (busto alla stessa
 scala della testa, braccia "ruotate" da lungo i fianchi a T) e lo applica con skin.mjs. Il retro, che il 2D non mostra,
-prende per ogni riga il colore dei fianchi: strisce sì, scritte no. Una skin disegnata in Nano Banana resta più pulita
+prende per ogni riga il colore dei fianchi se il 2D ha strisce (Ladro), altrimenti una tinta unica con le ombre della
+sagoma (`--retro auto`, il comportamento normale; `--retro righe` forza le strisce). Le maniche delle magliette prendono
+il disegno del 2D, e dietro lo stesso del davanti. Una skin disegnata in Nano Banana resta più pulita
 (retro vero, niente zone grigie sotto le ascelle): quelle automatiche servono ad avere subito tutto il catalogo.
 
 Forme con le maniche lunghe (`giacca`, `giubbotto`): il 2D è un mezzo busto e le maniche non le mostra, quindi maniche,

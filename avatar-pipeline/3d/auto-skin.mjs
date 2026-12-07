@@ -29,6 +29,8 @@ const V = 2405, H = 2600, HEAD_TOP_M = 1.701, HEAD_TOP_PX = 476;
 /** Spalla nel 3D (m) e attaccatura del braccio nel 2D (px). */
 const SHOULDER_3D = { x: 0.19, y: 1.3 };
 const ARM_2D = { x: 517, y: 1450 };
+/** Centro del braccio 3D a T (m) e quanto si stringe il suo spessore per stare nel braccio 2D. */
+const ARM_Y = 1.265, ARM_SQUEEZE = 0.6;
 /** Fin dove arriva la maglia nel 3D e da dove inizia il collo (m). */
 const SHIRT = { bottom: 0.84, top: 1.43 };
 /** Sotto questa altezza si dipinge solo dove la sagoma è la maglietta grigia (i jeans restano). */
@@ -132,8 +134,9 @@ async function makeFront(form, { data: art, own, last }, color, mode) {
   const isBody = (i) => Math.abs(sheet[i * 3] - BG[0]) + Math.abs(sheet[i * 3 + 1] - BG[1]) + Math.abs(sheet[i * 3 + 2] - BG[2]) > 30;
   const jacket = JACKET[form];
   // Le giacche (e con --retro tinta|sagoma anche le magliette) sotto il fondo del 2D sfumano nella tinta.
-  const fade = jacket?.cloth ?? (mode !== "righe" ? isGreyShirt : null);
-  const ref = fade && refLum(sheet, fade);
+  const fade = jacket?.cloth ?? (mode === "tinta" || mode === "sagoma" ? isGreyShirt : null);
+  const clothOf = jacket?.cloth ?? isGreyShirt;
+  const ref = refLum(sheet, clothOf);
   for (let ty = 0; ty < SIZE; ty++) {
     const [, ym] = toMeters(0, ty);
     if (ym < (jacket?.hem ?? SHIRT.bottom) || ym > SHIRT.top) continue;
@@ -154,6 +157,10 @@ async function makeFront(form, { data: art, own, last }, color, mode) {
           const o = (Math.round(Math.min(last, y)) * SIZE + Math.round(SIZE / 2 + xm * H)) * 4;
           const ok = shoulder ? own[o + 3] > 240 : art[o + 3] > 200;
           c = ok ? [art[o], art[o + 1], art[o + 2]] : shaded(color, sheet, i, ref);
+        } else if (!jacket && clothOf(sheet, i)) {
+          // Maglietta: idem, senza ricerca verso il basso (sulle spalle farebbe strisce grigie).
+          const o = (Math.round(Math.min(last, y)) * SIZE + Math.round(SIZE / 2 + xm * H)) * 4;
+          c = art[o + 3] > 200 ? [art[o], art[o + 1], art[o + 2]] : shaded(color, sheet, i, ref);
         } else c = sample2D(art, SIZE / 2 + xm * H, Math.min(last, y));
         // Sotto il fondo del 2D la giacca sfuma nella tinta invece di allungare l'ultima riga (la maglietta che si
         // vede dalla giacca aperta, di un altro colore, invece si allunga).
@@ -169,10 +176,14 @@ async function makeFront(form, { data: art, own, last }, color, mode) {
         if (jacket.cloth(sheet, i)) c = shaded(color, sheet, i, ref);
       } else {
         // Braccio: lungo il braccio 3D (verso l'esterno) = verso il basso nel 2D; lo spessore = la larghezza del braccio 2D.
+        // Il braccio 3D (spesso ~10 cm, centro a 1,265 m) si stringe sulla larghezza di quello 2D; niente ricerca verso
+        // il basso (strisce): fuori dal braccio 2D la manica prende la tinta e la pelle resta quella della sagoma.
         const side = Math.sign(xm);
         const along = Math.abs(xm) - SHOULDER_3D.x;
-        const across = ym - SHOULDER_3D.y;
-        c = sample2D(art, SIZE / 2 + side * (SIZE / 2 - ARM_2D.x) - side * across * H, Math.min(SIZE - 4, ARM_2D.y + along * V));
+        const across = (ym - ARM_Y) * ARM_SQUEEZE;
+        const o = (Math.round(Math.min(SIZE - 4, ARM_2D.y + along * V)) * SIZE + Math.round(SIZE / 2 + side * (SIZE / 2 - ARM_2D.x) - side * across * H)) * 4;
+        if (art[o + 3] > 128) c = [art[o], art[o + 1], art[o + 2]];
+        else if (clothOf(sheet, i)) c = shaded(color, sheet, i, ref);
       }
       if (c) out.set(c, i * 3);
     }
@@ -180,7 +191,11 @@ async function makeFront(form, { data: art, own, last }, color, mode) {
   return out;
 }
 
-/** Dietro: per ogni riga il colore mediano dei fianchi del davanti (le stampe stanno al centro), sulla sagoma del retro. */
+/**
+ * Dietro. Giacche: tutto il capo a tinta unica con le ombre della sagoma. Magliette: busto a righe (per ogni riga il
+ * colore dei fianchi del davanti, per le maglie a righe) o a tinta unica (maglie lisce: niente fondo in ombra né righe
+ * finte); `auto` sceglie da quanto cambiano le righe. Maniche: il davanti dello stesso braccio, specchiato.
+ */
 async function makeBack(form, front, color, mode) {
   const { data: sheet } = await sharp(join(SHEETS, `${form}_retro.png`)).raw().toBuffer({ resolveWithObject: true });
   const { data: tpl } = await sharp(join(SHEETS, `${form}_fronte.png`)).raw().toBuffer({ resolveWithObject: true });
@@ -188,55 +203,67 @@ async function makeBack(form, front, color, mode) {
   const isBody = (buf, i) => Math.abs(buf[i * 3] - BG[0]) + Math.abs(buf[i * 3 + 1] - BG[1]) + Math.abs(buf[i * 3 + 2] - BG[2]) > 30;
   if (mode === "sagoma") return out;
   const jacket = JACKET[form];
-  if (jacket || mode === "tinta") {
-    // Tinta unica con le ombre della sagoma: per le giacche tutto il capo (maniche e colletto), sennò solo il busto.
-    const ok = jacket ? jacket.cloth : (buf, i) => isBody(buf, i) && isGreyShirt(buf, i);
-    const ref = refLum(sheet, ok);
-    for (let ty = 0; ty < SIZE; ty++)
+  const clothOf = jacket?.cloth ?? isGreyShirt;
+  const ref = refLum(sheet, clothOf);
+  const changed = (i) => Math.abs(front[i * 3] - tpl[i * 3]) + Math.abs(front[i * 3 + 1] - tpl[i * 3 + 1]) + Math.abs(front[i * 3 + 2] - tpl[i * 3 + 2]) > 40;
+  let rows = null;
+  if (!jacket && mode !== "tinta") {
+    rows = new Map();
+    for (let ty = 0; ty < SIZE; ty++) {
+      const [, ym] = toMeters(0, ty);
+      if (ym < SHIRT.bottom || ym > SHIRT.top - 0.03) continue;
+      // Solo i pixel cambiati rispetto alla sagoma: sono il vestito, non la pelle.
+      const row = [];
       for (let tx = 0; tx < SIZE; tx++) {
-        const [xm, ym] = toMeters(tx, ty);
         const i = ty * SIZE + tx;
-        if (!isBody(sheet, i)) continue;
-        if (jacket ? ym >= jacket.hem && ym < 1.6 && jacket.cloth(sheet, i)
-          : ym >= SHIRT.bottom && ym <= SHIRT.top - 0.03 && Math.abs(xm) <= SHOULDER_3D.x && (ym >= HEM_ZONE || (HEM[form] ?? isGreyShirt)(sheet, i, ym)))
-          out.set(shaded(color, sheet, i, ref), i * 3);
+        const [xm] = toMeters(tx, ty);
+        if (Math.abs(xm) >= 0.1 && Math.abs(xm) <= 0.17 && isBody(front, i) && changed(i)) row.push([front[i * 3], front[i * 3 + 1], front[i * 3 + 2]]);
       }
-    return out;
-  }
-  for (let ty = 0; ty < SIZE; ty++) {
-    const [, ym] = toMeters(0, ty);
-    if (ym < SHIRT.bottom || ym > SHIRT.top - 0.03) continue;
-    // Solo i pixel cambiati rispetto alla sagoma: sono il vestito, non la pelle.
-    const row = [];
-    for (let tx = 0; tx < SIZE; tx++) {
-      const i = ty * SIZE + tx;
-      const [xm] = toMeters(tx, ty);
-      if (Math.abs(xm) < 0.1 || Math.abs(xm) > 0.17 || !isBody(front, i)) continue;
-      const d = Math.abs(front[i * 3] - tpl[i * 3]) + Math.abs(front[i * 3 + 1] - tpl[i * 3 + 1]) + Math.abs(front[i * 3 + 2] - tpl[i * 3 + 2]);
-      if (d > 40) row.push([front[i * 3], front[i * 3 + 1], front[i * 3 + 2]]);
+      // Un po' sopra la mediana: i fianchi del 2D sono in ombra, il retro verrebbe troppo scuro.
+      if (row.length >= 12) rows.set(ty, [0, 1, 2].map((k) => row.map((c) => c[k]).sort((a, b) => a - b)[Math.floor(row.length * 0.68)]));
     }
-    if (row.length < 12) continue;
-    // Un po' sopra la mediana: i fianchi del 2D sono in ombra, il retro verrebbe troppo scuro.
-    const median = [0, 1, 2].map((k) => row.map((c) => c[k]).sort((a, b) => a - b)[Math.floor(row.length * 0.68)]);
-    for (let tx = 0; tx < SIZE; tx++) {
-      const i = ty * SIZE + tx;
-      const [xm] = toMeters(tx, ty);
-      // Busto e maniche fin dove arrivano davanti.
-      const mirror = ty * SIZE + (SIZE - 1 - tx);
-      const changedFront = Math.abs(front[mirror * 3] - tpl[mirror * 3]) + Math.abs(front[mirror * 3 + 1] - tpl[mirror * 3 + 1]) + Math.abs(front[mirror * 3 + 2] - tpl[mirror * 3 + 2]) > 40;
-      if (ym < HEM_ZONE && !(HEM[form] ?? isGreyShirt)(sheet, i, ym)) continue;
-      if (isBody(sheet, i) && (Math.abs(xm) <= SHOULDER_3D.x || changedFront)) out.set(median, i * 3);
+    if (mode === "auto") {
+      // Maglia a righe se la luminosità delle righe nel petto va su e giù (non conta la sfumatura lenta dell'ombra):
+      // scarto medio dalla media mobile su ~40 righe.
+      const l = [...rows].filter(([ty]) => toMeters(0, ty)[1] > 1.05 && toMeters(0, ty)[1] < 1.35).map(([, c]) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]);
+      let wobble = 0;
+      for (let k = 0; k < l.length; k++) {
+        const win = l.slice(Math.max(0, k - 20), k + 21);
+        wobble += Math.abs(l[k] - win.reduce((a, b) => a + b, 0) / win.length);
+      }
+      console.log(`righe: scarto ${(wobble / (l.length || 1)).toFixed(1)}`);
+      if (wobble / (l.length || 1) <= 8) rows = null;
     }
   }
+  for (let ty = 0; ty < SIZE; ty++)
+    for (let tx = 0; tx < SIZE; tx++) {
+      const [xm, ym] = toMeters(tx, ty);
+      const i = ty * SIZE + tx;
+      if (!isBody(sheet, i)) continue;
+      if (jacket) {
+        if (ym >= jacket.hem && ym < 1.6 && jacket.cloth(sheet, i)) out.set(shaded(color, sheet, i, ref), i * 3);
+        continue;
+      }
+      if (ym < SHIRT.bottom || ym > 1.5 || (ym < HEM_ZONE && !(HEM[form] ?? isGreyShirt)(sheet, i, ym))) continue;
+      if (Math.abs(xm) <= SHOULDER_3D.x) {
+        // Busto; sopra le righe (colletto, spalle) solo il capo, a tinta.
+        if (ym <= SHIRT.top - 0.03) out.set(rows?.get(ty) ?? shaded(color, sheet, i, ref), i * 3);
+        else if (clothOf(sheet, i)) out.set(shaded(color, sheet, i, ref), i * 3);
+      } else if (mode !== "tinta") {
+        // Maniche: il davanti dello stesso braccio, dove la skin l'ha cambiato.
+        const mirror = ty * SIZE + (SIZE - 1 - tx);
+        if (changed(mirror)) out.set(front.subarray(mirror * 3, mirror * 3 + 3), i * 3);
+      }
+    }
   return out;
 }
 
 const args = process.argv.slice(2);
 const at = args.indexOf("--retro");
-const mode = at >= 0 ? args.splice(at, 2)[1] : "righe";
+const mode = at >= 0 ? args.splice(at, 2)[1] : "auto";
 const [form, ...ids] = args;
-if (!form || !ids.length || !["righe", "tinta", "sagoma"].includes(mode))
-  throw new Error("Uso: node auto-skin.mjs <forma> [--retro righe|tinta|sagoma] <id del vestito 2D> …");
+if (!form || !ids.length || !["auto", "righe", "tinta", "sagoma"].includes(mode))
+  throw new Error("Uso: node auto-skin.mjs <forma> [--retro auto|righe|tinta|sagoma] <id del vestito 2D> …");
 for (const id of ids) {
   const art = await load2D(id);
   const color = dominant(id, art);

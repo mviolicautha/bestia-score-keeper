@@ -151,6 +151,8 @@ const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T & string)[];
 interface Assets {
   faces: Map<ExprId, THREE.Texture>;
   decals: Map<DecalId, THREE.Texture>;
+  /** Pezzi 3D che accompagnano una decalcomania (elastici della mascherina). */
+  decalExtras: Map<DecalId, THREE.Group>;
   skins: Map<SkinId, THREE.Texture>;
   bodies: Record<BodyId, THREE.Group>;
   /** Animazioni adattate al corpo (calcolate la prima volta che servono). */
@@ -234,6 +236,7 @@ export async function loadAssets(): Promise<Assets> {
   for (const [id, scene] of pieces) place(scene, table[id]);
   (pieces as Map<string, THREE.Group>).set("hair_very_short", buzzCut(head.scene));
   (pieces as Map<string, THREE.Group>).set("hair_ricci", curlyHair(head.scene));
+  const decalExtras = new Map<DecalId, THREE.Group>([["mouth_albania", maskLoops(head.scene)]]);
   // Vertici della testa (unità della testa): il passamontagna li segue.
   const headPoints: number[] = [];
   head.scene.updateMatrixWorld(true);
@@ -270,6 +273,7 @@ export async function loadAssets(): Promise<Assets> {
     cards,
     faces,
     decals,
+    decalExtras,
     skins,
     bodies,
     clips: (body) => {
@@ -456,27 +460,85 @@ function lids(head: THREE.Object3D, owned: THREE.Material[]) {
 function buzzCut(head: THREE.Group) {
   const out = head.clone(true);
   out.updateMatrixWorld(true);
-  const v = new THREE.Vector3(), c = new THREE.Vector3();
+  const v = new THREE.Vector3();
+  // Distanza (con segno) dall'attaccatura: alta sulla fronte, bassa sulla nuca, e niente oltre le tempie.
+  const inside = (p: THREE.Vector3) => {
+    const theta = Math.atan2(p.x, p.z + 0.02);
+    return Math.min(p.y - (0.34 + (-0.22 - 0.34) * (1 - Math.cos(theta)) / 2), 0.34 - Math.abs(p.x));
+  };
   out.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     const g = (o.geometry as THREE.BufferGeometry).clone();
     const pos = g.getAttribute("position"), idx = g.getIndex()!;
-    const keep: number[] = [];
-    for (let i = 0; i < idx.count; i += 3) {
-      c.set(0, 0, 0);
-      for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(pos, idx.getX(i + k)).applyMatrix4(o.matrixWorld));
-      c.multiplyScalar(1 / 3);
-      const theta = Math.atan2(c.x, c.z + 0.02);
-      const line = 0.34 + (-0.22 - 0.34) * (1 - Math.cos(theta)) / 2;
-      if (c.y > line && Math.abs(c.x) < 0.34) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
+    // La distanza va nella v della texture: col taglio alphaTest il bordo passa dentro i triangoli, liscio.
+    const uv = new Float32Array(pos.count * 2);
+    const d = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      d[i] = inside(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+      uv.set([0.5, Math.min(1, Math.max(0, 0.5 + d[i] * 10))], i * 2);
     }
+    const keep: number[] = [];
+    for (let i = 0; i < idx.count; i += 3)
+      if (Math.max(d[idx.getX(i)], d[idx.getX(i + 1)], d[idx.getX(i + 2)]) > 0) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
     g.setIndex(keep);
+    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     o.geometry = g;
-    o.material = new THREE.MeshStandardMaterial({ color: new THREE.Color(123 / 255, 75 / 255, 63 / 255).convertSRGBToLinear(), roughness: 0.95 });
+    o.material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(123 / 255, 75 / 255, 63 / 255).convertSRGBToLinear(),
+      roughness: 0.95,
+      alphaMap: HAIRLINE,
+      alphaTest: 0.5,
+    });
   });
   const group = new THREE.Group();
   group.add(out);
   group.scale.setScalar(1.015);
+  return group;
+}
+
+/** Soglia per l'attaccatura dei rasati: trasparente nella metà bassa della v, pieno in quella alta. */
+const HAIRLINE = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255]), 1, 4);
+  t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+
+/**
+ * Elastici della mascherina (la mascherina è una decalcomania: di lato sfumerebbe nella pelle). Per lato un cordino
+ * dall'angolo alto della mascherina, attorno all'orecchio, all'angolo basso; segue la guancia a 1 cm dalla pelle.
+ */
+function maskLoops(head: THREE.Group) {
+  const pts: THREE.Vector3[] = [];
+  head.updateMatrixWorld(true);
+  head.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const pos = (o.geometry as THREE.BufferGeometry).getAttribute("position");
+    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+  });
+  // Il punto della pelle davanti più vicino a (x, y) (la faccia 3D è più corta del 2D: mento a −0,48), staccato di `lift`.
+  const front = pts.filter((p) => p.z > -0.05);
+  const skin = (x: number, y: number, lift: number) => {
+    const best = front.reduce((a, p) => ((p.x - x) ** 2 + (p.y - y) ** 2 < (a.x - x) ** 2 + (a.y - y) ** 2 ? p : a));
+    return best.clone().add(new THREE.Vector3(Math.sign(x) * lift, 0, lift));
+  };
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(170 / 255, 28 / 255, 34 / 255).convertSRGBToLinear(), roughness: 0.7 });
+  for (const s of [-1, 1]) {
+    // Orecchio: il punto più in fuori a metà altezza (sta indietro, z ≈ −0,15).
+    const ear = pts.filter((p) => Math.abs(p.y) < 0.1).reduce((a, p) => (s * p.x > s * a.x ? p : a));
+    const path = [
+      skin(s * 0.3, -0.08, 0.008),
+      skin(s * 0.37, -0.02, 0.01),
+      new THREE.Vector3(ear.x - s * 0.02, ear.y + 0.06, ear.z + 0.05),
+      new THREE.Vector3(ear.x + s * 0.01, ear.y + 0.05, ear.z - 0.03),
+      new THREE.Vector3(ear.x, ear.y - 0.06, ear.z - 0.05),
+      new THREE.Vector3(ear.x - s * 0.03, ear.y - 0.12, ear.z + 0.03),
+      skin(s * 0.3, -0.22, 0.01),
+      skin(s * 0.22, -0.33, 0.008),
+    ];
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 80, 0.007, 6), mat));
+  }
   return group;
 }
 
@@ -674,6 +736,10 @@ export class Character3D {
       frame.add(hair);
     }
     for (const id of [look.hat, look.glasses]) if (id) frame.add(a.piece(id).clone(true));
+    for (const id of decals) {
+      const extra = a.decalExtras.get(id);
+      if (extra) frame.add(extra.clone(true));
+    }
     // Sagome agganciate al petto: si muovono con il busto.
     const chest = this.root.getObjectByName("Spine")!;
     for (const id of [look.back, look.extra]) {
