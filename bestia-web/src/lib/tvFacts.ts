@@ -1,4 +1,4 @@
-import type { GameState, HistoryEntry, PlayerId } from "@/engine";
+import { potOnTable, type GameState, type HistoryEntry, type PlayerId } from "@/engine";
 import { money } from "@/lib/report";
 import { analyzeNight } from "@/lib/stats";
 
@@ -244,9 +244,10 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
     facts.push({ id: "passate", emoji: "🙈", title: "Coraggio, eh", headline: plural(state.handsPassed, "mano passata", "mani passate"), detail: "nessuno se l'è sentita di giocare", tone: "plain" });
   }
 
-  // 🍹 il piatto adesso, in spritz
-  if (state.status !== "ended" && state.potCents >= 300) {
-    facts.push({ id: "piatto", emoji: "🍹", title: "Nel piatto adesso", headline: money(state.potCents), detail: `cioè circa ${inStuff(state.potCents)}`, tone: "gold" });
+  // 🍹 il piatto adesso, in spritz (con il piatto diviso: tutti i soldi sul tavolo)
+  const onTable = potOnTable(state);
+  if (state.status !== "ended" && onTable >= 300) {
+    facts.push({ id: "piatto", emoji: "🍹", title: "Nel piatto adesso", headline: money(onTable), detail: `cioè circa ${inStuff(onTable)}`, tone: "gold" });
   }
 
   // 💸 giro d'affari
