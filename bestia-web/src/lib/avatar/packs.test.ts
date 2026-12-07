@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalog } from "./catalog";
@@ -8,6 +8,9 @@ import { editorAccess } from "./collection";
 const sql = readFileSync(join(__dirname, "../../../supabase/migrations/0009_bustine.sql"), "utf8");
 // 0010_obiettivi.sql riscrive open_pack: anche lì devono valere gli stessi numeri
 const sql10 = readFileSync(join(__dirname, "../../../supabase/migrations/0010_obiettivi.sql"), "utf8");
+// i pezzi aggiunti dopo stanno in migrazioni successive (es. 0014_nuovi_pezzi.sql): vale l'ultima
+const migrationsDir = join(__dirname, "../../../supabase/migrations");
+const allSql = readdirSync(migrationsDir).filter((f) => f.endsWith(".sql")).sort().map((f) => readFileSync(join(migrationsDir, f), "utf8")).join("\n");
 
 describe("bustine", () => {
   it("i capelli sono liberi, tutto il resto si colleziona", () => {
@@ -25,8 +28,8 @@ describe("bustine", () => {
     expect(Object.keys(RARITY).filter((id) => !ids.has(id))).toEqual([]);
   });
 
-  it("il database ha gli stessi pezzi con le stesse rarità (altrimenti: npm run avatar:sql)", () => {
-    const rows = [...sql.matchAll(/\('([a-z0-9_]+)', '([a-z]+)', '(comune|rara|epica|leggendaria)'\)/g)];
+  it("il database ha gli stessi pezzi con le stesse rarità (altrimenti: npm run avatar:sql in una nuova migrazione)", () => {
+    const rows = [...allSql.matchAll(/\('([a-z0-9_]+)', '([a-z]+)', '(comune|rara|epica|leggendaria)'\)/g)];
     const db = Object.fromEntries(rows.map((m) => [m[1], m[3]]));
     expect(db).toEqual(RARITY);
   });

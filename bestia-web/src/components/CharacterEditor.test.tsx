@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCharacter, resetCharacterCache, saveCharacter } from "@/lib/avatar/store";
+import { catalog } from "@/lib/avatar/catalog";
 import { CharacterEditor } from "./CharacterEditor";
 
 vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
@@ -24,7 +25,7 @@ describe("editor del personaggio con le bustine", () => {
     expect(within(editor).getByRole("option", { name: "Corti" })).toHaveAttribute("aria-selected", "true");
 
     const tab = within(editor).getByRole("tab", { name: /Occhiali/ });
-    expect(tab).toHaveTextContent("1/4");
+    expect(tab).toHaveTextContent(`1/${catalog.items.filter((i) => i.category === "glasses").length}`);
     await user.click(tab);
     // bloccato: non si indossa, compare il suggerimento con il link alle bustine
     await user.click(within(editor).getByRole("option", { name: "Specchiati (da trovare nelle bustine)" }));
