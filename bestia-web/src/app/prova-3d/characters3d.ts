@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { cardMesh, CARDS, HAT_CARDS, headCardMesh, type CardId, type HatCardId } from "./proceduralCards";
+import { cardMesh, CARDS, type CardId } from "./proceduralCards";
 import { glassesMesh, PROC_GLASSES, type ProcGlassesId } from "./proceduralGlasses";
 import { hatMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
 
@@ -128,11 +128,11 @@ export const PROC_HAIRS = {
 } satisfies Record<string, { label: string; flatNape?: boolean }>;
 export type HairId = keyof typeof HAIRS | keyof typeof PROC_HAIRS;
 export const ALL_HAIRS: Record<HairId, { label: string }> = { ...HAIRS, ...PROC_HAIRS };
-export type HatId = keyof typeof HATS | ProcHatId | HatCardId;
+export type HatId = keyof typeof HATS | ProcHatId;
 /** Tutti i cappelli, quelli di Meshy e quelli costruiti nel codice. */
-export const ALL_HATS: Record<HatId, { label: string }> = { ...HATS, ...PROC_HATS, ...HAT_CARDS };
+export const ALL_HATS: Record<HatId, { label: string }> = { ...HATS, ...PROC_HATS };
 const coversOf = (hat: HatId): number | "all" =>
-  hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].covers : hat in HAT_CARDS ? HAT_CARDS[hat as HatCardId].covers : HATS[hat as keyof typeof HATS].covers;
+  hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].covers : HATS[hat as keyof typeof HATS].covers;
 const slopeOf = (hat: HatId) => (hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].coversSlope : 0);
 export type GlassesId = keyof typeof GLASSES | ProcGlassesId;
 /** Tutti gli occhiali, quelli di Meshy e quelli costruiti nel codice. */
@@ -177,7 +177,8 @@ export async function loadAssets(): Promise<Assets> {
   const procHats = new Map<string, THREE.Group>();
   const cards = new Map<string, THREE.Texture>(
     await Promise.all(
-      [...keys(CARDS), ...keys(HAT_CARDS)].map(async (id) => {
+      // Sfondi ed extra, e le sagome da cui i cappelli ritagliano i pezzi piatti (creste, pinne).
+      [...keys(CARDS), ...keys(PROC_HATS).filter((id) => "cardBox" in PROC_HATS[id])].map(async (id) => {
         const t = await textures.loadAsync(`/prova3d/card_${id}.webp`);
         t.colorSpace = THREE.SRGBColorSpace;
         return [id, t] as const;
@@ -291,18 +292,13 @@ export async function loadAssets(): Promise<Assets> {
       return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers, slopeOf(hat!)) : src;
     },
     piece: (id) => {
-      if (id in HAT_CARDS) {
-        let card = procHats.get(id);
-        if (!card) procHats.set(id, (card = new THREE.Group().add(headCardMesh(HAT_CARDS[id as HatCardId], cards.get(id)!))));
-        return card;
-      }
       const isHat = id in PROC_HATS, isGlasses = id in PROC_GLASSES;
       if (!isHat && !isGlasses) return pieces.get(id as keyof typeof table)!;
       let g = procHats.get(id);
       if (!g) {
         g = new THREE.Group();
         const map = procMaps.get(id)!;
-        g.add(isHat ? hatMesh(PROC_HATS[id as ProcHatId], map, new Float32Array(headPoints)) : glassesMesh(PROC_GLASSES[id as ProcGlassesId], map));
+        g.add(isHat ? hatMesh(PROC_HATS[id as ProcHatId], map, new Float32Array(headPoints), cards.get(id)) : glassesMesh(PROC_GLASSES[id as ProcGlassesId], map));
         procHats.set(id, g);
       }
       return g;

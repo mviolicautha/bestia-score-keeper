@@ -34,31 +34,44 @@ export interface HatSpec {
     /** Tesa larga vista dall'alto nel 2D: il davanti in basso, il dietro in alto, e sotto un'altra fascia. */
     perspective?: { centerPx: number; depthPx: number; underPx: readonly [number, number] };
   };
-  /** Cono morbido (Babbo Natale): curva per tre punti, raggio dalla base alla punta, rettangolo del 2D (px). */
-  tube?: { points: readonly (readonly [number, number, number])[]; radius: readonly [number, number]; rect: Rect };
+  /** Tubi morbidi (cono di Babbo Natale, corno, tentacoli): curva per i punti, raggio dalla base alla punta, rettangolo del 2D (px). */
+  tubes?: readonly Tube[];
   /** Anello attorno alla testa (bordo di pelliccia): altezza davanti e dietro, semiassi, spessore. */
   ring?: { front: number; back: number; rx: number; rz: number; z: number; thick: number; rect: Rect };
-  /** Pezzi tondi (pon pon, nodo, asta ed eliche): sfere, schiacciate o allungate da `scale`. */
+  /** Pezzi tondi (pon pon, nodo, asta ed eliche): sfere, schiacciate o allungate da `scale`, col rettangolo del 2D proiettato di fronte. */
   balls?: readonly { at: readonly [number, number, number]; r: number; rect: Rect; scale?: readonly [number, number, number] }[];
-  /**
-   * Guscio chiuso attorno a tutta la testa (caschi, passamontagna, zucca): superellissoide di centro (0, cy, z),
-   * tagliato sotto all'altezza front (davanti) … back (dietro). Con `fit` segue la forma della testa a quella
-   * distanza (passamontagna); `ribs` fa gli spicchi; `skirt` lo allunga sul collo fino a y con quel raggio.
-   * Davanti (entro cap gradi) il disegno 2D è proiettato dritto, buco del viso compreso (trasparenza); ai lati
-   * sfuma verso la fascia backPx, che copre il dietro.
-   */
-  shell?: {
-    rx: number; rz: number; z: number; cy: number; ay: number; front: number; back: number;
-    square?: number; fit?: number; cap?: number; ribs?: { count: number; depth: number }; skirt?: { to: number; r: number };
-  };
+  /** Gusci chiusi attorno alla testa o valve (vedi Shell). */
+  shells?: readonly Shell[];
+  /** Pezzi piatti (cresta, pinne, molla): rettangolo del 2D ritagliato col suo contorno, al centro `at`, girato di rotY. */
+  cards?: readonly { rect: Rect; at: readonly [number, number, number]; rotY?: number }[];
+  /** Riquadro della sagoma card_<id>.webp (cards.mjs) da cui si ritagliano i pezzi piatti. */
+  cardBox?: readonly [number, number, number, number];
+  /** Trasparenza di tutto il cappello (medusa). */
+  opacity?: number;
   /** Sopra il piano y = covers + coversSlope · z il cappello copre: capelli e cranio non si disegnano; "all" li toglie. */
   covers: number | "all";
   coversSlope: number;
   /** Fascia del 2D (px) da usare dietro, dove il disegno non mostra nulla: solo stoffa, niente scritte. */
   backPx?: readonly [number, number];
+  /** Mezza larghezza (px) della fascia di dietro della cupola, se più stretta della base (gallina). */
+  backHalfPx?: number;
 }
 /** Rettangolo del livello 2D: x0, y0, x1, y1 in px su 2048. */
 type Rect = readonly [number, number, number, number];
+type Point = readonly [number, number, number];
+interface Tube { points: readonly Point[]; radius: readonly [number, number]; rect: Rect }
+/**
+ * Guscio attorno alla testa (caschi, passamontagna, zucca, valve): superellissoide di centro (0, cy, z),
+ * tagliato sotto all'altezza front (davanti) … back (dietro); con `flip` è una scodella aperta in alto, con il bordo lì.
+ * Con `fit` segue la forma della testa a quella distanza (passamontagna); `ribs` fa gli spicchi; `skirt` lo allunga
+ * sul collo fino a y con quel raggio. Davanti (entro cap gradi) il disegno 2D è proiettato dritto, buco del viso
+ * compreso (trasparenza); ai lati sfuma verso la fascia backPx, che copre il dietro. `inner`: colore dell'interno.
+ */
+interface Shell {
+  rx: number; rz: number; z: number; cy: number; ay: number; front: number; back: number;
+  square?: number; fit?: number; cap?: number; ribs?: { count: number; depth: number }; skirt?: { to: number; r: number };
+  flip?: boolean; inner?: string;
+}
 
 /** Quota della mezza larghezza del 2D usata ai fianchi. */
 const EDGE = 0.86;
@@ -175,7 +188,7 @@ export const PROC_HATS = {
   hat_santa: {
     label: "Babbo Natale",
     crop: [698, 255, 864, 700],
-    tube: { points: [[0, 0.3, -0.04], [0.08, 0.95, -0.12], [0.62, 0.02, -0.06]], radius: [0.39, 0.035], rect: [880, 300, 1300, 480] },
+    tubes: [{ points: [[0, 0.3, -0.04], [0.08, 0.95, -0.12], [0.62, 0.02, -0.06]], radius: [0.39, 0.035], rect: [880, 300, 1300, 480] }],
     ring: { front: 0.33, back: 0.24, rx: 0.4, rz: 0.47, z: -0.03, thick: 0.08, rect: [760, 520, 1400, 650] },
     balls: [{ at: [0.62, -0.02, -0.06], r: 0.085, rect: [1460, 700, 1540, 850] }],
     covers: 0.28,
@@ -217,7 +230,7 @@ export const PROC_HATS = {
   hat_helmet_moto: {
     label: "Casco da moto",
     crop: [614, 294, 819, 1019],
-    shell: { rx: 0.5, rz: 0.55, z: -0.03, cy: 0.05, ay: 0.645, front: -0.32, back: -0.42 },
+    shells: [{ rx: 0.5, rz: 0.55, z: -0.03, cy: 0.05, ay: 0.645, front: -0.32, back: -0.42 }],
     covers: "all",
     coversSlope: 0,
     backPx: [350, 600],
@@ -225,7 +238,7 @@ export const PROC_HATS = {
   hat_carbon_helmet: {
     label: "Casco in carbonio",
     crop: [644, 339, 759, 1088],
-    shell: { rx: 0.48, rz: 0.56, z: -0.03, cy: 0, ay: 0.61, front: -0.62, back: -0.5 },
+    shells: [{ rx: 0.48, rz: 0.56, z: -0.03, cy: 0, ay: 0.61, front: -0.62, back: -0.5 }],
     covers: "all",
     coversSlope: 0,
     backPx: [360, 450],
@@ -233,7 +246,7 @@ export const PROC_HATS = {
   hat_jiad: {
     label: "Passamontagna",
     crop: [704, 470, 640, 965],
-    shell: { rx: 0.42, rz: 0.47, z: -0.03, cy: -0.02, ay: 0.53, front: -0.42, back: -0.45, fit: 0.03, skirt: { to: -0.6, r: 0.21 } },
+    shells: [{ rx: 0.42, rz: 0.47, z: -0.03, cy: -0.02, ay: 0.53, front: -0.42, back: -0.45, fit: 0.03, skirt: { to: -0.6, r: 0.21 } }],
     covers: "all",
     coversSlope: 0,
     backPx: [520, 640],
@@ -241,14 +254,146 @@ export const PROC_HATS = {
   hat_pumpkin: {
     label: "Zucca",
     crop: [430, 165, 1188, 1268],
-    shell: { rx: 0.73, rz: 0.62, z: -0.03, cy: 0, ay: 0.64, front: -0.6, back: -0.6, square: 2.2, ribs: { count: 10, depth: 0.04 } },
-    tube: { points: [[0, 0.58, -0.03], [-0.02, 0.76, -0.03], [0.12, 0.84, -0.03]], radius: [0.075, 0.045], rect: [950, 200, 1110, 400] },
+    shells: [{ rx: 0.73, rz: 0.62, z: -0.03, cy: 0, ay: 0.64, front: -0.6, back: -0.6, square: 2.2, ribs: { count: 10, depth: 0.04 } }],
+    tubes: [{ points: [[0, 0.58, -0.03], [-0.02, 0.76, -0.03], [0.12, 0.84, -0.03]], radius: [0.075, 0.045], rect: [950, 200, 1110, 400] }],
     covers: "all",
     coversSlope: 0,
     backPx: [360, 460],
   },
+  hat_bauli: {
+    label: "Carta del Bauli",
+    crop: [657, 269, 731, 897],
+    shells: [{ rx: 0.46, rz: 0.52, z: -0.03, cy: 0.02, ay: 0.67, front: -0.36, back: -0.4, square: 2.4 }],
+    covers: "all",
+    coversSlope: 0,
+    backPx: [300, 400],
+  },
+  hat_chicken: {
+    label: "Gallina",
+    crop: [673, 112, 703, 722],
+    crown: { rx: 0.41, rz: 0.48, z: -0.03, top: 0.68, front: 0.26, back: 0.08 },
+    crownTopPx: 265,
+    crownBottomPx: 560,
+    crownHalfPx: 200,
+    balls: [
+      { at: [-0.02, 0.56, 0.33], r: 0.05, rect: [985, 380, 1030, 430], scale: [1.1, 0.8, 1.2] },
+      { at: [-0.36, 0.45, -0.03], r: 0.11, rect: [700, 420, 800, 540], scale: [0.5, 0.9, 1] },
+      { at: [0.36, 0.45, -0.03], r: 0.11, rect: [1250, 420, 1350, 540], scale: [0.5, 0.9, 1] },
+      { at: [-0.37, 0.17, 0.08], r: 0.05, rect: [750, 680, 800, 750], scale: [0.8, 1.4, 0.8] },
+      { at: [0.37, 0.17, 0.08], r: 0.05, rect: [1260, 680, 1320, 750], scale: [0.8, 1.4, 0.8] },
+    ],
+    cards: [
+      { rect: [965, 115, 1085, 300], at: [0, 0.77, -0.02] },
+      { rect: [965, 115, 1085, 300], at: [0, 0.77, -0.02], rotY: Math.PI / 2 },
+    ],
+    cardBox: [673, 112, 703, 722],
+    covers: 0.18,
+    coversSlope: 0.17,
+    backPx: [305, 350],
+    backHalfPx: 120,
+  },
+  hat_clam_closed: {
+    label: "Vongola chiusa",
+    crop: [306, 197, 1435, 1276],
+    shells: [
+      { rx: 0.9, rz: 0.72, z: -0.03, cy: 0.2, ay: 0.62, front: 0.22, back: 0.12, cap: 70, inner: "#e8d9c6" },
+      { rx: 0.9, rz: 0.72, z: -0.03, cy: -0.1, ay: 0.52, front: -0.2, back: -0.08, cap: 70, flip: true, inner: "#efe2cf" },
+    ],
+    balls: [{ at: [0, 0, 0.28], r: 0.45, rect: [700, 740, 1350, 880], scale: [1.6, 0.62, 0.95] }],
+    covers: "all",
+    coversSlope: 0,
+    backPx: [230, 450],
+  },
+  hat_clam_open: {
+    label: "Vongola aperta",
+    crop: [304, 186, 1439, 1248],
+    shells: [
+      { rx: 0.9, rz: 0.72, z: -0.03, cy: 0.24, ay: 0.58, front: 0.3, back: 0.12, cap: 70, inner: "#e8d9c6" },
+      { rx: 0.9, rz: 0.72, z: -0.03, cy: -0.1, ay: 0.52, front: -0.38, back: -0.08, cap: 70, flip: true, inner: "#efe2cf" },
+    ],
+    covers: "all",
+    coversSlope: 0,
+    backPx: [230, 450],
+  },
+  hat_jellyfish: {
+    label: "Medusa",
+    crop: [611, 168, 830, 1134],
+    crown: { rx: 0.5, rz: 0.56, z: -0.03, top: 0.82, front: 0.24, back: 0.2 },
+    crownTopPx: 200,
+    crownBottomPx: 690,
+    crownHalfPx: 410,
+    tubes: [-2.6, -1.95, -1.35, -0.85, 0.85, 1.35, 1.95, 2.6, Math.PI].map((a, i) => tentacle(a, i)),
+    opacity: 0.72,
+    covers: 0.22,
+    coversSlope: 0,
+    backPx: [260, 520],
+  },
+  hat_muratozoo: {
+    label: "Muratozoo",
+    crop: [555, 54, 788, 1259],
+    shells: [{ rx: 0.43, rz: 0.5, z: -0.03, cy: -0.02, ay: 0.64, front: -0.52, back: -0.42, fit: 0.05 }],
+    tubes: [{ points: [[0.04, 0.55, -0.06], [-0.08, 0.76, -0.08], [-0.3, 0.83, -0.1], [-0.5, 0.88, -0.1], [-0.56, 0.98, -0.1]], radius: [0.17, 0.03], rect: [880, 360, 1100, 560] }],
+    covers: "all",
+    coversSlope: 0,
+    backPx: [400, 580],
+  },
+  hat_nido: {
+    label: "Nido con anatra",
+    crop: [655, 151, 720, 557],
+    ring: { front: 0.4, back: 0.44, rx: 0.4, rz: 0.47, z: -0.03, thick: 0.1, rect: [700, 470, 1340, 650] },
+    balls: [
+      { at: [0, 0.46, -0.03], r: 0.36, rect: [820, 560, 1220, 640], scale: [1.05, 0.25, 1.25] },
+      { at: [-0.02, 0.6, -0.05], r: 0.2, rect: [850, 350, 1160, 450], scale: [1.1, 0.65, 0.8] },
+      { at: [0.08, 0.77, 0], r: 0.085, rect: [1030, 205, 1150, 290] },
+      { at: [0.2, 0.72, 0.02], r: 0.05, rect: [1165, 285, 1215, 315], scale: [1.4, 0.45, 0.7] },
+    ],
+    covers: 0.3,
+    coversSlope: 0,
+  },
+  hat_shark: {
+    label: "Squalo",
+    crop: [442, 76, 1164, 1388],
+    shells: [{ rx: 0.58, rz: 0.62, z: -0.03, cy: -0.05, ay: 0.74, front: -0.68, back: -0.55, square: 2.3 }],
+    balls: [
+      { at: [-0.33, 0.6, 0.3], r: 0.08, rect: [712, 285, 795, 370] },
+      { at: [0.33, 0.6, 0.3], r: 0.08, rect: [1255, 285, 1338, 370] },
+    ],
+    cards: [
+      { rect: [915, 85, 1135, 330], at: [0, 0.78, -0.12], rotY: Math.PI / 2 },
+      { rect: [440, 1120, 615, 1265], at: [-0.6, -0.4, 0.05] },
+      { rect: [1440, 1120, 1610, 1265], at: [0.62, -0.4, 0.05] },
+    ],
+    cardBox: [442, 76, 1164, 1388],
+    covers: "all",
+    coversSlope: 0,
+    backPx: [360, 560],
+  },
+  hat_strange: {
+    label: "Cappellaio matto",
+    crop: [599, 59, 858, 778],
+    crown: { rx: 0.31, rz: 0.36, z: -0.03, top: 0.94, front: 0.32, back: 0.36, square: 10, flare: 0.04 },
+    crownTopPx: 80,
+    crownBottomPx: 560,
+    crownHalfPx: 205,
+    brim: { width: 0.24, droop: 0.03, px: [600, 700], halfPx: 422, perspective: { centerPx: 625, depthPx: 95, underPx: [690, 730] } },
+    cards: [
+      { rect: [620, 190, 815, 525], at: [-0.38, 0.62, 0.05] },
+      { rect: [1200, 90, 1445, 575], at: [0.367, 0.653, 0.15] },
+    ],
+    cardBox: [599, 59, 858, 778],
+    covers: 0.3,
+    coversSlope: 0,
+    backPx: [180, 520],
+  },
 } satisfies Record<string, HatSpec>;
 export type ProcHatId = keyof typeof PROC_HATS;
+
+/** Tentacolo della medusa: scende ondeggiando dal bordo della campana, all'angolo a attorno alla testa. */
+function tentacle(a: number, i: number): Tube {
+  const r = 0.44, w = i % 2 ? 1 : -1;
+  const at = (y: number, k: number): Point => [Math.sin(a) * r * (1 + 0.06 * k), y, -0.03 + Math.cos(a) * r * 1.1 + 0.04 * k * w];
+  return { points: [at(0.24, 0), at(0.05, 1), at(-0.12, -1), at(-0.3, 1), at(-0.47, 0)], radius: [0.024, 0.008], rect: [640, 820, 740, 1200] };
+}
 
 type Vertex = [x: number, y: number, z: number, u: number, v: number];
 
@@ -312,7 +457,7 @@ function headRadius(points: Float32Array, c: THREE.Vector3) {
   return (theta: number, elev: number) => r[bin(theta, elev)];
 }
 
-export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array): THREE.Group {
+export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array, cardMap?: THREE.Texture): THREE.Group {
   const [cx, cy, cw, ch] = spec.crop;
   const { rx = 0.4, rz = 0.47, z: cz = -0.03, top = 0.6, front = 0.3, back = 0.2, square = 2, flare = 0, bulge = 0 } = spec.crown ?? {};
   const crownTopPx = spec.crownTopPx ?? cy;
@@ -342,7 +487,7 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array):
       const y = base + (top - base) * rise;
       // Davanti: la cupola del 2D va da crownTopPx (di solito la cima del ritaglio) a crownBottomPx. Dietro: fascia di sola stoffa, specchiata.
       const t = 1 - rise;
-      return isBack ? [x, y, z, u(-x / rx, crownHalfPx), v(lerp(backPx, t))] : [x, y, z, u(x / rx, crownHalfPx), v(crownTopPx + t * (crownBottomPx - crownTopPx))];
+      return isBack ? [x, y, z, u(-x / rx, spec.backHalfPx ?? crownHalfPx), v(lerp(backPx, t))] : [x, y, z, u(x / rx, crownHalfPx), v(crownTopPx + t * (crownBottomPx - crownTopPx))];
     });
   if (spec.crown) group.add(new THREE.Mesh(dome(-Math.PI / 2, false), material), new THREE.Mesh(dome(Math.PI / 2, true), material));
 
@@ -378,15 +523,15 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array):
     group.add(new THREE.Mesh(sheet(0, false), material));
     if (perspective) group.add(new THREE.Mesh(sheet(-0.012, true), material));
   }
-  if (spec.shell) group.add(...shellMeshes(spec, map, head));
+  for (const shell of spec.shells ?? []) group.add(...shellMeshes(shell, spec, map, head));
   const inRect = (g: THREE.BufferGeometry, [x0, y0, x1, y1]: Rect) => {
     const a = g.getAttribute("uv");
     for (let i = 0; i < a.count; i++) a.setXY(i, (x0 + a.getX(i) * (x1 - x0) - cx) / cw, (y0 + (1 - a.getY(i)) * (y1 - y0) - cy) / ch);
     return g;
   };
-  if (spec.tube) {
-    const { points, radius, rect } = spec.tube;
-    const curve = new THREE.QuadraticBezierCurve3(...(points.map((q) => new THREE.Vector3(...q)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3]));
+  for (const { points, radius, rect } of spec.tubes ?? []) {
+    const p = points.map((q) => new THREE.Vector3(...q));
+    const curve = p.length === 3 ? new THREE.QuadraticBezierCurve3(p[0], p[1], p[2]) : new THREE.CatmullRomCurve3(p);
     const rows = 28, cols = 24;
     const frames = curve.computeFrenetFrames(rows, false);
     group.add(
@@ -425,17 +570,43 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array):
     );
   }
   for (const b of spec.balls ?? []) {
-    const ball = new THREE.Mesh(inRect(new THREE.SphereGeometry(b.r, 20, 12), b.rect), material);
+    // Il rettangolo del 2D si proietta di fronte sulla sfera (occhi, becchi), non avvolto attorno.
+    const sphere = new THREE.SphereGeometry(b.r, 20, 12);
+    const pos = sphere.getAttribute("position"), uv = sphere.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) / b.r + 1) / 2, (pos.getY(i) / b.r + 1) / 2);
+    const ball = new THREE.Mesh(inRect(sphere, b.rect), material);
     ball.position.set(...b.at);
     if (b.scale) ball.scale.set(...b.scale);
     group.add(ball);
   }
+  if (spec.cards && spec.cardBox && cardMap) {
+    const [bx, by, bw, bh] = spec.cardBox;
+    const cardMat = new THREE.MeshStandardMaterial({ map: cardMap, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 0.8 });
+    for (const { rect: [x0, y0, x1, y1], at, rotY = 0 } of spec.cards) {
+      const plane = new THREE.PlaneGeometry((x1 - x0) / 813, (y1 - y0) / 813);
+      const uv = plane.getAttribute("uv");
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (x0 - bx + uv.getX(i) * (x1 - x0)) / bw, 1 - (y0 - by + (1 - uv.getY(i)) * (y1 - y0)) / bh);
+      const card = new THREE.Mesh(plane, cardMat);
+      card.position.set(...at);
+      card.rotation.y = rotY;
+      group.add(card);
+    }
+  }
+  if (spec.opacity !== undefined)
+    group.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      Object.assign(o.material as THREE.MeshStandardMaterial, { transparent: true, opacity: spec.opacity, depthWrite: false });
+    });
   return group;
 }
 
 /** Il guscio: due metà, davanti col disegno 2D proiettato (e il buco del viso), dietro con la fascia di sola stoffa. */
-function shellMeshes(spec: HatSpec, map: THREE.Texture, head?: Float32Array): THREE.Mesh[] {
-  const { rx, rz, z: cz, cy, ay, front, back, square = 2, fit, ribs, skirt, cap: capDeg = 50 } = spec.shell!;
+function shellMeshes(shell: Shell, spec: HatSpec, map: THREE.Texture, head?: Float32Array): THREE.Mesh[] {
+  const { rx, rz, z: cz, cy, ay, square = 2, fit, ribs, skirt, cap: capDeg = 50, flip = false, inner: innerColor } = shell;
+  // Scodella: si costruisce come un guscio normale col bordo specchiato, poi si ribalta in altezza.
+  const front = flip ? 2 * cy - shell.front : shell.front, back = flip ? 2 * cy - shell.back : shell.back;
+  const yTop = flip ? Math.max(shell.front, shell.back) : cy + ay;
+  const yBottom = flip ? cy - ay : Math.min(front, back, skirt?.to ?? 0);
   const [cx, cy0, cw, ch] = spec.crop;
   const backPx = spec.backPx ?? [cy0, cy0 + ch];
   const center = new THREE.Vector3(0, cy, cz);
@@ -471,7 +642,6 @@ function shellMeshes(spec: HatSpec, map: THREE.Texture, head?: Float32Array): TH
   };
   const u = (x: number) => (1024 + x * 813 - cx) / cw;
   const v = (y: number) => (476 + (0.476 - y) * 813 - cy0) / ch;
-  const top = cy + ay;
   const cap = THREE.MathUtils.degToRad(capDeg);
   const part = (from: number, to: number, isBack: boolean) => {
     const cols = Math.ceil(((to - from) / Math.PI) * 32), rows = 28, skirtRows = skirt ? 6 : 0;
@@ -489,9 +659,10 @@ function shellMeshes(spec: HatSpec, map: THREE.Texture, head?: Float32Array): TH
         const t = (j - skirtRows) / rows;
         q = at(theta, e0 + (Math.PI / 2 - e0) * (1 - (1 - t) ** 1.3));
       }
+      if (flip) q.y = 2 * cy - q.y;
       if (!isBack) return [q.x, q.y, q.z, u(q.x), v(q.y)];
       // Ai lati e dietro: l'altezza passa (in 35°) dalla riga vera alla fascia backPx, schiacciata lì dentro.
-      const tt = Math.min(1, Math.max(0, (top - q.y) / (top - Math.min(front, back, skirt?.to ?? 0))));
+      const tt = Math.min(1, Math.max(0, (yTop - q.y) / (yTop - yBottom)));
       const off = Math.min(Math.abs(theta - cap), Math.abs(Math.PI * 2 - cap - theta));
       const w = THREE.MathUtils.smoothstep(off, 0, THREE.MathUtils.degToRad(35));
       const band = (backPx[0] + tt * (backPx[1] - backPx[0]) - cy0) / ch;
@@ -506,7 +677,9 @@ function shellMeshes(spec: HatSpec, map: THREE.Texture, head?: Float32Array): TH
   const out = new THREE.Vector3().fromBufferAttribute(frontGeo.getAttribute("position"), mid).sub(center);
   const outer = n.dot(out) > 0 ? THREE.FrontSide : THREE.BackSide, inner = outer === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide;
   const mat = (side: THREE.Side, alphaTest: number, shade = 1) =>
-    new THREE.MeshStandardMaterial({ map, side, roughness: 0.6, alphaTest, color: new THREE.Color(shade, shade, shade) });
+    side === inner && innerColor
+      ? new THREE.MeshStandardMaterial({ side, roughness: 0.5, color: innerColor })
+      : new THREE.MeshStandardMaterial({ map, side, roughness: 0.6, alphaTest, color: new THREE.Color(shade, shade, shade) });
   // Dentro (si vede dal buco del viso) lo stesso disegno, in ombra.
   return [
     new THREE.Mesh(frontGeo, mat(outer, 0.5)),

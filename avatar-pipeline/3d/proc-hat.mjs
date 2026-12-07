@@ -8,13 +8,17 @@
  * e riempie i pixel vuoti col colore vicino: dietro e ai lati il cappello pesca anche lì.
  * Con --alpha (gusci che avvolgono la testa) resta trasparente solo il buco del viso (le zone vuote chiuse
  * dal disegno, anche con piccole fessure); fuori dal contorno è pieno. Non toglie la pelle ed esce a 1024 px.
+ * Altre opzioni: --size 1024 (pezzi grandi), --no-skin (colori simili alla pelle che fanno parte del cappello).
  */
 import { join } from "node:path";
 import sharp from "sharp";
 
 const args = process.argv.slice(2);
 const keepAlpha = args.includes("--alpha");
-const [id, ...box] = args.filter((a) => a !== "--alpha");
+const noSkin = keepAlpha || args.includes("--no-skin");
+const sizeAt = args.indexOf("--size");
+const size = sizeAt >= 0 ? Number(args[sizeAt + 1]) : keepAlpha ? 1024 : 512;
+const [id, ...box] = args.filter((a, i) => !a.startsWith("--") && (sizeAt < 0 || i !== sizeAt + 1));
 const [left, top, width, height] = box.map(Number);
 if (!id || !height) throw new Error("Uso: node proc-hat.mjs <id> <x> <y> <larghezza> <altezza>");
 
@@ -25,7 +29,7 @@ const valid = new Uint8Array(w * h);
 for (let i = 0; i < w * h; i++) {
   const [r, g, b, a] = [data[i * 4], data[i * 4 + 1], data[i * 4 + 2], data[i * 4 + 3]];
   // Pelle nella metà bassa: è la fronte vista sotto la visiera, non il cappello.
-  const skin = !keepAlpha && i / w > h * 0.5 && r > 140 && r > g * 1.15 && b > g * 0.7 && g > r * 0.5; // il rosso pieno non è pelle
+  const skin = !noSkin && i / w > h * 0.5 && r > 140 && r > g * 1.15 && b > g * 0.7 && g > r * 0.5; // il rosso pieno non è pelle
   valid[i] = a > 128 && !skin ? 1 : 0;
 }
 // Gusci: il bordo del disegno (sfumato sulla pelle, più chiaro) non si propaga nei vuoti; si riempie dall'interno.
@@ -86,7 +90,11 @@ if (keepAlpha) {
   const reach = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) reach[i] = !solid[i] && !thick[i] && !outside[i] ? 1 : 0;
   const near = grow(grow(reach, 1, w, h, w), w, h, w, 1);
-  for (let i = 0; i < w * h; i++) hole[i] = !solid[i] && near[i] ? 1 : 0;
+  // Anche il vuoto dentro l'ovale del viso è buco, pure se il disegno lo lascia aperto in basso (carta del Bauli).
+  for (let i = 0; i < w * h; i++) {
+    const fx = (left + (i % w) - 1024) / 250, fy = (top + Math.floor(i / w) - 950) / 330;
+    hole[i] = !solid[i] && (near[i] || fx * fx + fy * fy < 1) ? 1 : 0;
+  }
 }
 const channels = keepAlpha ? 4 : 3;
 const out = Buffer.alloc(w * h * channels);
@@ -94,7 +102,6 @@ for (let i = 0; i < w * h; i++) {
   for (let k = 0; k < 3; k++) out[i * channels + k] = data[Math.max(0, from[i]) * 4 + k];
   if (keepAlpha) out[i * 4 + 3] = hole[i] ? 0 : 255;
 }
-const size = keepAlpha ? 1024 : 512;
 const dest = join(import.meta.dirname, "..", "..", "bestia-web", "public", "prova3d", `proc_${id}.webp`);
 await sharp(out, { raw: { width: w, height: h, channels } }).resize(size, Math.round((size * h) / w)).webp({ quality: 88 }).toFile(dest);
 console.log(dest);
