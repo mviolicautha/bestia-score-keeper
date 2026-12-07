@@ -19,7 +19,8 @@ export interface HatSpec {
    * `bulge` a metà altezza (berretti con il piatto largo).
    */
   crown?: { rx: number; rz: number; z: number; top: number; front: number; back: number; square?: number; flare?: number; bulge?: number };
-  /** Nel 2D: fin dove si vede la cupola davanti e quanto è larga alla base (mezza larghezza, px). */
+  /** Nel 2D: da dove a dove si vede la cupola davanti e quanto è larga alla base (mezza larghezza, px). */
+  crownTopPx?: number;
   crownBottomPx?: number;
   crownHalfPx?: number;
   /** Visiera davanti: quanto sporge, quanto è larga (gradi per lato); fasce del 2D per sopra e sotto (px). */
@@ -37,10 +38,21 @@ export interface HatSpec {
   tube?: { points: readonly (readonly [number, number, number])[]; radius: readonly [number, number]; rect: Rect };
   /** Anello attorno alla testa (bordo di pelliccia): altezza davanti e dietro, semiassi, spessore. */
   ring?: { front: number; back: number; rx: number; rz: number; z: number; thick: number; rect: Rect };
-  /** Pallina (pon pon). */
-  ball?: { at: readonly [number, number, number]; r: number; rect: Rect };
-  /** Sopra il piano y = covers + coversSlope · z il cappello copre: capelli e cranio non si disegnano. */
-  covers: number;
+  /** Pezzi tondi (pon pon, nodo, asta ed eliche): sfere, schiacciate o allungate da `scale`. */
+  balls?: readonly { at: readonly [number, number, number]; r: number; rect: Rect; scale?: readonly [number, number, number] }[];
+  /**
+   * Guscio chiuso attorno a tutta la testa (caschi, passamontagna, zucca): superellissoide di centro (0, cy, z),
+   * tagliato sotto all'altezza front (davanti) … back (dietro). Con `fit` segue la forma della testa a quella
+   * distanza (passamontagna); `ribs` fa gli spicchi; `skirt` lo allunga sul collo fino a y con quel raggio.
+   * Davanti (entro cap gradi) il disegno 2D è proiettato dritto, buco del viso compreso (trasparenza); ai lati
+   * sfuma verso la fascia backPx, che copre il dietro.
+   */
+  shell?: {
+    rx: number; rz: number; z: number; cy: number; ay: number; front: number; back: number;
+    square?: number; fit?: number; cap?: number; ribs?: { count: number; depth: number }; skirt?: { to: number; r: number };
+  };
+  /** Sopra il piano y = covers + coversSlope · z il cappello copre: capelli e cranio non si disegnano; "all" li toglie. */
+  covers: number | "all";
   coversSlope: number;
   /** Fascia del 2D (px) da usare dietro, dove il disegno non mostra nulla: solo stoffa, niente scritte. */
   backPx?: readonly [number, number];
@@ -165,9 +177,75 @@ export const PROC_HATS = {
     crop: [698, 255, 864, 700],
     tube: { points: [[0, 0.3, -0.04], [0.08, 0.95, -0.12], [0.62, 0.02, -0.06]], radius: [0.39, 0.035], rect: [880, 300, 1300, 480] },
     ring: { front: 0.33, back: 0.24, rx: 0.4, rz: 0.47, z: -0.03, thick: 0.08, rect: [760, 520, 1400, 650] },
-    ball: { at: [0.62, -0.02, -0.06], r: 0.085, rect: [1460, 700, 1540, 850] },
+    balls: [{ at: [0.62, -0.02, -0.06], r: 0.085, rect: [1460, 700, 1540, 850] }],
     covers: 0.28,
     coversSlope: 0.1,
+  },
+  hat_funny: {
+    label: "Cappellino a elica",
+    crop: [753, 248, 542, 459],
+    crown: { rx: 0.36, rz: 0.43, z: -0.03, top: 0.6, front: 0.28, back: 0.15 },
+    crownTopPx: 385,
+    crownBottomPx: 635,
+    crownHalfPx: 262,
+    balls: [
+      { at: [0, 0.61, -0.03], r: 0.045, rect: [990, 365, 1060, 395], scale: [1, 0.5, 1] },
+      { at: [0, 0.65, -0.03], r: 0.012, rect: [1016, 330, 1032, 350], scale: [1, 4, 1] },
+      { at: [0, 0.69, -0.03], r: 0.33, rect: [1100, 295, 1250, 320], scale: [1, 0.04, 0.16] },
+      { at: [0, 0.69, -0.03], r: 0.025, rect: [1005, 290, 1040, 320], scale: [1, 1.2, 1] },
+      { at: [0, 0.74, -0.03], r: 0.032, rect: [1005, 252, 1040, 275] },
+    ],
+    covers: 0.22,
+    coversSlope: 0.14,
+    backPx: [420, 560],
+  },
+  hat_bandana_green: {
+    label: "Bandana",
+    crop: [699, 436, 647, 386],
+    crown: { rx: 0.41, rz: 0.48, z: -0.03, top: 0.55, front: 0.2, back: -0.05 },
+    crownBottomPx: 698,
+    crownHalfPx: 321,
+    balls: [
+      { at: [0, 0.02, -0.49], r: 0.07, rect: [880, 470, 960, 540] },
+      { at: [0.05, -0.1, -0.5], r: 0.09, rect: [880, 470, 960, 540], scale: [0.5, 1, 0.25] },
+      { at: [-0.06, -0.08, -0.49], r: 0.08, rect: [880, 470, 960, 540], scale: [0.5, 1, 0.25] },
+    ],
+    covers: 0.08,
+    coversSlope: 0.27,
+    backPx: [450, 600],
+  },
+  hat_helmet_moto: {
+    label: "Casco da moto",
+    crop: [614, 294, 819, 1019],
+    shell: { rx: 0.5, rz: 0.55, z: -0.03, cy: 0.05, ay: 0.645, front: -0.32, back: -0.42 },
+    covers: "all",
+    coversSlope: 0,
+    backPx: [350, 600],
+  },
+  hat_carbon_helmet: {
+    label: "Casco in carbonio",
+    crop: [644, 339, 759, 1088],
+    shell: { rx: 0.48, rz: 0.56, z: -0.03, cy: 0, ay: 0.61, front: -0.62, back: -0.5 },
+    covers: "all",
+    coversSlope: 0,
+    backPx: [360, 450],
+  },
+  hat_jiad: {
+    label: "Passamontagna",
+    crop: [704, 470, 640, 965],
+    shell: { rx: 0.42, rz: 0.47, z: -0.03, cy: -0.02, ay: 0.53, front: -0.42, back: -0.45, fit: 0.03, skirt: { to: -0.6, r: 0.21 } },
+    covers: "all",
+    coversSlope: 0,
+    backPx: [520, 640],
+  },
+  hat_pumpkin: {
+    label: "Zucca",
+    crop: [430, 165, 1188, 1268],
+    shell: { rx: 0.73, rz: 0.62, z: -0.03, cy: 0, ay: 0.64, front: -0.6, back: -0.6, square: 2.2, ribs: { count: 10, depth: 0.04 } },
+    tube: { points: [[0, 0.58, -0.03], [-0.02, 0.76, -0.03], [0.12, 0.84, -0.03]], radius: [0.075, 0.045], rect: [950, 200, 1110, 400] },
+    covers: "all",
+    coversSlope: 0,
+    backPx: [360, 460],
   },
 } satisfies Record<string, HatSpec>;
 export type ProcHatId = keyof typeof PROC_HATS;
@@ -195,9 +273,49 @@ function grid(cols: number, rows: number, at: (i: number, j: number) => Vertex) 
   return g;
 }
 
-export function hatMesh(spec: HatSpec, map: THREE.Texture): THREE.Group {
+/**
+ * Distanza della testa dal punto c in ogni direzione (θ attorno, e elevazione), un po' sfumata:
+ * serve al passamontagna per stare aderente. `points` sono i vertici della testa, in unità della testa.
+ */
+function headRadius(points: Float32Array, c: THREE.Vector3) {
+  const T = 48, E = 36, r = new Float32Array(T * E);
+  const bin = (theta: number, elev: number) => {
+    const i = Math.round(((theta + Math.PI) / (Math.PI * 2)) * T) % T;
+    const j = Math.min(E - 1, Math.max(0, Math.round(((elev + Math.PI / 2) / Math.PI) * (E - 1))));
+    return j * T + i;
+  };
+  for (let k = 0; k < points.length; k += 3) {
+    const x = points[k] - c.x, y = points[k + 1] - c.y, z = points[k + 2] - c.z;
+    const d = Math.hypot(x, y, z);
+    const b = bin(Math.atan2(x, z), Math.asin(y / d));
+    r[b] = Math.max(r[b], d);
+  }
+  // Direzioni senza punti: prendono il valore della riga sopra (sotto il collo) o sotto (in cima).
+  for (let j = E - 2; j >= 0; j--) for (let i = 0; i < T; i++) if (!r[j * T + i]) r[j * T + i] = r[(j + 1) * T + i];
+  for (let j = 1; j < E; j++) for (let i = 0; i < T; i++) if (!r[j * T + i]) r[j * T + i] = r[(j - 1) * T + i];
+  for (let pass = 0; pass < 4; pass++) {
+    const src = r.slice();
+    for (let j = 0; j < E; j++)
+      for (let i = 0; i < T; i++) {
+        let sum = 0, n = 0;
+        for (let dj = -1; dj <= 1; dj++)
+          for (let di = -1; di <= 1; di++) {
+            const jj = j + dj;
+            if (jj < 0 || jj >= E) continue;
+            sum += src[jj * T + ((i + di + T) % T)];
+            n++;
+          }
+        // Mai dentro la testa: il massimo tra il valore e la media.
+        r[j * T + i] = Math.max(src[j * T + i], sum / n);
+      }
+  }
+  return (theta: number, elev: number) => r[bin(theta, elev)];
+}
+
+export function hatMesh(spec: HatSpec, map: THREE.Texture, head?: Float32Array): THREE.Group {
   const [cx, cy, cw, ch] = spec.crop;
   const { rx = 0.4, rz = 0.47, z: cz = -0.03, top = 0.6, front = 0.3, back = 0.2, square = 2, flare = 0, bulge = 0 } = spec.crown ?? {};
+  const crownTopPx = spec.crownTopPx ?? cy;
   const crownBottomPx = spec.crownBottomPx ?? cy;
   const crownHalfPx = spec.crownHalfPx ?? cw / 2;
   const backPx = spec.backPx ?? [cy, cy + ch];
@@ -222,9 +340,9 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture): THREE.Group {
       const x = rx * widen * radial * Math.sin(theta);
       const z = cz + rz * widen * radial * Math.cos(theta);
       const y = base + (top - base) * rise;
-      // Davanti: la cupola del 2D va dalla cima del ritaglio a crownBottomPx. Dietro: fascia di sola stoffa, specchiata.
+      // Davanti: la cupola del 2D va da crownTopPx (di solito la cima del ritaglio) a crownBottomPx. Dietro: fascia di sola stoffa, specchiata.
       const t = 1 - rise;
-      return isBack ? [x, y, z, u(-x / rx, crownHalfPx), v(lerp(backPx, t))] : [x, y, z, u(x / rx, crownHalfPx), v(cy + t * (crownBottomPx - cy))];
+      return isBack ? [x, y, z, u(-x / rx, crownHalfPx), v(lerp(backPx, t))] : [x, y, z, u(x / rx, crownHalfPx), v(crownTopPx + t * (crownBottomPx - crownTopPx))];
     });
   if (spec.crown) group.add(new THREE.Mesh(dome(-Math.PI / 2, false), material), new THREE.Mesh(dome(Math.PI / 2, true), material));
 
@@ -260,6 +378,7 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture): THREE.Group {
     group.add(new THREE.Mesh(sheet(0, false), material));
     if (perspective) group.add(new THREE.Mesh(sheet(-0.012, true), material));
   }
+  if (spec.shell) group.add(...shellMeshes(spec, map, head));
   const inRect = (g: THREE.BufferGeometry, [x0, y0, x1, y1]: Rect) => {
     const a = g.getAttribute("uv");
     for (let i = 0; i < a.count; i++) a.setXY(i, (x0 + a.getX(i) * (x1 - x0) - cx) / cw, (y0 + (1 - a.getY(i)) * (y1 - y0) - cy) / ch);
@@ -305,10 +424,94 @@ export function hatMesh(spec: HatSpec, map: THREE.Texture): THREE.Group {
       ),
     );
   }
-  if (spec.ball) {
-    const ball = new THREE.Mesh(inRect(new THREE.SphereGeometry(spec.ball.r, 16, 12), spec.ball.rect), material);
-    ball.position.set(...spec.ball.at);
+  for (const b of spec.balls ?? []) {
+    const ball = new THREE.Mesh(inRect(new THREE.SphereGeometry(b.r, 20, 12), b.rect), material);
+    ball.position.set(...b.at);
+    if (b.scale) ball.scale.set(...b.scale);
     group.add(ball);
   }
   return group;
+}
+
+/** Il guscio: due metà, davanti col disegno 2D proiettato (e il buco del viso), dietro con la fascia di sola stoffa. */
+function shellMeshes(spec: HatSpec, map: THREE.Texture, head?: Float32Array): THREE.Mesh[] {
+  const { rx, rz, z: cz, cy, ay, front, back, square = 2, fit, ribs, skirt, cap: capDeg = 50 } = spec.shell!;
+  const [cx, cy0, cw, ch] = spec.crop;
+  const backPx = spec.backPx ?? [cy0, cy0 + ch];
+  const center = new THREE.Vector3(0, cy, cz);
+  const fitted = fit !== undefined && head ? headRadius(head, center) : null;
+  const p = 2 / square;
+  const signPow = (v: number, e: number) => Math.sign(v) * Math.abs(v) ** e;
+  // Punto del guscio in una direzione: il più lontano tra superellissoide e testa + fit.
+  const at = (theta: number, elev: number) => {
+    const s = Math.sin(elev), c = Math.cos(elev);
+    const rib = ribs ? 1 - ribs.depth * (0.5 - 0.5 * Math.cos(theta * ribs.count)) * c : 1;
+    const e = new THREE.Vector3(rx * rib * c ** p * Math.sin(theta), ay * signPow(s, p), rz * rib * c ** p * Math.cos(theta));
+    if (fitted) {
+      const d = fitted(theta, elev) + fit!;
+      const f = new THREE.Vector3(c * Math.sin(theta), s, c * Math.cos(theta)).multiplyScalar(d);
+      if (f.length() > e.length()) e.copy(f);
+    }
+    return e.add(center);
+  };
+  const bottomAt = (theta: number) => front + (back - front) * (1 - Math.cos(theta)) / 2;
+  // Per ogni colonna: l'elevazione dove il guscio scende fino al bordo di sotto.
+  const startElev = (theta: number) => {
+    const floor = bottomAt(theta);
+    let prev = Math.PI / 2;
+    for (let k = 1; k <= 90; k++) {
+      const elev = Math.PI / 2 - (k / 90) * Math.PI;
+      if (at(theta, elev).y < floor) {
+        const y0 = at(theta, prev).y, y1 = at(theta, elev).y;
+        return prev + ((elev - prev) * (y0 - floor)) / (y0 - y1);
+      }
+      prev = elev;
+    }
+    return -Math.PI / 2;
+  };
+  const u = (x: number) => (1024 + x * 813 - cx) / cw;
+  const v = (y: number) => (476 + (0.476 - y) * 813 - cy0) / ch;
+  const top = cy + ay;
+  const cap = THREE.MathUtils.degToRad(capDeg);
+  const part = (from: number, to: number, isBack: boolean) => {
+    const cols = Math.ceil(((to - from) / Math.PI) * 32), rows = 28, skirtRows = skirt ? 6 : 0;
+    return grid(cols, rows + skirtRows, (i, j) => {
+      const theta = from + (i / cols) * (to - from);
+      let q: THREE.Vector3;
+      if (j < skirtRows) {
+        // Sul collo: dal bordo del guscio giù fino a skirt.to, verso un cerchio di raggio skirt.r.
+        const edge = at(theta, startElev(theta));
+        const t = 1 - j / skirtRows;
+        const ring = new THREE.Vector3(skirt!.r * Math.sin(theta), skirt!.to, cz + skirt!.r * Math.cos(theta));
+        q = edge.lerp(ring, t);
+      } else {
+        const e0 = startElev(theta);
+        const t = (j - skirtRows) / rows;
+        q = at(theta, e0 + (Math.PI / 2 - e0) * (1 - (1 - t) ** 1.3));
+      }
+      if (!isBack) return [q.x, q.y, q.z, u(q.x), v(q.y)];
+      // Ai lati e dietro: l'altezza passa (in 35°) dalla riga vera alla fascia backPx, schiacciata lì dentro.
+      const tt = Math.min(1, Math.max(0, (top - q.y) / (top - Math.min(front, back, skirt?.to ?? 0))));
+      const off = Math.min(Math.abs(theta - cap), Math.abs(Math.PI * 2 - cap - theta));
+      const w = THREE.MathUtils.smoothstep(off, 0, THREE.MathUtils.degToRad(35));
+      const band = (backPx[0] + tt * (backPx[1] - backPx[0]) - cy0) / ch;
+      // In larghezza si stringe verso il centro: le righe della fascia sono più strette del fianco.
+      return [q.x, q.y, q.z, u(q.x * (1 - 0.65 * w)), v(q.y) + (band - v(q.y)) * w];
+    });
+  };
+  const frontGeo = part(-cap, cap, false), backGeo = part(cap, Math.PI * 2 - cap, true);
+  // Quale lato delle facce guarda fuori: lo dice la normale di un vertice a metà, rispetto al centro.
+  const mid = Math.floor(frontGeo.getAttribute("position").count / 2);
+  const n = new THREE.Vector3().fromBufferAttribute(frontGeo.getAttribute("normal"), mid);
+  const out = new THREE.Vector3().fromBufferAttribute(frontGeo.getAttribute("position"), mid).sub(center);
+  const outer = n.dot(out) > 0 ? THREE.FrontSide : THREE.BackSide, inner = outer === THREE.FrontSide ? THREE.BackSide : THREE.FrontSide;
+  const mat = (side: THREE.Side, alphaTest: number, shade = 1) =>
+    new THREE.MeshStandardMaterial({ map, side, roughness: 0.6, alphaTest, color: new THREE.Color(shade, shade, shade) });
+  // Dentro (si vede dal buco del viso) lo stesso disegno, in ombra.
+  return [
+    new THREE.Mesh(frontGeo, mat(outer, 0.5)),
+    new THREE.Mesh(frontGeo, mat(inner, 0.5, 0.35)),
+    new THREE.Mesh(backGeo, mat(outer, 0)),
+    new THREE.Mesh(backGeo, mat(inner, 0, 0.35)),
+  ];
 }

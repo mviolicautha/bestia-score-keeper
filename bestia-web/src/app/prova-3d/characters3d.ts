@@ -235,6 +235,15 @@ export async function loadAssets(): Promise<Assets> {
   ricci.colorSpace = THREE.SRGBColorSpace;
   (pieces as Map<string, THREE.Group>).set("hair_very_short", buzzCut(head.scene));
   (pieces as Map<string, THREE.Group>).set("hair_ricci", projected(pieces.get("hair_long")!, ricci, [714, 393, 620, 912]));
+  // Vertici della testa (unità della testa): il passamontagna li segue.
+  const headPoints: number[] = [];
+  head.scene.updateMatrixWorld(true);
+  head.scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const pos = (o.geometry as THREE.BufferGeometry).getAttribute("position");
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) headPoints.push(...v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).toArray());
+  });
   const cuts = new Map<string, THREE.Group>();
   let flatHead: THREE.Group | undefined;
   const cut = (key: string, src: THREE.Group, y: number, slope = 0) => {
@@ -293,7 +302,7 @@ export async function loadAssets(): Promise<Assets> {
       if (!g) {
         g = new THREE.Group();
         const map = procMaps.get(id)!;
-        g.add(isHat ? hatMesh(PROC_HATS[id as ProcHatId], map) : glassesMesh(PROC_GLASSES[id as ProcGlassesId], map));
+        g.add(isHat ? hatMesh(PROC_HATS[id as ProcHatId], map, new Float32Array(headPoints)) : glassesMesh(PROC_GLASSES[id as ProcGlassesId], map));
         procHats.set(id, g);
       }
       return g;

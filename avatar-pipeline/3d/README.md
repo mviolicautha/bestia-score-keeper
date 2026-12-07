@@ -45,7 +45,15 @@ e il colore viene dal livello 2D:
 
 Nella scheda del cappello: `crownBottomPx` = dove finisce la cupola nel 2D, `visor` = fasce del 2D per sopra e sotto
 la visiera, `backPx` = fascia di sola stoffa da usare dietro (dove il 2D non mostra niente), `covers`/`coversSlope` = piano
-sopra cui capelli e cranio spariscono. Altre parti: `brim.perspective` (tese larghe viste dall'alto, come il sombrero), `bulge` (berretti col piatto largo), `tube` + `ring` + `ball` (Babbo Natale).
+sopra cui capelli e cranio spariscono. Altre parti: `brim.perspective` (tese larghe viste dall'alto, come il sombrero), `bulge` (berretti col piatto largo), `tube` + `ring` + `balls` (Babbo Natale; `balls` con `scale` fa anche asta ed eliche del cappellino a elica, o il nodo della bandana), `crownTopPx` (cupola che nel 2D comincia sotto altro, come l'elica).
+
+Caschi, passamontagna e zucca avvolgono tutta la testa: `shell` (superellissoide attorno alla testa; `fit` la segue a quella distanza,
+`ribs` fa gli spicchi, `skirt` scende sul collo). La texture si fa con `--alpha`:
+
+`node proc-hat.mjs hat_jiad 704 470 640 965 --alpha`
+
+che lascia trasparente solo il buco del viso (i vuoti chiusi dal disegno) e riempie il resto dall'interno, senza il bordo chiaro.
+Davanti il 2D è proiettato dritto; ai lati sfuma nella fascia `backPx`, che va scelta sopra il buco del viso e senza riflessi.
 
 ## Espressioni del viso (0 crediti)
 
@@ -77,4 +85,4 @@ colorato; la forma (lastra curva + stanghette) è in `proceduralGlasses.ts`.
 
 `node cards.mjs back_dragon extra_pig …` ritaglia i livelli 2D; i riquadri stampati vanno in `proceduralCards.ts`. Sono sagome piatte agganciate al petto: di lato si vede che sono piatte.
 
-Cappelli troppo complicati (pollo, squalo, zucca, vongole, caschi…): sagome in `HAT_CARDS` (`proceduralCards.ts`), ritagliate con `cards.mjs`. Da davanti sembrano il 2D; girando, il buco del viso non segue più il viso.
+Cappelli troppo complicati (pollo, squalo, vongole, medusa…): sagome in `HAT_CARDS` (`proceduralCards.ts`), ritagliate con `cards.mjs`. Da davanti sembrano il 2D; girando, il buco del viso non segue più il viso.
