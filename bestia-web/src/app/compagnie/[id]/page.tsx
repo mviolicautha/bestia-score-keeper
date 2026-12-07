@@ -118,6 +118,22 @@ export default function GroupPage() {
         </Button>
       </div>
 
+      {games?.some((x) => x.status === "ended") && (
+        <Link
+          href={`/compagnie/${g.id}/statistiche`}
+          className="mt-4 flex items-center gap-3 rounded-2xl bg-gradient-to-br from-felt-600 to-felt-700 p-3 pl-4 shadow-lg hover:brightness-110"
+        >
+          <span className="text-3xl leading-none" aria-hidden>
+            📊
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-black">Statistiche e premi</span>
+            <span className="block truncate text-xs text-white/70">Classifica, record e chi paga per tutti</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-white/50" />
+        </Link>
+      )}
+
       {games && games.length > 0 && (
         <section className="mt-7">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Partite</h2>
