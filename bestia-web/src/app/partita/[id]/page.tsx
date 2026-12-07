@@ -26,6 +26,7 @@ import {
   UserPlus,
   X,
   Share2,
+  Scissors,
 } from "lucide-react";
 import {
   activePlayers,
@@ -36,7 +37,11 @@ import {
   formatCents,
   handPayouts,
   isSettingUp,
+  maxSplitHands,
   nextActiveAfter,
+  potOnTable,
+  splitEvenly,
+  splitHandsLeft,
   type GameState,
   type HistoryEntry as EngineHistoryEntry,
   type PlayerId,
@@ -84,6 +89,7 @@ type SheetKind =
   | "menu"
   | "invite"
   | "report"
+  | "split"
   | { player: PlayerId }
   | { character: PlayerId }
   | { approve: string }
@@ -208,6 +214,9 @@ export default function GamePage() {
   const groupNames = (g: PlayerId[]) => g.map(name).join(" & ");
   const settingUp = isSettingUp(state);
   const canMisdeal = canPlay(state) && state.potCents > 0 && !!state.dealerId;
+  // piatto alto: il master può dividerlo in più mani (suggerito da 10 messe in su)
+  const splitMax = maxSplitHands(state);
+  const suggestSplit = splitMax >= 2 && state.potCents >= 10 * state.baseBetCents;
 
   /** Il mazziere ha sbagliato a dare le carte: va in bestia e il mazzo passa. */
   function askMisdeal() {
@@ -219,9 +228,19 @@ export default function GamePage() {
       title: "Carte date male?",
       message: (
         <>
-          <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, il piatto sale a{" "}
-          <strong>{formatCents(state.potCents * 2 + state.baseBetCents)}</strong> e il mazzo passa a {next ? name(next) : "?"}, che versa la
-          messa.
+          {state.split ? (
+            <>
+              <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, che va nel prossimo piatto (
+              <strong>{formatCents(state.split.nextPotCents + state.potCents)}</strong>). Il mazzo passa a {next ? name(next) : "?"}, che
+              versa la messa, e si rigioca la mano, che sale a {formatCents(state.potCents + state.baseBetCents)}.
+            </>
+          ) : (
+            <>
+              <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, il piatto sale a{" "}
+              <strong>{formatCents(state.potCents * 2 + state.baseBetCents)}</strong> e il mazzo passa a {next ? name(next) : "?"}, che versa
+              la messa.
+            </>
+          )}
         </>
       ),
       confirmLabel: "Sì, va in bestia",
@@ -254,7 +273,9 @@ export default function GamePage() {
   } else if (phase.kind === "losers") {
     const res = handPayouts(state, phase.winners, phase.groups);
     preview = res.payouts;
-    nextPot = res.collected + state.baseBetCents;
+    // con il piatto diviso bestie e messa si aggiungono al piatto che si sta formando
+    // (la messa va sulla prossima mano divisa, o sul nuovo piatto se questa era l'ultima)
+    nextPot = res.collected + (state.split?.nextPotCents ?? 0) + (splitHandsLeft(state) > 0 ? 0 : state.baseBetCents);
   }
 
   function onPlayerTap(p: PlayerState) {
@@ -348,7 +369,24 @@ export default function GamePage() {
             <span className="pointer-events-none absolute -right-3 -top-6 select-none text-[7rem] leading-none text-black/10" aria-hidden>
               ♠
             </span>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-white/60">Piatto</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-white/60">
+                Piatto
+                {state.split && (
+                  <span className="ml-2 rounded-full bg-gold-400/20 px-2 py-0.5 tracking-normal text-gold-300">
+                    Mano {state.split.current + 1} di {state.split.hands.length}
+                  </span>
+                )}
+              </p>
+              {splitMax >= 2 && phase.kind === "idle" && (
+                <button
+                  onClick={() => setSheet("split")}
+                  className="relative -mr-1 -mt-1 flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1 text-xs font-bold text-white/85 ring-1 ring-white/15 hover:bg-black/35"
+                >
+                  <Scissors size={13} /> Dividi
+                </button>
+              )}
+            </div>
             <p className="tabular text-5xl font-black leading-tight text-gold-400 drop-shadow">{formatCents(state.potCents)}</p>
             <p className="mt-0.5 text-xs text-white/70">
               Messa {formatCents(state.baseBetCents)} · Mano {state.handsPlayed + 1}
@@ -359,6 +397,7 @@ export default function GamePage() {
                 </>
               )}
             </p>
+            {state.split && <SplitLine state={state} className="mt-1 text-xs text-white/80" />}
           </div>
         </div>
         {phase.kind !== "idle" && <Stepper step={phase.kind === "winners" ? 1 : 2} />}
@@ -484,7 +523,19 @@ export default function GamePage() {
           {phase.kind === "idle" && (
             <>
               <Hint>
-                {canPlay(state) ? (
+                {canPlay(state) && state.split ? (
+                  <>
+                    Piatto diviso: si gioca la mano {state.split.current + 1} di {state.split.hands.length} da{" "}
+                    <strong className="text-gold-400">{formatCents(state.potCents)}</strong>
+                  </>
+                ) : canPlay(state) && suggestSplit ? (
+                  <>
+                    Piatto alto?{" "}
+                    <button onClick={() => setSheet("split")} className="font-bold text-gold-400 underline underline-offset-2">
+                      Dividilo in più mani
+                    </button>
+                  </>
+                ) : canPlay(state) ? (
                   "Passa se la mano non si gioca, altrimenti Gioca mano."
                 ) : (
                   <span className="text-amber-300">
@@ -509,7 +560,8 @@ export default function GamePage() {
                   disabled={!canPlay(state)}
                   onClick={async () => {
                     haptic();
-                    if (await run({ type: "hand_passed" })) notify("Mano passata: il mazzo gira e il piatto sale");
+                    if (await run({ type: "hand_passed" }))
+                      notify(state.split ? "Mano passata: il mazzo gira e la mano sale" : "Mano passata: il mazzo gira e il piatto sale");
                   }}
                 >
                   Passa <span className="text-xs font-semibold tracking-normal text-white/60">+{formatCents(state.baseBetCents)}</span>
@@ -586,7 +638,8 @@ export default function GamePage() {
                 ) : (
                   <>
                     {phase.groups.length === 1 ? "La bestia paga" : `${phase.groups.length} bestie: ognuna paga`}{" "}
-                    {formatCents(state.potCents)} · nuovo piatto <strong className="text-gold-400">{formatCents(nextPot!)}</strong>
+                    {formatCents(state.potCents)} · {splitHandsLeft(state) > 0 ? "prossimo piatto" : "nuovo piatto"}{" "}
+                    <strong className="text-gold-400">{formatCents(nextPot!)}</strong>
                   </>
                 )}
               </Hint>
@@ -603,11 +656,18 @@ export default function GamePage() {
                 confirmVariant="danger"
                 onConfirm={async () => {
                   haptic(20);
+                  // con il piatto diviso si gioca la prossima mano: il piatto che si forma arriva dopo
+                  const later = state.split ? state.split.hands[state.split.current + 1] : undefined;
                   const ok = await run({ type: "hand_played", winners: phase.winners, losers: phase.groups });
                   if (ok) {
                     setPhase({ kind: "idle" });
                     setLinking(false);
-                    notify(`Mano registrata · nuovo piatto ${formatCents(nextPot!)}`, "success");
+                    notify(
+                      later !== undefined
+                        ? `Mano registrata · ora la mano da ${formatCents(later + state.baseBetCents)}, prossimo piatto ${formatCents(nextPot!)}`
+                        : `Mano registrata · nuovo piatto ${formatCents(nextPot!)}`,
+                      "success",
+                    );
                   }
                 }}
               />
@@ -630,6 +690,14 @@ export default function GamePage() {
         />
       )}
       {sheet === "bet" && <BetSheet onClose={() => setSheet(null)} state={state} run={run} />}
+      {sheet === "split" && (
+        <SplitSheet
+          onClose={() => setSheet(null)}
+          state={state}
+          run={run}
+          onDone={(n, each) => notify(`Piatto diviso: ${n} mani da ${formatCents(each)}`, "success")}
+        />
+      )}
       {sheet === "tv" && <TvSheet onClose={() => setSheet(null)} gameId={id} code={game.meta?.code} />}
       <EndSheet open={sheet === "end"} onClose={() => setSheet(null)} state={state} run={run} />
       <MenuSheet
@@ -640,6 +708,7 @@ export default function GamePage() {
         dealerName={state.dealerId ? name(state.dealerId) : null}
         canMisdeal={canMisdeal}
         onMisdeal={askMisdeal}
+        splitMax={splitMax}
       />
       <Sheet open={sheet === "history"} onClose={() => setSheet(null)} title="Cronologia">
         <HistoryList state={shownState} history={game.history} times={game.events.map((e) => e.at)} />
@@ -839,6 +908,7 @@ function MenuSheet({
   dealerName,
   canMisdeal,
   onMisdeal,
+  splitMax,
 }: {
   open: boolean;
   onClose: () => void;
@@ -847,6 +917,7 @@ function MenuSheet({
   dealerName: string | null;
   canMisdeal: boolean;
   onMisdeal: () => void;
+  splitMax: number;
 }) {
   const item = (
     icon: React.ReactNode,
@@ -892,6 +963,18 @@ function MenuSheet({
           onMisdeal,
           true,
           !canMisdeal,
+        )}
+        {item(
+          <Scissors size={19} />,
+          "Dividi il piatto",
+          state.split
+            ? `Già diviso: mano ${state.split.current + 1} di ${state.split.hands.length}`
+            : splitMax >= 2
+              ? `${formatCents(state.potCents)} in più mani più piccole`
+              : "Quando il piatto vale almeno due messe",
+          "split",
+          false,
+          splitMax < 2,
         )}
         {item(<Coins size={19} />, "Messa del mazziere", `Attuale ${formatCents(state.baseBetCents)}`, "bet")}
         {item(<Tv size={19} />, "Vista TV", "Classifica da proiettare", "tv")}
@@ -1062,6 +1145,78 @@ function AddPlayerSheet({
   );
 }
 
+/** Con il piatto diviso: cosa resta da giocare e quanto c'è già per il piatto successivo. */
+function SplitLine({ state, className }: { state: GameState; className?: string }) {
+  if (!state.split) return null;
+  const later = state.split.hands.slice(state.split.current + 1);
+  return (
+    <p className={className}>
+      {later.length > 0 ? (
+        <>
+          Poi {later.length === 1 ? "1 mano" : `${later.length} mani`} da {formatCents(later[0])} ·{" "}
+        </>
+      ) : (
+        "Ultima mano del piatto diviso · "
+      )}
+      prossimo piatto <strong className="tabular">{formatCents(state.split.nextPotCents)}</strong>
+    </p>
+  );
+}
+
+function SplitSheet({
+  onClose,
+  state,
+  run,
+  onDone,
+}: {
+  onClose: () => void;
+  state: GameState;
+  run: Run;
+  onDone: (hands: number, each: number) => void;
+}) {
+  const max = maxSplitHands(state);
+  const options = Array.from({ length: Math.max(0, max - 1) }, (_, i) => i + 2);
+  return (
+    <Sheet open onClose={onClose} title="Dividi il piatto">
+      <p className="text-sm text-white/70">
+        Invece di una sola mano da <strong className="text-gold-400">{formatCents(state.potCents)}</strong>, se ne giocano più
+        piccole, una dopo l&apos;altra: la bestia fa meno paura. Le bestie e le messe di queste mani formano il prossimo piatto, che
+        potrai dividere di nuovo.
+      </p>
+      {options.length === 0 ? (
+        <p className="mt-4 rounded-xl bg-amber-500/15 p-3 text-sm text-amber-200">
+          {state.split ? "Il piatto è già diviso: prima si giocano tutte le sue mani." : "Il piatto è troppo basso per dividerlo."}
+        </p>
+      ) : (
+        <ul className="mt-4 grid grid-cols-2 gap-2.5">
+          {options.map((n) => {
+            const parts = splitEvenly(state.potCents, n);
+            return (
+              <li key={n}>
+                <button
+                  onClick={async () => {
+                    haptic();
+                    if (await run({ type: "pot_split", hands: n })) {
+                      onClose();
+                      onDone(n, parts[0]);
+                    }
+                  }}
+                  className="w-full rounded-2xl bg-night-700 px-3 py-3 text-left ring-1 ring-white/10 transition hover:bg-night-600 active:scale-[0.97]"
+                >
+                  <span className="block text-xs font-semibold uppercase tracking-widest text-white/50">{n} mani</span>
+                  <span className="tabular block text-2xl font-black text-gold-400">
+                    {n} × {formatCents(parts[0])}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
 function BetSheet({ onClose, state, run }: { onClose: () => void; state: GameState; run: Run }) {
   const [bet, setBet] = useState(state.baseBetCents);
   const allowed = canChangeTable(state);
@@ -1115,8 +1270,10 @@ function EndSheet({ open, onClose, state, run }: { open: boolean; onClose: () =>
         </>
       ) : (
         <p className="text-sm text-white/70">
-          Il piatto contiene ancora {formatCents(state.potCents)}. Bisogna giocare finché non torna alla sola messa (
-          {formatCents(state.baseBetCents)}).
+          {state.split
+            ? `Il piatto è diviso in ${state.split.hands.length} mani e sul tavolo ci sono ancora ${formatCents(potOnTable(state))}.`
+            : `Il piatto contiene ancora ${formatCents(state.potCents)}.`}{" "}
+          Bisogna giocare finché non torna alla sola messa ({formatCents(state.baseBetCents)}).
         </p>
       )}
     </Sheet>

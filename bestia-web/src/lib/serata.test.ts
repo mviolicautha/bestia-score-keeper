@@ -81,7 +81,7 @@ function checkEveryPrefix(events: GameEvent[]) {
       if (h.event.type === "hand_played") {
         expect(m, where).not.toBeNull();
         // i nomi devono esistere: un "?" sulla TV vuol dire un id sbagliato
-        if (m && m.kind !== "pass") expect([...m.winners, ...(m.kind === "bestia" ? m.losers : [])].every((x) => x.name !== "?"), where).toBe(true);
+        if (m && (m.kind === "win" || m.kind === "bestia")) expect([...m.winners, ...(m.kind === "bestia" ? m.losers : [])].every((x) => x.name !== "?"), where).toBe(true);
       }
     });
 

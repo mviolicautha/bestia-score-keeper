@@ -96,6 +96,28 @@ describe("vista TV", () => {
     expect(norm(status.textContent)).toContain("Dario paga 0,30 €");
   });
 
+  it("piatto diviso: annuncio a tutto schermo e mano in corso sul tavolo", async () => {
+    const { id, repo } = await seed();
+    // due bestie: piatto 0,90 €, poi diviso in due mani da 0,45 €
+    await repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p0"], tricks: 3 }], losers: [["p1"], ["p2"]] }, "in_progress");
+    render(<TvPage />);
+    await screen.findByText("Fa le carte", { exact: false });
+    await act(() => repo.appendEvent(id, { type: "pot_split", hands: 2 }, "in_progress"));
+    const status = await screen.findByRole("status");
+    expect(norm(status.textContent)).toContain("Piatto diviso: 2 mani da 0,45 €");
+    expect(norm(document.body.textContent)).toContain("Mano 1/2 · dopo 0,00 €");
+    expect(screen.getByLabelText(/mano 1 di 2 del piatto diviso/)).toBeInTheDocument();
+
+    // prima mano: Dario va in bestia; la seconda sale con la messa di Carla
+    await act(() => repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p4"], tricks: 3 }], losers: [["p3"]] }, "in_progress"));
+    expect(norm(document.body.textContent)).toContain("Mano 2/2 · dopo 0,45 €");
+    expect(screen.getByText(/Mano 1 di 2 da 0,45/)).toBeInTheDocument();
+
+    // seconda mano: la divisione finisce e il tavolo torna al piatto unico
+    await act(() => repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p4"], tricks: 3 }], losers: [] }, "in_progress"));
+    expect(norm(document.body.textContent)).not.toContain("Mano 2/2");
+  });
+
   it("i suoni partono spenti, con il pulsante per attivarli", async () => {
     await seed();
     render(<TvPage />);

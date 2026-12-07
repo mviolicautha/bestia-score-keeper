@@ -1,4 +1,4 @@
-import { colorIndex, formatCents, isPotClean, simplifyDebts, type GameState, type HistoryEntry, type PlayerId } from "@/engine";
+import { colorIndex, formatCents, isPotClean, potOnTable, simplifyDebts, type GameState, type HistoryEntry, type PlayerId } from "@/engine";
 
 /** I dati del resoconto, usati sia dal testo per WhatsApp sia dall'immagine. */
 export interface ReportData {
@@ -88,7 +88,8 @@ export function summarize({
     facts: facts.join(" · "),
     ranking,
     transfers,
-    potCents: state.potCents,
+    // con il piatto diviso: tutti i soldi sul tavolo, non solo la mano in corso
+    potCents: potOnTable(state),
     records,
   };
 }
