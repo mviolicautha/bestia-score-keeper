@@ -286,7 +286,9 @@ function LiveCard({ game: g, onDelete }: { game: GameCard; onDelete: (g: GameCar
         {s && (
           <span className="mt-3 -mr-8 flex items-end justify-between gap-3">
             <span>
-              <span className="block text-xs text-white/50">Piatto</span>
+              <span className="block text-xs text-white/50">
+                Piatto{s.split && ` · mano ${s.split.current + 1} di ${s.split.hands.length}`}
+              </span>
               <span className="tabular block text-3xl font-black leading-none text-gold-400">{formatCents(s.potCents)}</span>
             </span>
             <span className="rounded-xl bg-gold-400 px-4 py-2.5 font-bold text-night-950">Riprendi</span>

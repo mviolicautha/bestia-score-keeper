@@ -15,6 +15,10 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
   const name = (id: PlayerId | null) => (id ? (state.players.find((p) => p.id === id)?.name ?? "?") : "—");
   const names = (ids: PlayerId[]) => ids.map(name).join(" & ");
   const { event, outcome } = entry;
+  // con il piatto diviso: quale mano si giocava e quanto c'è per il piatto successivo
+  const sp = outcome.splitBefore;
+  const handOf = sp ? `Mano ${sp.current + 1} di ${sp.hands.length}` : null;
+  const nextPot = outcome.splitAfter ? `prossimo piatto ${formatCents(outcome.splitAfter.nextPotCents)}` : null;
 
   switch (event.type) {
     case "game_started":
@@ -48,7 +52,9 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
       return {
         kind: "loss",
         title: `${name(outcome.dealerBefore)} sbaglia a dare le carte: va in bestia`,
-        detail: `Paga ${formatCents(outcome.potBefore)} · ${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
+        detail: nextPot
+          ? `Paga ${formatCents(outcome.potBefore)} · ${name(outcome.dealerAfter)} fa le carte · ${nextPot}`
+          : `Paga ${formatCents(outcome.potBefore)} · ${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
       };
     case "bet_changed":
       return { kind: "info", title: `Messa a ${formatCents(event.baseBetCents)}` };
@@ -56,17 +62,29 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
       return {
         kind: "pass",
         title: "Mano passata",
-        detail: `${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
+        detail: nextPot
+          ? `${name(outcome.dealerAfter)} fa le carte · si rigioca la ${handOf!.toLowerCase()} · ${nextPot}`
+          : `${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
       };
+    case "pot_split": {
+      const hands = outcome.splitAfter?.hands ?? [];
+      const equal = hands.every((h) => h === hands[0]);
+      return {
+        kind: "info",
+        title: `Piatto da ${formatCents(outcome.potBefore)} diviso in ${event.hands} mani`,
+        detail: equal ? `${event.hands} mani da ${formatCents(hands[0] ?? 0)}` : hands.map((h) => formatCents(h)).join(" + "),
+      };
+    }
     case "hand_played": {
       const winners = event.winners
         .map((g) => `${names(g.playerIds)} (${SHARE[g.tricks]})`)
         .join(", ");
       const losers = event.losers.map(names).join(", ");
+      const after = nextPot ?? `nuovo piatto ${formatCents(outcome.potAfter)}`;
       return {
         kind: event.losers.length > 0 ? "loss" : "gain",
-        title: `Piatto da ${formatCents(outcome.potBefore)}: vince ${winners}`,
-        detail: losers ? `In bestia: ${losers} · nuovo piatto ${formatCents(outcome.potAfter)}` : "Nessuna bestia",
+        title: `${handOf ? `${handOf} da` : "Piatto da"} ${formatCents(outcome.potBefore)}: vince ${winners}`,
+        detail: losers ? `In bestia: ${losers} · ${after}` : nextPot ? `Nessuna bestia · ${nextPot}` : "Nessuna bestia",
       };
     }
     case "game_ended":

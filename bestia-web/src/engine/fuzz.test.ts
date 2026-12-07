@@ -3,6 +3,7 @@ import {
   activePlayers,
   applyEvent,
   isPotClean,
+  maxSplitHands,
   moneyInvariant,
   replay,
   simplifyDebts,
@@ -54,6 +55,9 @@ function randomEvent(s: GameState, rnd: (n: number) => number, nextId: () => str
     const [who, after] = shuffle(active.map((p) => p.id), rnd);
     return { type: "player_moved", playerId: who, seatAfter: after };
   }
+  // A volte il master divide un piatto alto in più mani.
+  const maxSplit = maxSplitHands(s);
+  if (maxSplit >= 2 && rnd(4) === 0) return { type: "pot_split", hands: 2 + rnd(maxSplit - 1) };
   if (rnd(12) === 0) return { type: "misdeal" };
   if (rnd(4) === 0) return { type: "hand_passed" };
 
@@ -130,7 +134,7 @@ describe("serate casuali (fuzz)", () => {
       }
     }
     // Il test deve aver provato davvero ogni tipo di azione.
-    for (const type of ["player_added", "player_left", "bet_changed", "hand_passed", "hand_played"]) {
+    for (const type of ["player_added", "player_left", "bet_changed", "hand_passed", "hand_played", "pot_split"]) {
       expect(seen[type] ?? 0, type).toBeGreaterThan(20);
     }
     expect(rejoins).toBeGreaterThan(5);

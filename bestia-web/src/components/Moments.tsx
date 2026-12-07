@@ -6,7 +6,7 @@ import { momentAt, type Moment, type Share } from "@/lib/moments";
 import { money } from "@/lib/report";
 import { play } from "@/lib/sounds";
 
-const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200 } as const;
+const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200, split: 3200 } as const;
 const length = (m: Moment) => (m.kind === "win" && m.big ? DURATION.big : DURATION[m.kind]);
 
 /**
@@ -25,7 +25,7 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
 
   useEffect(() => {
     if (!moment) return;
-    if (sound) play(moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind);
+    if (sound) play(moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind === "split" ? "pass" : moment.kind);
     const t = setTimeout(() => setMoment(null), length(moment));
     return () => clearTimeout(t);
     // un momento suona una volta sola: `sound` letto quando arriva
@@ -36,7 +36,13 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
   const ms = length(moment);
   return (
     <div className="pointer-events-none fixed inset-0 z-50" aria-live="assertive" role="status">
-      {moment.kind === "pass" ? (
+      {moment.kind === "split" ? (
+        <div key={moment.key} className="absolute inset-x-0 top-[6vh] flex justify-center">
+          <p className="animate-moment-life rounded-full bg-night-800/95 px-[1.4em] py-[0.5em] text-[1.4em] font-bold shadow-2xl ring-1 ring-gold-400/40" style={{ animationDuration: `${ms}ms` }}>
+            ✂️ Piatto diviso: {moment.hands.length} mani da <span className="text-gold-400">{money(moment.hands[0] ?? 0)}</span>
+          </p>
+        </div>
+      ) : moment.kind === "pass" ? (
         <div key={moment.key} className="absolute inset-x-0 top-[6vh] flex justify-center">
           <p className="animate-moment-life rounded-full bg-night-800/95 px-[1.4em] py-[0.5em] text-[1.4em] font-bold shadow-2xl ring-1 ring-white/10" style={{ animationDuration: `${ms}ms` }}>
             🂠 Mano passata{moment.dealer ? ` · carte a ${moment.dealer}` : ""}

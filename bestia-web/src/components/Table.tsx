@@ -113,13 +113,18 @@ export function Table({
       {/* piatto */}
       <div
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center"
-        aria-label={`Piatto ${formatCents(state.potCents)}`}
+        aria-label={`Piatto ${formatCents(state.potCents)}${state.split ? `, mano ${state.split.current + 1} di ${state.split.hands.length} del piatto diviso` : ""}`}
       >
         <p className="text-[2.2cqw] font-semibold uppercase tracking-[0.3em] text-white/60">Piatto</p>
         <p className="tabular text-[9cqw] font-black leading-none text-gold-400 drop-shadow">{formatCents(pot)}</p>
         <p className="mt-[0.8cqw] text-[2.4cqw] text-white/70">
           Messa {formatCents(state.baseBetCents)} · Mano {state.handsPlayed + 1}
         </p>
+        {state.split && (
+          <p className="mt-[0.6cqw] whitespace-nowrap text-[2.2cqw] font-semibold text-gold-300">
+            ✂ Mano {state.split.current + 1}/{state.split.hands.length} · dopo {formatCents(state.split.nextPotCents)}
+          </p>
+        )}
       </div>
       {/* fiche del mazziere: scivola verso il posto di chi fa le carte */}
       {chip && (
