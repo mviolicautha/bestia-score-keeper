@@ -61,9 +61,9 @@ export type GameEvent =
   | { type: "hand_played"; winners: WinnerGroup[]; losers: PlayerId[][] }
   /**
    * Il master divide un piatto alto in più mani uguali (es. 70 € in due mani da 35 €), così
-   * la bestia fa meno paura e gioca più gente. Le mani si giocano una dopo l'altra; bestie,
-   * messe e penalità versate nel frattempo formano il piatto successivo, che a sua volta
-   * si potrà dividere.
+   * la bestia fa meno paura e gioca più gente. Le mani si giocano una dopo l'altra e ognuna
+   * sale con le messe come un piatto normale (mano passata compresa); le bestie versate nel
+   * frattempo formano il piatto successivo, che a sua volta si potrà dividere.
    */
   | { type: "pot_split"; hands: number }
   | { type: "game_ended" };
@@ -96,11 +96,11 @@ export const MAX_SPLIT_HANDS = 5;
 
 /** Un piatto diviso in più mani (vedi l'evento `pot_split`). */
 export interface PotSplit {
-  /** Importi delle mani in cui è stato diviso il piatto, in ordine di gioco. */
+  /** Importi delle mani in cui è stato diviso il piatto, in ordine di gioco (prima delle messe). */
   hands: number[];
   /** Indice della mano che si sta giocando (0 = la prima). */
   current: number;
-  /** Il piatto che si forma per dopo: bestie, messe e penalità versate durante le mani divise. */
+  /** Il piatto che si forma per dopo: le bestie (anche per carte date male) delle mani divise. */
   nextPotCents: number;
 }
 

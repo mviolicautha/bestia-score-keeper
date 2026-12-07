@@ -26,11 +26,11 @@ describe("cronologia del piatto diviso", () => {
   it("racconta la divisione e le mani divise", () => {
     expect(text(7)).toMatchObject({ title: "Piatto da 0,90 € diviso in 2 mani", detail: "2 mani da 0,45 €" });
     expect(text(8).title).toBe("Mano 1 di 2 da 0,45 €: vince Dario (tutto)");
-    expect(text(8).detail).toBe("In bestia: Elena · prossimo piatto 0,75 €");
-    expect(text(9).detail).toBe("Dario fa le carte · si rigioca la mano 2 di 2 · prossimo piatto 1,05 €");
+    expect(text(8).detail).toBe("In bestia: Elena · prossimo piatto 0,45 €");
+    expect(text(9).detail).toBe("Dario fa le carte · si rigioca la mano 2 di 2, ora da 1,05 €");
     // l'ultima mano chiude il piatto diviso: il nuovo piatto è quello che si è formato
-    expect(text(10)).toMatchObject({ title: "Mano 2 di 2 da 0,45 €: vince Anna (tutto)", detail: "Nessuna bestia" });
-    expect(state.potCents).toBe(135);
+    expect(text(10)).toMatchObject({ title: "Mano 2 di 2 da 1,05 €: vince Anna (tutto)", detail: "Nessuna bestia" });
+    expect(state.potCents).toBe(45 + 30); // la bestia di Elena e la messa del nuovo mazziere
   });
 
   it("sulla TV la divisione ha il suo momento", () => {

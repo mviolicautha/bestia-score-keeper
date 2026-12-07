@@ -454,7 +454,7 @@ describe("piatto diviso in più mani", () => {
     expect(moneyInvariant(state)).toBe(0);
   });
 
-  it("le bestie e le messe delle mani divise formano il piatto successivo", () => {
+  it("le bestie delle mani divise formano il piatto successivo, le messe alzano la mano", () => {
     const events: GameEvent[] = [
       ...bigPot(),
       { type: "pot_split", hands: 2 },
@@ -462,9 +462,9 @@ describe("piatto diviso in più mani", () => {
       { type: "hand_played", winners: [{ playerIds: ["d"], tricks: 3 }], losers: [["e"]] },
     ];
     let { state } = replay(events);
-    expect(state.potCents).toBe(45); // si gioca la seconda mano
+    expect(state.potCents).toBe(45 + 30); // la seconda mano, con la messa del nuovo mazziere
     expect(state.dealerId).toBe("c");
-    expect(state.split).toEqual({ hands: [45, 45], current: 1, nextPotCents: 45 + 30 });
+    expect(state.split).toEqual({ hands: [45, 45], current: 1, nextPotCents: 45 });
     expect(bal(state)).toMatchObject({ d: 45, e: -45, c: -30 - 30 }); // bestia da 30 e messa
     expect(moneyInvariant(state)).toBe(0);
     expect(maxSplitHands(state)).toBe(0); // già diviso
@@ -473,13 +473,13 @@ describe("piatto diviso in più mani", () => {
     events.push({ type: "hand_played", winners: [{ playerIds: ["a"], tricks: 3 }], losers: [] });
     state = replay(events).state;
     expect(state.split).toBeNull();
-    expect(state.potCents).toBe(45 + 30 + 30);
+    expect(state.potCents).toBe(45 + 30); // la bestia di Elena e la messa di Dario
     expect(state.dealerId).toBe("d");
     expect(state.handsPlayed).toBe(3);
     expect(moneyInvariant(state)).toBe(0);
     // e il nuovo piatto si può dividere di nuovo
-    expect(maxSplitHands(state)).toBe(3);
-    expect(replay([...events, { type: "pot_split", hands: 3 }]).state.split!.hands).toEqual([35, 35, 35]);
+    expect(maxSplitHands(state)).toBe(2);
+    expect(replay([...events, { type: "pot_split", hands: 2 }]).state.split!.hands).toEqual([38, 37]);
   });
 
   it("i centesimi che avanzano vanno alle prime mani", () => {
@@ -496,18 +496,18 @@ describe("piatto diviso in più mani", () => {
     expect(moneyInvariant(odd)).toBe(0);
   });
 
-  it("passa durante il piatto diviso: la mano resta, la messa va al piatto successivo", () => {
+  it("passa durante il piatto diviso: si rigioca la mano, che sale con la messa", () => {
     const { state } = replay([...bigPot(), { type: "pot_split", hands: 2 }, { type: "hand_passed" }]);
-    expect(state.potCents).toBe(45);
-    expect(state.split).toEqual({ hands: [45, 45], current: 0, nextPotCents: 30 });
+    expect(state.potCents).toBe(45 + 30);
+    expect(state.split).toEqual({ hands: [45, 45], current: 0, nextPotCents: 0 });
     expect(state.dealerId).toBe("c");
     expect(moneyInvariant(state)).toBe(0);
   });
 
   it("carte date male durante il piatto diviso: la bestia del mazziere va al piatto successivo", () => {
     const { state } = replay([...bigPot(), { type: "pot_split", hands: 2 }, { type: "misdeal" }]);
-    expect(state.potCents).toBe(45);
-    expect(state.split).toEqual({ hands: [45, 45], current: 0, nextPotCents: 45 + 30 });
+    expect(state.potCents).toBe(45 + 30); // si rigioca la mano, con la messa del nuovo mazziere
+    expect(state.split).toEqual({ hands: [45, 45], current: 0, nextPotCents: 45 });
     expect(bal(state).b).toBe(-30 - 30 - 45); // bestia, messa e carte date male
     expect(moneyInvariant(state)).toBe(0);
   });

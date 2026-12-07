@@ -105,19 +105,22 @@ function move(d: Draft, playerId: PlayerId, cents: number) {
   d.deltas[playerId] = (d.deltas[playerId] ?? 0) + cents;
 }
 
-/** Mette dei soldi nel piatto: in quello della mano o, se il piatto è diviso, in quello che si forma per dopo. */
-function addToPot(s: GameState, cents: number) {
+/** Una bestia va nel piatto: in quello della mano o, se il piatto è diviso, in quello che si forma per dopo. */
+function addBestiaToPot(s: GameState, cents: number) {
   if (s.split) s.split.nextPotCents += cents;
   else s.potCents += cents;
 }
 
-/** Il mazzo passa al prossimo attivo, che versa la messa. */
+/**
+ * Il mazzo passa al prossimo attivo, che versa la messa nel piatto della mano che si gioca
+ * (anche con il piatto diviso: la mano in corso sale come un piatto normale).
+ */
 function rotateDealerAndAnte(d: Draft) {
   const s = d.state;
   s.dealerId = nextActiveAfter(s, s.dealerId);
   if (s.dealerId) {
     move(d, s.dealerId, -s.baseBetCents);
-    addToPot(s, s.baseBetCents);
+    s.potCents += s.baseBetCents;
   }
 }
 
@@ -407,7 +410,7 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       // (con il piatto diviso la sua bestia va nel piatto che si forma per dopo)
       const dealer = findPlayer(s, s.dealerId)!;
       move(d, dealer.id, -s.potCents);
-      addToPot(s, s.potCents);
+      addBestiaToPot(s, s.potCents);
       dealer.stats.bestie += 1;
       s.misdeals = (s.misdeals ?? 0) + 1;
       rotateDealerAndAnte(d);
@@ -436,10 +439,10 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
 
       // il piatto della mano è andato ai vincitori; le bestie formano il prossimo
       s.potCents = 0;
-      addToPot(s, collected);
+      addBestiaToPot(s, collected);
       s.handsPlayed += 1;
-      rotateDealerAndAnte(d);
       if (s.split) nextSplitHand(s);
+      rotateDealerAndAnte(d);
       break;
     }
 

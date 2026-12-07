@@ -231,8 +231,8 @@ export default function GamePage() {
           {state.split ? (
             <>
               <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, che va nel prossimo piatto (
-              <strong>{formatCents(state.split.nextPotCents + state.potCents + state.baseBetCents)}</strong>). Il mazzo passa a{" "}
-              {next ? name(next) : "?"}, che versa la messa, e si rigioca la mano da {formatCents(state.potCents)}.
+              <strong>{formatCents(state.split.nextPotCents + state.potCents)}</strong>). Il mazzo passa a {next ? name(next) : "?"}, che
+              versa la messa, e si rigioca la mano, che sale a {formatCents(state.potCents + state.baseBetCents)}.
             </>
           ) : (
             <>
@@ -274,7 +274,8 @@ export default function GamePage() {
     const res = handPayouts(state, phase.winners, phase.groups);
     preview = res.payouts;
     // con il piatto diviso bestie e messa si aggiungono al piatto che si sta formando
-    nextPot = res.collected + state.baseBetCents + (state.split?.nextPotCents ?? 0);
+    // (la messa va sulla prossima mano divisa, o sul nuovo piatto se questa era l'ultima)
+    nextPot = res.collected + (state.split?.nextPotCents ?? 0) + (splitHandsLeft(state) > 0 ? 0 : state.baseBetCents);
   }
 
   function onPlayerTap(p: PlayerState) {
@@ -560,7 +561,7 @@ export default function GamePage() {
                   onClick={async () => {
                     haptic();
                     if (await run({ type: "hand_passed" }))
-                      notify(state.split ? "Mano passata: si rigioca, la messa va nel prossimo piatto" : "Mano passata: il mazzo gira e il piatto sale");
+                      notify(state.split ? "Mano passata: il mazzo gira e la mano sale" : "Mano passata: il mazzo gira e il piatto sale");
                   }}
                 >
                   Passa <span className="text-xs font-semibold tracking-normal text-white/60">+{formatCents(state.baseBetCents)}</span>
@@ -663,7 +664,7 @@ export default function GamePage() {
                     setLinking(false);
                     notify(
                       later !== undefined
-                        ? `Mano registrata · ora la mano da ${formatCents(later)}, prossimo piatto ${formatCents(nextPot!)}`
+                        ? `Mano registrata · ora la mano da ${formatCents(later + state.baseBetCents)}, prossimo piatto ${formatCents(nextPot!)}`
                         : `Mano registrata · nuovo piatto ${formatCents(nextPot!)}`,
                       "success",
                     );

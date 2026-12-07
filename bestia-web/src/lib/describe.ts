@@ -53,7 +53,7 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
         kind: "loss",
         title: `${name(outcome.dealerBefore)} sbaglia a dare le carte: va in bestia`,
         detail: nextPot
-          ? `Paga ${formatCents(outcome.potBefore)} · ${name(outcome.dealerAfter)} fa le carte · ${nextPot}`
+          ? `Paga ${formatCents(outcome.potBefore)}, va nel ${nextPot} · ${name(outcome.dealerAfter)} fa le carte, mano da ${formatCents(outcome.potAfter)}`
           : `Paga ${formatCents(outcome.potBefore)} · ${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
       };
     case "bet_changed":
@@ -63,7 +63,7 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
         kind: "pass",
         title: "Mano passata",
         detail: nextPot
-          ? `${name(outcome.dealerAfter)} fa le carte · si rigioca la ${handOf!.toLowerCase()} · ${nextPot}`
+          ? `${name(outcome.dealerAfter)} fa le carte · si rigioca la ${handOf!.toLowerCase()}, ora da ${formatCents(outcome.potAfter)}`
           : `${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
       };
     case "pot_split": {
