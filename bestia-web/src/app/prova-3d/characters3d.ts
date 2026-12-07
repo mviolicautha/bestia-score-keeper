@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { cardMesh, CARDS, type CardId } from "./proceduralCards";
 import { glassesMesh, PROC_GLASSES, type ProcGlassesId } from "./proceduralGlasses";
@@ -121,10 +122,10 @@ const BLINK: ExprId = "expr_occhi_chiusi";
 const CLIP_FACES: Record<string, { face: ExprId; from: number }> = {
   Sit_and_Doze_Off: { face: "expr_occhi_chiusi", from: 0.3 },
 };
-/** Capelli costruiti nel codice: rasati = guscio della testa sopra l'attaccatura; ricci = forma dei lunghi con il disegno 2D. */
+/** Capelli costruiti nel codice: rasati = guscio della testa sopra l'attaccatura; ricci = riccioli, kippah e boccoli. */
 export const PROC_HAIRS = {
   hair_very_short: { label: "Rasati" },
-  hair_ricci: { label: "Ricci", flatNape: true },
+  hair_ricci: { label: "Ricci" },
 } satisfies Record<string, { label: string; flatNape?: boolean }>;
 export type HairId = keyof typeof HAIRS | keyof typeof PROC_HAIRS;
 export const ALL_HAIRS: Record<HairId, { label: string }> = { ...HAIRS, ...PROC_HAIRS };
@@ -231,11 +232,8 @@ export async function loadAssets(): Promise<Assets> {
   );
   const pieces = new Map(keys(table).map((id, i) => [id, pieceFiles[i].scene]));
   for (const [id, scene] of pieces) place(scene, table[id]);
-  const ricci = await textures.loadAsync("/prova3d/proc_hair_ricci.webp");
-  ricci.flipY = false;
-  ricci.colorSpace = THREE.SRGBColorSpace;
   (pieces as Map<string, THREE.Group>).set("hair_very_short", buzzCut(head.scene));
-  (pieces as Map<string, THREE.Group>).set("hair_ricci", projected(pieces.get("hair_long")!, ricci, [714, 393, 620, 912]));
+  (pieces as Map<string, THREE.Group>).set("hair_ricci", curlyHair(head.scene));
   // Vertici della testa (unità della testa): il passamontagna li segue.
   const headPoints: number[] = [];
   head.scene.updateMatrixWorld(true);
@@ -482,28 +480,96 @@ function buzzCut(head: THREE.Group) {
   return group;
 }
 
-/** La forma di un altro pezzo con il disegno 2D proiettato di fronte; dietro, una ciocca laterale del disegno. */
-function projected(src: THREE.Group, map: THREE.Texture, [cx, cy, cw, ch]: readonly [number, number, number, number]) {
-  const out = src.clone(true);
-  out.updateMatrixWorld(true);
-  const v = new THREE.Vector3();
-  out.traverse((o) => {
+/** Generatore pseudo-casuale con seme: i riccioli escono sempre uguali. */
+function seeded(seed: number) {
+  return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+}
+
+/**
+ * Ricci del 2D: calotta corta coperta di riccioli (anelli orientati a caso), kippah blu in cima e due boccoli a
+ * spirale davanti alle orecchie. Kippah con `keepColor`: il colore dei capelli non la tocca.
+ */
+function curlyHair(head: THREE.Group) {
+  const pts: THREE.Vector3[] = [];
+  head.updateMatrixWorld(true);
+  head.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    const g = (o.geometry as THREE.BufferGeometry).clone();
-    const pos = g.getAttribute("position");
-    const uv = new Float32Array(pos.count * 2);
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-      uv[i * 2] = (1024 + v.x * 813 - cx) / cw;
-      uv[i * 2 + 1] = (476 + (0.476 - v.y) * 813 - cy) / ch;
-      // Dietro, al centro, il disegno 2D ha il buco del viso: lì si pesca da una ciocca di lato.
-      if (v.z < -0.02) uv[i * 2] = 0.02 + 0.06 * Math.min(1, Math.abs(v.x) / 0.4);
-    }
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    o.geometry = g;
-    o.material = new THREE.MeshStandardMaterial({ map, roughness: 0.85, side: THREE.DoubleSide });
+    const pos = (o.geometry as THREE.BufferGeometry).getAttribute("position");
+    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
   });
-  return out;
+  const top = Math.max(...pts.map((p) => p.y));
+  const centre = new THREE.Vector3(0, top - 0.3, pts.reduce((z, p) => z + p.z, 0) / pts.length);
+  // Attaccatura: alta sulla fronte, bassa sulla nuca (come i rasati, un po' più giù ai lati).
+  const line = (p: THREE.Vector3) => 0.36 + (-0.2 - 0.36) * (1 - Math.cos(Math.atan2(p.x, p.z - centre.z + 0.02))) / 2;
+  const scalp = pts.filter((p) => p.y > line(p) && Math.abs(p.x) < 0.36);
+  const rand = seeded(7);
+  const ring = new THREE.TorusGeometry(0.03, 0.013, 6, 12);
+  const curls: THREE.BufferGeometry[] = [];
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  // Kippah: calotta sferica sul guscio, inclinata indietro; sotto di lei niente riccioli.
+  const kippahAxis = new THREE.Vector3(0, Math.cos(0.25), -Math.sin(0.25));
+  const ringAt = (p: THREE.Vector3, k: number) => {
+    const out = p.clone().sub(centre).normalize();
+    if (out.angleTo(kippahAxis) < 0.62) return;
+    const at = p.clone().addScaledVector(out, 0.012 + rand() * 0.012);
+    q.setFromEuler(e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI));
+    curls.push(ring.clone().applyMatrix4(m.compose(at, q, new THREE.Vector3(k, k, k))));
+  };
+  for (let n = 0; n < 520; n++) ringAt(scalp[Math.floor(rand() * scalp.length)], 0.8 + rand() * 0.6);
+  // Una fila in più lungo l'attaccatura: il bordo del guscio non si vede.
+  const edge = scalp.filter((p) => p.y < line(p) + 0.05);
+  for (let n = 0; n < 220; n++) ringAt(edge[Math.floor(rand() * edge.length)], 0.7 + rand() * 0.4);
+  // Sotto i riccioli, un guscio scuro (la testa stessa, un po' gonfiata): niente pelle tra un anello e l'altro.
+  const shells: THREE.BufferGeometry[] = [];
+  head.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const src = o.geometry as THREE.BufferGeometry;
+    const pos = src.getAttribute("position"), idx = src.getIndex()!;
+    const world = new Float32Array(pos.count * 3);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(centre).multiplyScalar(1.035).add(centre);
+      world.set([v.x, v.y, v.z], i * 3);
+    }
+    const keep: number[] = [];
+    const c = new THREE.Vector3();
+    for (let i = 0; i < idx.count; i += 3) {
+      c.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) c.add(v.fromArray(world, idx.getX(i + k) * 3));
+      c.multiplyScalar(1 / 3);
+      if (c.y > line(c) + 0.02 && Math.abs(c.x) < 0.35) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(world, 3));
+    g.setIndex(keep);
+    g.computeVertexNormals();
+    shells.push(g);
+  });
+  // Boccoli: spirali dalle tempie fin sotto il mento, davanti alle orecchie.
+  for (const side of [-1, 1]) {
+    const ear = pts.filter((p) => p.y > -0.1 && p.y < 0).reduce((a, p) => (side * p.x > side * a.x ? p : a));
+    const x0 = ear.x - side * 0.03, z0 = ear.z + 0.07;
+    const path: THREE.Vector3[] = [];
+    for (let t = 0; t <= 1; t += 1 / 160) {
+      const a = t * Math.PI * 2 * 5;
+      const r = 0.012 + 0.026 * Math.min(1, t * 4);
+      path.push(new THREE.Vector3(x0 + Math.cos(a) * r * side, 0.05 - t * 0.5, z0 + Math.sin(a) * r));
+    }
+    curls.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 320, 0.021, 8));
+  }
+  const hairMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(78 / 255, 52 / 255, 44 / 255).convertSRGBToLinear(), roughness: 0.8 });
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(mergeGeometries(curls)!, hairMat));
+  for (const g of shells) group.add(new THREE.Mesh(g, hairMat));
+  const kippah = new THREE.Mesh(
+    new THREE.SphereGeometry(0.345, 40, 12, 0, Math.PI * 2, 0, 0.75),
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(30 / 255, 38 / 255, 72 / 255).convertSRGBToLinear(), roughness: 0.9 }),
+  );
+  kippah.position.copy(centre);
+  kippah.rotation.x = -0.25;
+  kippah.userData.keepColor = true;
+  group.add(kippah);
+  return group;
 }
 
 /** Colora i capelli mantenendo luci e ombre della texture. */
@@ -600,7 +666,7 @@ export class Character3D {
     if (hair) {
       if (look.hairHex)
         hair.traverse((o) => {
-          if (o instanceof THREE.Mesh) {
+          if (o instanceof THREE.Mesh && !o.userData.keepColor) {
             o.material = tint(o.material as THREE.Material, look.hairHex!);
             this.owned.push(o.material as THREE.Material);
           }

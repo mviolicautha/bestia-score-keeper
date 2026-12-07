@@ -78,6 +78,19 @@ scala della testa, braccia "ruotate" da lungo i fianchi a T) e lo applica con sk
 prende per ogni riga il colore dei fianchi: strisce sì, scritte no. Una skin disegnata in Nano Banana resta più pulita
 (retro vero, niente zone grigie sotto le ascelle): quelle automatiche servono ad avere subito tutto il catalogo.
 
+Forme con le maniche lunghe (`giacca`, `giubbotto`): il 2D è un mezzo busto e le maniche non le mostra, quindi maniche,
+colletto e retro prendono un solo colore (la media dei colori più frequenti sui fianchi del 2D, o `TINTA` nello script
+se viene fangoso) con le ombre della sagoma; sotto il fondo del 2D la giacca sfuma nella tinta invece di allungare
+l'ultima riga. Per le magliette `--retro tinta` fa lo stesso sul busto (gilet patchwork) e `--retro sagoma` lascia il
+retro della sagoma (grembiule, legato dietro):
+
+    node auto-skin.mjs giacca outfit_tecno_outfit outfit_esqueleto outfit_random costume_gnomo costume_book_of_ra
+    node auto-skin.mjs giubbotto outfit_bomber outfit_bellagianda outfit_grandma costume_hoodie costume_lupo_lucio
+    node auto-skin.mjs maglietta --retro sagoma outfit_apron_abs
+    node auto-skin.mjs maglietta --retro tinta outfit_milo
+
+I capelli ricci (riccioli ad anello, kippah, boccoli a spirale) sono costruiti in `curlyHair()` di `characters3d.ts`.
+
 ## Occhiali dal 2D (0 crediti)
 
 `node proc-glasses.mjs` toglie dal livello 2D occhi e pelle visti attraverso le lenti, tiene la montatura e mette un vetro
