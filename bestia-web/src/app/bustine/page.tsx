@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Clock, Coins, Gift, HelpCircle, Lock, Trophy } from "lucide-react";
-import { catalog, isEmpty } from "@/lib/avatar/catalog";
+import { Archive, ChevronLeft, ChevronRight, Clock, Coins, Gift, HelpCircle, Trophy } from "lucide-react";
+import { isEmpty } from "@/lib/avatar/catalog";
 import {
+  applyDiscard,
   applyPackResult,
   clearRewards,
   getCollections,
@@ -13,12 +14,12 @@ import {
   type Collection,
   type PackResult,
 } from "@/lib/avatar/collection";
-import { collectibles, formatWait, msToNextDaily, PACKS, progressOf, RARITY_INFO, rarityOf, REWARDS, type PackKind } from "@/lib/avatar/packs";
+import { formatWait, msToNextDaily, PACKS, progressOf, RARITY_INFO, REWARDS, type PackKind } from "@/lib/avatar/packs";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
 import { daysToAdvent } from "@/lib/advent";
 import { play, unlock } from "@/lib/sounds";
 import { useAccount } from "@/lib/useAccount";
-import { Character, cropAround } from "@/components/Character";
+import { CoinBalance } from "@/components/CoinBalance";
 import { CharacterEditor } from "@/components/CharacterEditor";
 import { PackArt, PackOpening } from "@/components/PackOpening";
 import { AccountRequired, messageOf } from "@/components/groupUi";
@@ -94,11 +95,29 @@ function Shop({
   const [editing, setEditing] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const total = progressOf(collection.owned);
+  // doppioni scartati all'uscita da una bustina: la prossima si apre dopo, così il saldo torna
+  const discarding = useRef<Promise<void>>(Promise.resolve());
+
+  function discard(ids: number[]) {
+    discarding.current = getCollections()!
+      .discard(ids)
+      .then(
+        (r) => {
+          applyDiscard(ids, r);
+          setToast({ text: `+${r.gained} gettoni dai doppioni scartati`, kind: "success", id: Date.now() });
+        },
+        (e) => {
+          setToast({ text: `${messageOf(e)} I doppioni restano nell'armadietto.`, kind: "error", id: Date.now() });
+          void refreshCollection();
+        },
+      );
+  }
 
   async function open(kind: PackKind) {
     void unlock(); // dentro il tocco: così i suoni partono
     setOpening((o) => ({ kind, result: null, error: null, n: (o?.n ?? 0) + 1 }));
     try {
+      await discarding.current;
       const result = await getCollections()!.open(kind);
       applyPackResult(kind, result);
       setOpening((o) => (o && o.kind === kind ? { ...o, result } : o));
@@ -159,7 +178,7 @@ function Shop({
 
       <HowToEarn />
 
-      <Album owned={collection.owned} />
+      <LockerLink owned={total} duplicates={collection.duplicates?.length} />
 
       {opening && (
         <PackOpening
@@ -170,6 +189,7 @@ function Shop({
           onClose={() => setOpening(null)}
           onWear={name ? wear : undefined}
           onAgain={again ? () => void open(again) : undefined}
+          onDiscard={discard}
           againLabel={again ? (free(again) > 0 ? `Un'altra (vinta: ${free(again)})` : `Un'altra (${PACKS[again].price} gettoni)`) : undefined}
         />
       )}
@@ -188,40 +208,6 @@ function Shop({
       )}
       <Toast toast={toast} onDone={() => setToast(null)} />
     </>
-  );
-}
-
-/** Saldo dei gettoni: quando cambia, il numero scorre fino al nuovo valore. */
-function CoinBalance({ coins }: { coins: number }) {
-  const [shown, setShown] = useState(coins);
-  const [bump, setBump] = useState(0);
-  const from = useRef(coins);
-  useEffect(() => {
-    const start = from.current;
-    if (start === coins) return;
-    from.current = coins;
-    const t0 = performance.now();
-    let raf = 0;
-    const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 700);
-      setShown(Math.round(start + (coins - start) * (1 - Math.pow(1 - k, 3))));
-      if (k < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    setBump((b) => b + 1);
-    return () => cancelAnimationFrame(raf);
-  }, [coins]);
-  return (
-    <div
-      key={bump}
-      className={`flex items-center gap-2 rounded-full bg-night-800 py-2 pl-2.5 pr-4 ring-1 ring-gold-400/40 ${bump ? "animate-pop-in" : ""}`}
-      aria-label={`${coins} gettoni`}
-    >
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-gradient-to-b from-gold-400 to-gold-500 text-night-950 shadow-[0_0_14px_rgba(255,213,74,0.5)]">
-        <Coins size={16} />
-      </span>
-      <span className="text-xl font-black tabular text-gold-400">{shown}</span>
-    </div>
   );
 }
 
@@ -428,7 +414,7 @@ function HowToEarn() {
           • Se chiudi in attivo, <strong className="text-white/85">un gettone ogni 10 centesimi vinti</strong>, fino a {REWARDS.maxWinBonus} in più.
         </li>
         <li>• Al massimo {REWARDS.gamesPerDay} partite premiate al giorno.</li>
-        <li>• I doppioni diventano gettoni: più è raro il pezzo, più ne vale.</li>
+        <li>• I doppioni li tieni nell&apos;armadietto per gli scambi, o li scarti per gettoni: più è raro il pezzo, più ne vale.</li>
         <li>
           • Negli <Link href="/obiettivi" className="font-semibold text-gold-400 underline-offset-2 hover:underline">obiettivi</Link> ci sono altri gettoni e bustine: una tantum e 3 sfide nuove ogni lunedì.
         </li>
@@ -447,56 +433,24 @@ function HowToEarn() {
   );
 }
 
-/** L'album: i pezzi trovati a colori, quelli da trovare in ombra. */
-function Album({ owned }: { owned: ReadonlySet<string> }) {
-  const categories = catalog.categories.filter((c) => collectibles.some((i) => i.category === c.id));
+/** L'armadietto: l'album completo e i doppioni. */
+function LockerLink({ owned, duplicates }: { owned: { owned: number; total: number }; duplicates?: number }) {
   return (
-    <section aria-label="Album" className="mt-8">
-      <h2 className="mb-3 text-sm font-bold uppercase tracking-[0.2em] text-white/45">Album</h2>
-      <div className="space-y-6">
-        {categories.map((c) => {
-          const items = collectibles.filter((i) => i.category === c.id);
-          const p = progressOf(owned, c.id);
-          return (
-            <div key={c.id}>
-              <p className="mb-2 flex items-baseline justify-between">
-                <span className="font-bold">{c.label}</span>
-                <span className={`text-sm tabular ${p.owned === p.total ? "font-bold text-gold-400" : "text-white/45"}`}>
-                  {p.owned === p.total ? "Completo! " : ""}
-                  {p.owned}/{p.total}
-                </span>
-              </p>
-              <ul className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                {items.map((it) => {
-                  const has = owned.has(it.id);
-                  const r = RARITY_INFO[rarityOf(it.id)];
-                  return (
-                    <li
-                      key={it.id}
-                      className="relative overflow-hidden rounded-xl bg-night-800 ring-2"
-                      style={{ ["--tw-ring-color" as string]: has ? r.color : "rgba(255,255,255,0.05)" }}
-                      title={has ? `${it.label} · ${r.label}` : `Da trovare · ${r.label}`}
-                    >
-                      <Character
-                        config={{ [it.category]: it.id }}
-                        crop={cropAround(it.box)}
-                        className={has ? "bg-gradient-to-b from-night-700 to-night-900" : "opacity-25 brightness-0 invert"}
-                        label={has ? it.label : undefined}
-                      />
-                      {!has && (
-                        <span className="absolute inset-0 grid place-items-center text-white/35">
-                          <Lock size={16} />
-                        </span>
-                      )}
-                      <span className="absolute bottom-1 left-1 h-1.5 w-1.5 rounded-full" style={{ background: r.color }} aria-hidden />
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          );
-        })}
+    <Link
+      href="/armadietto"
+      className="mt-8 flex items-center gap-3 rounded-3xl bg-night-800 p-4 ring-1 ring-white/10 transition hover:bg-night-700 active:scale-[0.98]"
+    >
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-sky-400/30 to-night-950 text-sky-300">
+        <Archive size={22} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-black leading-tight">Armadietto</p>
+        <p className="text-sm text-white/55">
+          Album {owned.owned}/{owned.total}
+          {duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}
+        </p>
       </div>
-    </section>
+      <ChevronRight size={18} className="text-white/40" />
+    </Link>
   );
 }

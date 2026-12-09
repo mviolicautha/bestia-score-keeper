@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Coins, Sparkles, X } from "lucide-react";
+import { Archive, Coins, Sparkles, X } from "lucide-react";
 import { catalog, getItem } from "@/lib/avatar/catalog";
 import { bestRarity, PACKS, RARITIES, RARITY_INFO, type PackCard, type PackInfo, type PackKind } from "@/lib/avatar/packs";
 import type { PackResult } from "@/lib/avatar/collection";
@@ -14,7 +14,11 @@ import { Button } from "./Sheet";
  * 1. la bustina galleggia: tre tocchi per strapparla (trema sempre di più);
  * 2. si strappa con un lampo del colore della carta più rara (un indizio!);
  * 3. le carte escono coperte: un tocco le gira, quelle rare brillano già da coperte;
- * 4. riepilogo con i pezzi nuovi e i gettoni dei doppioni.
+ * 4. riepilogo con i pezzi nuovi e i doppioni.
+ *
+ * I doppioni (da 0015_doppioni.sql) finiscono nell'armadietto: sulla carta girata, o toccandoli nel
+ * riepilogo, si sceglie se tenerli o scartarli per gettoni. Le scelte partono quando si esce
+ * (onDiscard); chi non sceglie li tiene.
  *
  * Il risultato arriva dal database mentre si tocca la bustina (`result` null = in arrivo).
  */
@@ -39,6 +43,7 @@ export function PackOpening({
   onWear,
   againLabel,
   onAgain,
+  onDiscard,
 }: {
   kind: PackKind;
   result: PackResult | null;
@@ -49,6 +54,8 @@ export function PackOpening({
   /** "Apri un'altra" (se si può). */
   againLabel?: string;
   onAgain?: () => void;
+  /** I doppioni da scartare, quando si esce (chiudi, prova addosso, un'altra). */
+  onDiscard?: (dupIds: number[]) => void;
 }) {
   const pack = PACKS[kind];
   const [stage, setStage] = useState<Stage>("sealed");
@@ -57,10 +64,33 @@ export function PackOpening({
   const [flipped, setFlipped] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [boom, setBoom] = useState(0); // coriandoli + scossa per le leggendarie
+  const [discard, setDiscard] = useState<ReadonlySet<number>>(() => new Set());
   const cards = useMemo(() => result?.cards ?? [], [result]);
   const best = bestRarity(cards);
 
   const sfx = useCallback((s: PackSound) => play(s), []);
+
+  function toggleDiscard(card: PackCard, on: boolean) {
+    if (card.dupId === undefined || discard.has(card.dupId) === on) return;
+    const next = new Set(discard);
+    if (on) {
+      next.add(card.dupId);
+      sfx("coins");
+      vibrate(15);
+    } else next.delete(card.dupId);
+    setDiscard(next);
+  }
+
+  // si esce: prima le scelte sui doppioni (una volta sola), poi l'azione
+  const leave = useCallback(
+    (then: () => void) => () => {
+      const ids = cards.filter((c) => c.dupId !== undefined && discard.has(c.dupId)).map((c) => c.dupId!);
+      if (ids.length) onDiscard?.(ids);
+      then();
+    },
+    [cards, discard, onDiscard],
+  );
+  const close = leave(onClose);
 
   // tre tocchi e il risultato arrivato: si strappa
   useEffect(() => {
@@ -82,10 +112,10 @@ export function PackOpening({
   }, [stage, empty]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [close]);
 
   function tapPack() {
     if (taps >= TAPS_TO_OPEN) return;
@@ -110,7 +140,8 @@ export function PackOpening({
           sfx("epic");
           vibrate([30, 40, 60]);
         } else if (card.rarity === "rara") sfx("rare");
-        if (!card.isNew) setTimeout(() => sfx("coins"), 350);
+        // i doppioni di prima di 0015 diventavano subito gettoni
+        if (!card.isNew && card.dupId === undefined) setTimeout(() => sfx("coins"), 350);
       }, delay);
       return;
     }
@@ -137,7 +168,7 @@ export function PackOpening({
       <div key={boom} className={`relative flex flex-1 flex-col ${boom ? "animate-screen-shake motion-reduce:animate-none" : ""}`}>
         <header className="relative z-20 flex items-center justify-between px-4 pt-[max(1rem,env(safe-area-inset-top))]">
           <p className="text-xs font-bold uppercase tracking-[0.25em] text-white/50">{pack.name}</p>
-          <button onClick={onClose} className="rounded-full p-2 text-white/60 hover:bg-white/10" aria-label="Chiudi">
+          <button onClick={close} className="rounded-full p-2 text-white/60 hover:bg-white/10" aria-label="Chiudi">
             <X size={22} />
           </button>
         </header>
@@ -152,16 +183,16 @@ export function PackOpening({
             <div className="max-w-xs text-center">
               <p className="text-lg font-bold">Bustina non aperta</p>
               <p className="mt-2 text-sm text-white/60">{error}</p>
-              <Button className="mt-6 w-full" onClick={onClose}>
+              <Button className="mt-6 w-full" onClick={close}>
                 Ok
               </Button>
             </div>
           ) : stage === "sealed" || stage === "tearing" ? (
             <SealedPack pack={pack} taps={taps} tearing={stage === "tearing"} waiting={taps >= TAPS_TO_OPEN && !result} onTap={tapPack} glow={glow} />
           ) : stage === "cards" ? (
-            <CardStack cards={cards} index={index} flipped={flipped} leaving={leaving} onTap={tapCard} />
+            <CardStack cards={cards} index={index} flipped={flipped} leaving={leaving} onTap={tapCard} discard={discard} onDiscard={toggleDiscard} />
           ) : (
-            <Summary cards={cards} pack={pack} />
+            <Summary cards={cards} pack={pack} discard={discard} onDiscard={toggleDiscard} />
           )}
         </div>
 
@@ -180,16 +211,16 @@ export function PackOpening({
           {stage === "summary" && (
             <div className="mx-auto flex max-w-sm flex-col gap-2">
               {onWear && (
-                <Button className="flex items-center justify-center gap-2" onClick={onWear}>
+                <Button className="flex items-center justify-center gap-2" onClick={leave(onWear)}>
                   <Sparkles size={18} /> Prova addosso
                 </Button>
               )}
               {onAgain && (
-                <Button variant="secondary" onClick={onAgain}>
+                <Button variant="secondary" onClick={leave(onAgain)}>
                   {againLabel ?? "Apri un'altra"}
                 </Button>
               )}
-              <Button variant="ghost" onClick={onClose}>
+              <Button variant="ghost" onClick={close}>
                 Chiudi
               </Button>
             </div>
@@ -326,7 +357,23 @@ function Rays({ color, fast }: { color: string; fast: boolean }) {
 
 const CARD_SIZE = "w-[min(66vw,260px)]";
 
-function CardStack({ cards, index, flipped, leaving, onTap }: { cards: PackCard[]; index: number; flipped: boolean; leaving: boolean; onTap: () => void }) {
+function CardStack({
+  cards,
+  index,
+  flipped,
+  leaving,
+  onTap,
+  discard,
+  onDiscard,
+}: {
+  cards: PackCard[];
+  index: number;
+  flipped: boolean;
+  leaving: boolean;
+  onTap: () => void;
+  discard: ReadonlySet<number>;
+  onDiscard: (card: PackCard, on: boolean) => void;
+}) {
   const rest = cards.slice(index + 1, index + 4);
   const card = cards[index];
   if (!card) return null;
@@ -367,12 +414,44 @@ function CardStack({ cards, index, flipped, leaving, onTap }: { cards: PackCard[
               <CardBack glow={tease ? RARITY_INFO[card.rarity].glow : card.rarity === "rara" ? RARITY_INFO.rara.glow : undefined} />
             </div>
             <div className="absolute inset-0" style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden", transform: "rotateY(180deg)" }}>
-              <CardFront card={card} big revealed={flipped} />
+              <CardFront card={card} big revealed={flipped} discarded={card.dupId !== undefined && discard.has(card.dupId)} />
             </div>
           </div>
         </button>
       </div>
-      <p className="mt-8 h-5 text-sm font-semibold text-white/60">{flipped ? (index + 1 < cards.length ? "Tocca per la prossima" : "Tocca per il riepilogo") : "Tocca per girare"}</p>
+      {flipped && card.dupId !== undefined ? (
+        <DuplicateChoice card={card} discarded={discard.has(card.dupId)} onDiscard={onDiscard} />
+      ) : (
+        <p className="mt-8 h-5 text-sm font-semibold text-white/60">{flipped ? (index + 1 < cards.length ? "Tocca per la prossima" : "Tocca per il riepilogo") : "Tocca per girare"}</p>
+      )}
+    </div>
+  );
+}
+
+/** Sotto la carta doppione girata: tenerla nell'armadietto o scartarla per gettoni. */
+function DuplicateChoice({ card, discarded, onDiscard }: { card: PackCard; discarded: boolean; onDiscard: (card: PackCard, on: boolean) => void }) {
+  const base = "flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2.5 text-sm font-bold ring-1 transition active:scale-[0.97]";
+  return (
+    <div className="mt-5 w-[min(80vw,300px)] animate-pop-in motion-reduce:animate-none">
+      <p className="mb-2 text-center text-xs font-semibold text-white/55">Doppione: lo tieni per gli scambi o lo scarti?</p>
+      <div className="flex gap-2" role="radiogroup" aria-label="Cosa fare del doppione">
+        <button
+          role="radio"
+          aria-checked={!discarded}
+          onClick={() => onDiscard(card, false)}
+          className={`${base} ${!discarded ? "bg-sky-400 text-night-950 ring-sky-300" : "bg-night-800 text-white/70 ring-white/15"}`}
+        >
+          <Archive size={16} /> Conserva
+        </button>
+        <button
+          role="radio"
+          aria-checked={discarded}
+          onClick={() => onDiscard(card, true)}
+          className={`${base} ${discarded ? "bg-gold-400 text-night-950 ring-gold-300" : "bg-night-800 text-white/70 ring-white/15"}`}
+        >
+          <Coins size={16} /> Scarta +{card.value ?? 0}
+        </button>
+      </div>
     </div>
   );
 }
@@ -398,8 +477,8 @@ function CardBack({ glow }: { glow?: string }) {
   );
 }
 
-/** La carta girata: il pezzo, la rarità, e "Nuovo!" oppure i gettoni del doppione. */
-export function CardFront({ card, big = false, revealed = true }: { card: PackCard; big?: boolean; revealed?: boolean }) {
+/** La carta girata: il pezzo, la rarità, e "Nuovo!", "Doppione" oppure i gettoni del doppione scartato. */
+export function CardFront({ card, big = false, revealed = true, discarded = false }: { card: PackCard; big?: boolean; revealed?: boolean; discarded?: boolean }) {
   const item = getItem(card.id);
   const r = RARITY_INFO[card.rarity];
   const category = catalog.categories.find((c) => c.id === item?.category)?.label;
@@ -437,13 +516,22 @@ export function CardFront({ card, big = false, revealed = true }: { card: PackCa
           >
             Nuovo!
           </span>
+        ) : card.dupId !== undefined && !discarded ? (
+          <span
+            key="dup"
+            className={`absolute right-[4%] top-[4%] flex animate-stamp items-center gap-1 rounded-lg bg-night-950/90 font-black uppercase text-sky-300 shadow-lg ring-1 ring-sky-300/50 motion-reduce:animate-none ${big ? "px-2.5 py-1 text-sm" : "px-1 py-0.5 text-[8px]"}`}
+          >
+            <Archive size={big ? 15 : 9} /> Doppione
+          </span>
         ) : (
           <span
+            key="coins"
             className={`absolute right-[4%] top-[4%] flex animate-stamp items-center gap-1 rounded-lg bg-night-950/90 font-black text-gold-400 shadow-lg ring-1 ring-gold-400/50 motion-reduce:animate-none ${big ? "px-2.5 py-1 text-sm" : "px-1 py-0.5 text-[8px]"}`}
           >
-            <Coins size={big ? 15 : 9} /> +{card.coins}
+            <Coins size={big ? 15 : 9} /> +{card.dupId !== undefined ? (card.value ?? 0) : card.coins}
           </span>
         ))}
+      {revealed && discarded && <div className="pointer-events-none absolute inset-0 rounded-[9%/7%] bg-night-950/45" aria-hidden />}
     </div>
   );
 }
@@ -467,30 +555,61 @@ function Dots({ cards, index, flipped }: { cards: PackCard[]; index: number; fli
 
 // ---------------------------------------------------------------- riepilogo
 
-function Summary({ cards, pack }: { cards: PackCard[]; pack: PackInfo }) {
+function Summary({
+  cards,
+  pack,
+  discard,
+  onDiscard,
+}: {
+  cards: PackCard[];
+  pack: PackInfo;
+  discard: ReadonlySet<number>;
+  onDiscard: (card: PackCard, on: boolean) => void;
+}) {
   const fresh = cards.filter((c) => c.isNew).length;
-  const coins = cards.reduce((s, c) => s + c.coins, 0);
+  const isOut = (c: PackCard) => c.dupId !== undefined && discard.has(c.dupId);
+  const coins = cards.reduce((s, c) => s + c.coins + (isOut(c) ? (c.value ?? 0) : 0), 0);
+  const kept = cards.filter((c) => c.dupId !== undefined && !isOut(c)).length;
+  const choosable = cards.some((c) => c.dupId !== undefined);
   const sorted = [...cards].sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity));
   return (
     <div className="w-full max-w-md text-center">
       <p className="text-xs font-bold uppercase tracking-[0.25em] text-gold-400">{pack.name}</p>
       <h2 className="mt-1 text-3xl font-black">{fresh === 0 ? "Tutti doppioni!" : fresh === cards.length ? "Tutti nuovi!" : "Ecco cosa c'era"}</h2>
       <div className="mx-auto mt-6 grid max-w-sm gap-2.5" style={{ gridTemplateColumns: `repeat(${Math.min(3, cards.length)}, minmax(0, 1fr))` }}>
-        {sorted.map((c, i) => (
-          <div key={c.id} className="aspect-[3/4] animate-pop-in motion-reduce:animate-none" style={{ animationDelay: `${i * 90}ms` }}>
-            <CardFront card={c} />
-          </div>
-        ))}
+        {sorted.map((c, i) =>
+          c.dupId !== undefined ? (
+            <button
+              key={c.id}
+              onClick={() => onDiscard(c, !isOut(c))}
+              className="aspect-[3/4] animate-pop-in outline-none transition active:scale-95 motion-reduce:animate-none"
+              style={{ animationDelay: `${i * 90}ms` }}
+              aria-label={`${getItem(c.id)?.label ?? c.id}: ${isOut(c) ? `scartato per ${c.value ?? 0} gettoni, tocca per tenerlo` : `conservato, tocca per scartarlo (+${c.value ?? 0})`}`}
+            >
+              <CardFront card={c} discarded={isOut(c)} />
+            </button>
+          ) : (
+            <div key={c.id} className="aspect-[3/4] animate-pop-in motion-reduce:animate-none" style={{ animationDelay: `${i * 90}ms` }}>
+              <CardFront card={c} />
+            </div>
+          ),
+        )}
       </div>
-      <div className="mt-6 flex items-center justify-center gap-3 text-sm">
+      {choosable && <p className="mt-3 text-xs text-white/45">Tocca un doppione per scartarlo o tenerlo</p>}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2 text-sm">
         {fresh > 0 && (
           <span className="rounded-full bg-gain/15 px-3 py-1.5 font-bold text-gain">
             {fresh} {fresh === 1 ? "pezzo nuovo" : "pezzi nuovi"}
           </span>
         )}
+        {kept > 0 && (
+          <span className="flex items-center gap-1.5 rounded-full bg-sky-400/15 px-3 py-1.5 font-bold text-sky-300">
+            <Archive size={15} /> {kept} {kept === 1 ? "doppione nell'armadietto" : "doppioni nell'armadietto"}
+          </span>
+        )}
         {coins > 0 && (
           <span className="flex items-center gap-1.5 rounded-full bg-gold-400/15 px-3 py-1.5 font-bold text-gold-400">
-            <Coins size={15} /> +{coins} dai doppioni
+            <Coins size={15} /> +{coins} {choosable ? "dagli scartati" : "dai doppioni"}
           </span>
         )}
       </div>

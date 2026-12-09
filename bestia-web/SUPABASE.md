@@ -54,6 +54,10 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   in un popup sul telefono di chi li ha presi. Finché non lo esegui, a fine partita non compare niente in più.
 - `0013_vetrina.sql`: vetrina degli obiettivi di ogni membro della compagnia, con i più rari in alto e quanti nella
   compagnia li hanno. Si apre toccando un membro nella pagina della compagnia.
+- `0015_doppioni.sql`: i doppioni delle bustine non diventano più subito gettoni: finiscono nell'armadietto, dove
+  si tengono per gli scambi o si scartano (durante lo sbusto o quando vuoi) per gli stessi gettoni di prima. Va
+  eseguito **dopo** che il sito pubblicato ha la versione dell'app che lo conosce. Finché non lo esegui, i doppioni
+  diventano gettoni come prima.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

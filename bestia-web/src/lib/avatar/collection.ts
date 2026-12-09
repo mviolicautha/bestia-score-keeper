@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "../supabase";
-import type { PackCard, PackKind, Rarity } from "./packs";
+import type { Duplicate, PackCard, PackKind, Rarity } from "./packs";
 
 /**
  * Album e gettoni dell'account, letti e scritti solo con le funzioni del database
@@ -31,6 +31,8 @@ export interface Collection {
   goalsReady?: number;
   /** Caselle del calendario dell'avvento da aprire (0011_calendario.sql). */
   adventReady?: number;
+  /** Doppioni nell'armadietto (0015_doppioni.sql; senza, i doppioni diventano subito gettoni). */
+  duplicates?: Duplicate[];
 }
 
 export interface BonusPacks {
@@ -42,6 +44,14 @@ export interface PackResult {
   cards: PackCard[];
   coins: number;
   packs?: BonusPacks;
+}
+
+export interface DiscardResult {
+  /** Gettoni presi scartando. */
+  gained: number;
+  discarded: number;
+  /** Nuovo saldo. */
+  coins: number;
 }
 
 export class CollectionError extends Error {
@@ -78,6 +88,7 @@ interface RawCollection {
   packs?: BonusPacks;
   goals_ready?: number;
   advent_ready?: number;
+  duplicates?: { id: number; item: string }[];
 }
 
 export class CollectionService {
@@ -103,6 +114,7 @@ export class CollectionService {
       packs: raw.packs,
       goalsReady: raw.goals_ready,
       adventReady: raw.advent_ready,
+      duplicates: raw.duplicates?.map((d) => ({ id: Number(d.id), itemId: d.item })),
     };
   }
 
@@ -110,8 +122,30 @@ export class CollectionService {
     await this.user();
     const { data, error } = await this.sb.rpc("open_pack", { p_kind: kind });
     if (error) throw friendly(error);
-    const raw = data as { coins: number; packs?: BonusPacks; cards: { id: string; rarity: Rarity; new: boolean; coins: number }[] };
-    return { coins: raw.coins, packs: raw.packs, cards: raw.cards.map((c) => ({ id: c.id, rarity: c.rarity, isNew: c.new, coins: c.coins })) };
+    const raw = data as {
+      coins: number;
+      packs?: BonusPacks;
+      cards: { id: string; rarity: Rarity; new: boolean; coins: number; dup?: number | null; value?: number }[];
+    };
+    return {
+      coins: raw.coins,
+      packs: raw.packs,
+      cards: raw.cards.map((c) => ({
+        id: c.id,
+        rarity: c.rarity,
+        isNew: c.new,
+        coins: c.coins,
+        ...(c.dup != null ? { dupId: Number(c.dup), value: c.value ?? 0 } : {}),
+      })),
+    };
+  }
+
+  /** Scarta dei doppioni dell'armadietto in cambio di gettoni. */
+  async discard(ids: number[]): Promise<DiscardResult> {
+    await this.user();
+    const { data, error } = await this.sb.rpc("discard_duplicates", { p_ids: ids });
+    if (error) throw friendly(error);
+    return data as DiscardResult;
   }
 }
 
@@ -180,6 +214,7 @@ export function applyPackResult(kind: PackKind, result: PackResult) {
   const c = state.collection;
   const owned = new Set(c.owned);
   for (const card of result.cards) owned.add(card.id);
+  const fresh = result.cards.filter((card) => card.dupId !== undefined).map((card) => ({ id: card.dupId!, itemId: card.id }));
   set({
     status: "ready",
     collection: {
@@ -187,10 +222,19 @@ export function applyPackResult(kind: PackKind, result: PackResult) {
       coins: result.coins,
       packs: result.packs ?? c.packs,
       owned,
+      duplicates: c.duplicates || fresh.length ? [...(c.duplicates ?? []), ...fresh] : undefined,
       welcome: kind === "benvenuto" ? false : c.welcome,
       daily: kind === "giornaliera" ? false : c.daily,
     },
   });
+}
+
+/** Dopo aver scartato dei doppioni: spariscono dall'armadietto, arrivano i gettoni. */
+export function applyDiscard(ids: readonly number[], result: DiscardResult) {
+  if (state.status !== "ready") return;
+  const c = state.collection;
+  const gone = new Set(ids);
+  set({ status: "ready", collection: { ...c, coins: result.coins, duplicates: c.duplicates?.filter((d) => !gone.has(d.id)) } });
 }
 
 /** Dopo aver riscosso premi degli obiettivi: nuovi gettoni, bustine vinte e premi rimasti. */
