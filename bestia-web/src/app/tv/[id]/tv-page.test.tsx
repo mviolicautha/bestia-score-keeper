@@ -93,7 +93,10 @@ describe("vista TV", () => {
     await act(() => repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p0"], tricks: 3 }], losers: [["p3"]] }, "in_progress"));
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("BESTIA!");
-    expect(norm(status.textContent)).toContain("Dario paga 0,30 €");
+    // niente conti a schermo: chi ci è andato e la presa in giro
+    expect(norm(status.textContent)).toContain("Dario");
+    expect(norm(status.textContent)).not.toContain("paga");
+    expect(status.textContent).toMatch(/“.*Dario.*”/);
   });
 
   it("piatto diviso: annuncio a tutto schermo e mano in corso sul tavolo", async () => {
