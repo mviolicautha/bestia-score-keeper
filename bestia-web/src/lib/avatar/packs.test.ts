@@ -77,9 +77,11 @@ describe("bustine", () => {
       { id: 3, itemId: common },
     ]);
     expect(groups).toEqual([
-      { itemId: epic, rarity: "epica", ids: [2] },
-      { itemId: common, rarity: "comune", ids: [1, 3] },
+      { itemId: epic, rarity: "epica", ids: [2], free: [2] },
+      { itemId: common, rarity: "comune", ids: [1, 3], free: [1, 3] },
     ]);
+    // una copia bloccata in un annuncio non è libera
+    expect(groupDuplicates([{ id: 1, itemId: common, offerId: 7 }, { id: 3, itemId: common }])[0].free).toEqual([3]);
     expect(discardValue([common, epic, common])).toBe(RARITY_INFO.comune.refund * 2 + RARITY_INFO.epica.refund);
   });
 
