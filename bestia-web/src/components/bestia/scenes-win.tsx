@@ -11,17 +11,17 @@ import { Notes } from "./scenes-more";
 
 /* ——— attrezzi della festa ——— */
 
-const GOLD = ["#ffd54a", "#ffb300", "#fff3b0", "#ffffff"];
+export const GOLD = ["#ffd54a", "#ffb300", "#fff3b0", "#ffffff"];
 const TRICOLORE = ["#009246", "#ffffff", "#ce2b37"];
 
 /** Arrotonda (seno e coseno possono differire all'ultima cifra tra server e browser). */
 const r4 = (n: number) => Math.round(n * 1e4) / 1e4;
 
 /** Il personaggio salta di gioia `times` volte. */
-const cheer = (from: number, times = 2) => anim("bestia-cheer", 520, from, "ease-out", times);
+export const cheer = (from: number, times = 2) => anim("bestia-cheer", 520, from, "ease-out", times);
 
 /** Alone dorato dietro al personaggio. */
-const GoldGlow = ({ from, y = 0.45, size = 0.95 }: { from: number; y?: number; size?: number }) => (
+export const GoldGlow = ({ from, y = 0.45, size = 0.95 }: { from: number; y?: number; size?: number }) => (
   <span className="bestia-goldglow" style={{ ...at(0.5, y, size), animation: anim("bestia-glow-in", 600, from, "ease-out") }} />
 );
 
@@ -78,7 +78,7 @@ function Rocket({ x0, y0, x, y, from, colors }: { x0: number; y0: number; x: num
 }
 
 /** Stelline che brillano (a intermittenza) nei punti dati. */
-function Twinkles({ points, from, colors = GOLD, size = 0.05, times = 3 }: { points: readonly (readonly number[])[]; from: number; colors?: string[]; size?: number; times?: number }) {
+export function Twinkles({ points, from, colors = GOLD, size = 0.05, times = 3 }: { points: readonly (readonly number[])[]; from: number; colors?: string[]; size?: number; times?: number }) {
   return (
     <span className="bestia-fx">
       {points.map(([x, y], i) => (
@@ -116,7 +116,7 @@ function Rising({ from, colors = GOLD, count = 12 }: { from: number; colors?: st
 }
 
 /** Cuori che salgono. */
-const Hearts = ({ from, count = 6 }: { from: number; count?: number }) => (
+export const Hearts = ({ from, count = 6 }: { from: number; count?: number }) => (
   <>
     {Array.from({ length: count }, (_, i) => (
       <Emoji key={i} e={i % 3 ? "❤️" : "💖"} x={0.2 + ((i * 31) % 60) / 100} y={0.62} from={from + i * 160} dx={((i % 3) - 1) * 0.08} dy={-0.45} size={0.09} ms={1300} />
@@ -125,7 +125,7 @@ const Hearts = ({ from, count = 6 }: { from: number; count?: number }) => (
 );
 
 /** Pioggia di monete dall'alto. */
-const CoinShower = ({ from, count = 9 }: { from: number; count?: number }) => (
+export const CoinShower = ({ from, count = 9 }: { from: number; count?: number }) => (
   <>
     {Array.from({ length: count }, (_, i) => (
       <Emoji key={i} e="🪙" x={0.1 + ((i * 37) % 80) / 100} y={0.02} from={from + ((i * 151) % 900)} dy={0.85} rot={((i % 2) * 2 - 1) * 200} size={0.09} ms={1200} />

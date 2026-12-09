@@ -1,6 +1,7 @@
 import { anim, at, Bubble, Dust, FACE, Flash, holeMask, move, rect, Smoke, Stars, takeLayers, type Scene } from "./kit";
 import { MORE_BY_BACK, MORE_SCENES } from "./scenes-more";
 import { WIN_BY_BACK as WIN, WIN_SCENES } from "./scenes-win";
+import { NEW_BY_BACK, NEW_SCENES, NEW_WIN_BY_BACK } from "./scenes-nuovi";
 
 /** Le scenette, una per "dietro" più quella generica. Tempi in ms dall'inizio del momento. */
 
@@ -299,6 +300,7 @@ export const BY_BACK: Record<string, SceneId> = {
   back_casa_fuoco: "casa",
   back_esattori: "esattori",
   ...MORE_BY_BACK,
+  ...NEW_BY_BACK,
 };
 
 const BASE_SCENES = {
@@ -444,8 +446,8 @@ const BASE_SCENES = {
   },
 } satisfies Record<string, Scene>;
 
-export const SCENES = { ...BASE_SCENES, ...MORE_SCENES, ...WIN_SCENES } satisfies Record<string, Scene>;
+export const SCENES = { ...BASE_SCENES, ...MORE_SCENES, ...WIN_SCENES, ...NEW_SCENES } satisfies Record<string, Scene>;
 
 /** Le scene di vittoria, per dietro (chi non c'è ha "v_generica"). */
-export const WIN_BY_BACK: Record<string, SceneId> = WIN;
+export const WIN_BY_BACK: Record<string, SceneId> = { ...WIN, ...NEW_WIN_BY_BACK };
 export type SceneId = keyof typeof SCENES;
