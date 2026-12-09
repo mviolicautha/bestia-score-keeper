@@ -8,6 +8,8 @@ import { TRADE } from "./avatar/trades";
 export interface GiftInfo {
   id: string;
   pack: PackKind;
+  /** Gettoni regalati insieme alla bustina (stesso valore di public.gifts). */
+  coins: number;
   /** Titolo del popup. */
   title: string;
   /** Paragrafi che spiegano la novità. */
@@ -24,6 +26,7 @@ export const GIFTS: Record<string, GiftInfo> = {
   "scambi-2026-12": {
     id: "scambi-2026-12",
     pack: "oro",
+    coins: 60,
     title: "Arrivano gli scambi!",
     intro: ["Ora i doppioni non diventano più gettoni da soli: finiscono nell'armadietto e puoi scambiarli con la tua compagnia."],
     steps: [
@@ -31,7 +34,7 @@ export const GIFTS: Record<string, GiftInfo> = {
       `Pubblica un annuncio (${TRADE.price} gettoni): dici il pezzo che cerchi e offri da 1 a 3 tuoi doppioni.`,
       "Chi ha il pezzo che cerchi come doppione sceglie cosa prendere e lo scambio è fatto subito.",
     ],
-    reason: "Fino a oggi i tuoi doppioni sono stati scartati in automatico. Per farci perdonare, ecco una bustina d'oro in regalo.",
+    reason: "Fino a oggi i tuoi doppioni sono stati scartati in automatico. Per farci perdonare, ecco in regalo una bustina d'oro e 60 gettoni per il tuo primo scambio.",
     link: { href: "/armadietto?tab=scambi", label: "Vai agli scambi" },
   },
 };

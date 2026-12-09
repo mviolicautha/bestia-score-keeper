@@ -22,7 +22,7 @@ export function GiftPopup() {
   return <GiftPopupInner />;
 }
 
-type Step = { status: "idle" } | { status: "claiming" } | { status: "done"; id: string; pack: PackKind } | { status: "error"; message: string };
+type Step = { status: "idle" } | { status: "claiming" } | { status: "done"; id: string; pack: PackKind; coins: number } | { status: "error"; message: string };
 
 export function GiftPopupInner({ svc = getCollections() }: { svc?: Pick<CollectionService, "claimGift"> | null }) {
   const collection = useCollection();
@@ -39,7 +39,10 @@ export function GiftPopupInner({ svc = getCollections() }: { svc?: Pick<Collecti
       <Overlay label="Regalo riscattato">
         <PackArt pack={pack} className="mx-auto w-24 animate-pack-float text-[13px] motion-reduce:animate-none" />
         <p className="mt-4 text-2xl font-black">È tua!</p>
-        <p className="mt-1 text-sm text-white/60">La {pack.name.toLowerCase()} ti aspetta tra le bustine: aprila quando vuoi.</p>
+        <p className="mt-1 text-sm text-white/60">
+          La {pack.name.toLowerCase()} ti aspetta tra le bustine: aprila quando vuoi.
+          {gift.coins > 0 && ` I ${gift.coins} gettoni sono già nel tuo saldo.`}
+        </p>
         <div className="mt-5 flex gap-2">
           <button onClick={() => setLater(gift.id)} className="flex-1 rounded-2xl bg-night-700 py-3 font-bold">
             Dopo
@@ -59,7 +62,7 @@ export function GiftPopupInner({ svc = getCollections() }: { svc?: Pick<Collecti
     try {
       const result = await svc.claimGift(info.id);
       play("rare");
-      setStep({ status: "done", id: info.id, pack: info.pack });
+      setStep({ status: "done", id: info.id, pack: info.pack, coins: info.coins });
       applyGiftClaim(info.id, result);
     } catch (e) {
       // già riscattato (da un altro telefono): basta far sparire il popup
@@ -101,7 +104,7 @@ export function GiftPopupInner({ svc = getCollections() }: { svc?: Pick<Collecti
         disabled={step.status === "claiming"}
         className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gold-400 py-3 font-bold text-night-950 disabled:opacity-60"
       >
-        <Gift size={18} /> {step.status === "claiming" ? "Un attimo…" : `Riscatta la ${pack.name.toLowerCase()}`}
+        <Gift size={18} /> {step.status === "claiming" ? "Un attimo…" : info.coins > 0 ? `Riscatta bustina e ${info.coins} gettoni` : `Riscatta la ${pack.name.toLowerCase()}`}
       </button>
       <button onClick={() => setLater(info.id)} className="mt-2 w-full py-2 text-sm text-white/45">
         Più tardi

@@ -66,6 +66,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   automatico fino a 0015). Va eseguito **prima** di pubblicare l'app che lo conosce: senza, l'app mostrerebbe
   60 gettoni ma il database ne chiederebbe ancora 100. I regali stanno nella tabella `gifts` (il testo del popup
   in `src/lib/gifts.ts`): li riceve chi aveva l'account prima che il regalo fosse creato.
+- `0018_regalo_gettoni.sql`: il regalo degli scambi dà anche 60 gettoni per il primo annuncio; chi aveva già
+  riscattato la sola bustina li riceve quando esegui il file (una volta sola, si può rieseguire).
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:
