@@ -164,7 +164,8 @@ export function CollectionTabs({ current }: { current: "bustine" | "armadietto" 
   const ready = collection.status === "ready" ? collection.collection : null;
   const items: { id: typeof current; href: string; label: string; badge: number }[] = [
     { id: "bustine", href: "/bustine", label: "Bustine", badge: alerts.packs },
-    { id: "armadietto", href: ready?.tradesNews ? "/armadietto?tab=scambi" : "/armadietto", label: "Armadietto", badge: alerts.trades },
+    // con scambi nuovi si apre la scheda Scambi (ma non se l'armadietto è già aperto: lì si sceglie la scheda)
+    { id: "armadietto", href: ready?.tradesNews && current !== "armadietto" ? "/armadietto?tab=scambi" : "/armadietto", label: "Armadietto", badge: alerts.trades },
     // senza 0010_obiettivi.sql il database non manda il conteggio: niente obiettivi
     ...(ready && ready.goalsReady === undefined ? [] : [{ id: "obiettivi" as const, href: "/obiettivi", label: "Obiettivi", badge: alerts.goals }]),
   ];
