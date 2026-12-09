@@ -9,7 +9,7 @@ import { SEAT_COLORS } from "./ui";
 
 /**
  * Il tavolo visto dall'alto: i giocatori attivi seduti attorno nell'ordine del giro
- * (senso orario, il primo in alto), il piatto al centro e la fiche del mazziere
+ * (senso antiorario, il primo in alto), il piatto al centro e la fiche del mazziere
  * davanti a chi fa le carte. Usato dal master (toccando i posti si selezionano
  * vincitori e bestie) e dalla vista TV (solo lettura).
  *
@@ -19,7 +19,9 @@ import { SEAT_COLORS } from "./ui";
 /**
  * Angoli dei posti attorno a un'ellisse (semiassi a, b nella stessa unità), a distanze uguali
  * lungo il bordo e non ad angoli uguali: su un tavolo largo e basso (la TV) ad angoli uguali
- * i posti sui lati corti finirebbero uno sopra l'altro. Il primo posto è in alto, poi in senso orario.
+ * i posti sui lati corti finirebbero uno sopra l'altro. Il primo posto è in alto, poi si va in senso
+ * antiorario sullo schermo: è solo il disegno (l'ordine del giro non cambia), così la fiche del
+ * mazziere passa al prossimo girando in senso antiorario.
  */
 export function seatAngles(n: number, a: number, b: number): number[] {
   if (n <= 0) return [];
@@ -38,7 +40,8 @@ export function seatAngles(n: number, a: number, b: number): number[] {
     const target = (i * total) / n;
     while (k < steps && cum[k + 1] < target) k++;
     const f = cum[k + 1] === cum[k] ? 0 : (target - cum[k]) / (cum[k + 1] - cum[k]);
-    out.push(-Math.PI / 2 + ((k + f) / steps) * 2 * Math.PI);
+    // angolo decrescente = senso antiorario sullo schermo (l'ellisse è simmetrica: stesse distanze)
+    out.push(-Math.PI / 2 - ((k + f) / steps) * 2 * Math.PI);
   }
   return out;
 }
