@@ -6,7 +6,7 @@ import { momentAt, type Moment, type Share } from "@/lib/moments";
 import { money } from "@/lib/report";
 import { play } from "@/lib/sounds";
 import { useCharacterLookup } from "@/lib/avatar/overrides";
-import { BestiaScene, SCENE_MS, sceneFor, sceneSound, type Mood } from "./BestiaScene";
+import { BestiaScene, SCENE_MS, sceneFor, sceneSound, type Mood, type SceneId } from "./BestiaScene";
 
 const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200, split: 3200 } as const;
 /** Con la presa in giro la bestia resta più a lungo: la frase arriva dopo e va letta. */
@@ -22,37 +22,45 @@ const MAX_SCENES = 3;
 export function Moments({ state, history, sound }: { state: GameState; history: HistoryEntry[]; sound: boolean }) {
   const [seen, setSeen] = useState(history.length);
   const [moment, setMoment] = useState<Moment | null>(null);
-  const lookup = useCharacterLookup();
-  // la prima scenetta decide il suono (e, per la bestia, la durata)
-  const scene =
-    moment?.kind === "bestia"
-      ? (moment.losers.map((l) => sceneFor(lookup(l.name))).find(Boolean) ?? null)
-      : moment?.kind === "win"
-        ? (moment.winners.map((w) => sceneFor(lookup(w.name), "vittoria")).find(Boolean) ?? null)
-        : null;
-  const length = (m: Moment) =>
-    m.kind === "bestia"
-      ? Math.max(DURATION.bestia, scene ? SCENE_MS : 0, m.taunt ? TAUNT_MS : 0)
-      : m.kind === "win" && m.big
-        ? DURATION.big
-        : DURATION[m.kind];
   // stato aggiornato durante il rendering (non in un effetto): una nuova mano accende il momento
   if (history.length !== seen) {
     setSeen(history.length);
     setMoment(history.length > seen ? momentAt(history, history.length - 1, state) : null);
   }
 
-  useEffect(() => {
-    if (!moment) return;
-    if (sound) play(scene ? sceneSound(scene) : moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind === "split" ? "pass" : moment.kind);
-    const t = setTimeout(() => setMoment(null), length(moment));
-    return () => clearTimeout(t);
-    // un momento suona una volta sola: `sound` letto quando arriva
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [moment]);
-
   if (!moment) return null;
-  return <MomentView moment={moment} ms={length(moment)} />;
+  return <MomentPlayer key={moment.key} moment={moment} sound={sound} onDone={() => setMoment(null)} />;
+}
+
+/** La scenetta che decide suono e durata: la prima tra chi va in bestia (o tra chi vince). */
+export function useLeadScene(moment: Moment): SceneId | null {
+  const lookup = useCharacterLookup();
+  if (moment.kind === "bestia") return moment.losers.map((l) => sceneFor(lookup(l.name))).find(Boolean) ?? null;
+  if (moment.kind === "win") return moment.winners.map((w) => sceneFor(lookup(w.name), "vittoria")).find(Boolean) ?? null;
+  return null;
+}
+
+/** Quanto resta a schermo il momento. */
+export function momentLength(m: Moment, scene: SceneId | null): number {
+  if (m.kind === "bestia") return Math.max(DURATION.bestia, scene ? SCENE_MS : 0, m.taunt ? TAUNT_MS : 0);
+  return m.kind === "win" && m.big ? DURATION.big : DURATION[m.kind];
+}
+
+/**
+ * Un momento dall'inizio alla fine: suona (se `sound`), resta a schermo per la sua durata e poi
+ * chiama `onDone`. Usato dalla TV e dalla pagina di prova /testadmin.
+ */
+export function MomentPlayer({ moment, sound, onDone }: { moment: Moment; sound: boolean; onDone: () => void }) {
+  const scene = useLeadScene(moment);
+  const ms = momentLength(moment, scene);
+  useEffect(() => {
+    if (sound) play(scene ? sceneSound(scene) : moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind === "split" ? "pass" : moment.kind);
+    const t = setTimeout(onDone, ms);
+    return () => clearTimeout(t);
+    // un momento suona una volta sola: tutto letto quando arriva (un nuovo momento rimonta il componente)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return <MomentView moment={moment} ms={ms} />;
 }
 
 /** Il momento a tutto schermo, per `ms` millisecondi (separato per poterlo provare da solo). */
