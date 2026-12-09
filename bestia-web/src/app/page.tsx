@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { History, PackageOpen, Plus, Share, Trash2, UserRound, Users, X } from "lucide-react";
-import { useCollection } from "@/lib/avatar/collection";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { ChevronRight, Crown, Plus, Share, Trash2, X } from "lucide-react";
 import { useAccount } from "@/lib/useAccount";
 import { getGroups, type GroupSummary } from "@/lib/groups";
 import { formatCents, replay, type GameState } from "@/engine";
@@ -12,7 +11,9 @@ import { getRepository, type GameMeta } from "@/lib/repository";
 import { Button, Sheet } from "@/components/Sheet";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import { normalizeCode } from "@/lib/online";
+import { getOnline, type PlayingGame } from "@/lib/online";
+import { getHistory, type HistoryEntry } from "@/lib/history";
+import { CodeEntry } from "@/components/CodeEntry";
 import { Disclaimer } from "@/components/Disclaimer";
 import { FestiveLights, Snowfall } from "@/components/Festive";
 import { useFestive } from "@/lib/season";
@@ -52,6 +53,28 @@ async function loadCards(): Promise<GameCard[]> {
   );
 }
 
+interface PlayingCard extends PlayingGame {
+  state: GameState | null;
+}
+
+/** Le partite di altri master in cui sono seduto, con lo stato rigiocato dagli eventi. */
+async function loadPlaying(): Promise<PlayingCard[]> {
+  const online = getOnline();
+  if (!online) return [];
+  const list = await online.playingGames();
+  const repo = getRepository();
+  return Promise.all(
+    list.map(async (g) => {
+      try {
+        const events = await repo.loadEvents(g.id);
+        return { ...g, state: replay(events.map((e) => e.event)).state };
+      } catch {
+        return { ...g, state: null };
+      }
+    }),
+  );
+}
+
 export default function Home() {
   const router = useRouter();
   const [games, setGames] = useState<GameCard[] | null>(null);
@@ -66,6 +89,32 @@ export default function Home() {
   const [groups, setGroups] = useState<GroupSummary[]>([]);
   const [groupId, setGroupId] = useState<string>("");
   const registered = !!account?.username;
+  const [playing, setPlaying] = useState<PlayingCard[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadPlaying().then(
+      (list) => alive && setPlaying(list),
+      () => {
+        /* senza rete restano solo le partite che conduci */
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    const service = getHistory();
+    if (!service || !registered) return;
+    let alive = true;
+    service.myHistory().then(
+      (list) => alive && setHistory(list),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [registered]);
   useEffect(() => {
     const service = getGroups();
     if (!service || !registered) return;
@@ -80,13 +129,15 @@ export default function Home() {
           setGroupId(wanted);
           setCreating(true);
         }
+        // tolto dall'indirizzo: tornando indietro dalla partita creata non si riapre il modulo
+        if (wanted) router.replace("/", { scroll: false });
       },
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, [registered]);
+  }, [registered, router]);
   const showInstall = installHint && !installDismissed;
   const festive = useFestive().active;
 
@@ -113,7 +164,8 @@ export default function Home() {
   }
 
   const inProgress = games?.filter((g) => g.status !== "ended") ?? [];
-  const ended = games?.filter((g) => g.status === "ended") ?? [];
+  const ended = endedRows(games?.filter((g) => g.status === "ended") ?? [], history);
+  const live = inProgress.length + playing.length;
 
   return (
     <main className="relative z-10 mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -122,9 +174,8 @@ export default function Home() {
       <header className="mb-6 flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">{festive ? "❄ Bestia · Buone feste" : "♠ Bestia"}</p>
-          <h1 className="truncate text-2xl font-black leading-tight">Le tue partite</h1>
+          <h1 className="truncate text-2xl font-black leading-tight">Partite</h1>
         </div>
-        <AccountLink />
       </header>
 
       {showInstall && (
@@ -141,8 +192,11 @@ export default function Home() {
       )}
 
       {/* La partita in corso è il motivo per cui si apre l'app: sta in cima, in grande. */}
-      {inProgress.length > 0 && (
+      {live > 0 && (
         <section aria-label="In corso" className="mb-3 space-y-3">
+          {playing.map((g) => (
+            <PlayingGameCard key={g.id} game={g} />
+          ))}
           {inProgress.map((g) => (
             <LiveCard key={g.id} game={g} onDelete={askDelete} />
           ))}
@@ -150,7 +204,7 @@ export default function Home() {
       )}
 
       {/* Un solo bottone dorato per schermata: se c'è già una partita in corso, "Nuova" fa un passo indietro. */}
-      {inProgress.length > 0 ? (
+      {live > 0 ? (
         <button
           onClick={() => setCreating(true)}
           className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 py-3.5 font-bold text-white/85 transition hover:border-gold-400/60 hover:text-white active:scale-[0.98]"
@@ -163,22 +217,9 @@ export default function Home() {
         </Button>
       )}
 
-      {isSupabaseConfigured && <JoinByCode />}
-      {isSupabaseConfigured && (
-        <nav className="mt-3 grid auto-cols-fr grid-flow-col gap-2">
-          <Link href="/compagnie" className="flex flex-col items-center gap-1.5 rounded-2xl bg-night-800 px-2 py-3 text-sm ring-1 ring-white/5 hover:bg-night-700">
-            <Users size={20} className="shrink-0 text-gold-400" />
-            <span className="max-w-full truncate font-semibold">Compagnie</span>
-          </Link>
-          <Link href="/storico" className="flex flex-col items-center gap-1.5 rounded-2xl bg-night-800 px-2 py-3 text-sm ring-1 ring-white/5 hover:bg-night-700">
-            <History size={20} className="shrink-0 text-gold-400" />
-            <span className="max-w-full truncate font-semibold">Storico</span>
-          </Link>
-          <PacksLink />
-        </nav>
-      )}
+      {isSupabaseConfigured && <CodeEntry className="mt-3" />}
 
-      {games?.length === 0 && (
+      {games?.length === 0 && playing.length === 0 && (
         <p className="mt-10 text-center text-white/45">
           Nessuna partita ancora.
           <br />
@@ -186,11 +227,11 @@ export default function Home() {
         </p>
       )}
 
-      {ended.length > 0 && <EndedList games={ended} onDelete={askDelete} />}
+      {ended.length > 0 && <EndedList rows={ended} withHistory={!!history} onDelete={askDelete} />}
 
       <p className="mt-10 text-center text-xs text-white/35">
         {isSupabaseConfigured
-          ? "Qui ci sono le partite che hai creato tu (sei il master). Per seguire quella di un altro, inquadra il suo QR o inserisci il codice."
+          ? "Qui trovi le partite che conduci e quelle in cui sei seduto. Per seguire quella di un altro, inquadra il suo QR o inserisci il codice."
           : "Le partite sono salvate su questo dispositivo. Account, inviti e storico condiviso arriveranno con il backend."}
       </p>
       <Disclaimer className="mt-6" />
@@ -249,7 +290,7 @@ export default function Home() {
     </main>
   );
 
-  function askDelete(g: GameCard) {
+  function askDelete(g: { id: string; title: string }) {
     setConfirm({
       title: "Eliminare la partita?",
       message: `"${g.title}" verrà eliminata da questo dispositivo. Non si può annullare.`,
@@ -276,7 +317,7 @@ function LiveCard({ game: g, onDelete }: { game: GameCard; onDelete: (g: GameCar
       <Link href={`/partita/${g.id}`} className="block p-4 pr-12">
         <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-gain">
           <span className="h-2 w-2 rounded-full bg-gain" aria-hidden />
-          In corso
+          In corso · conduci tu
         </span>
         <span className="mt-2 block truncate text-lg font-bold">{g.title}</span>
         <span className="block truncate text-xs text-white/50">
@@ -306,32 +347,89 @@ function LiveCard({ game: g, onDelete }: { game: GameCard; onDelete: (g: GameCar
   );
 }
 
-/** Partite terminate: righe compatte con chi ha vinto. */
-function EndedList({ games, onDelete }: { games: GameCard[]; onDelete: (g: GameCard) => void }) {
+/** Una partita terminata nell'elenco: condotta da me (dal repository) o giocata (dallo storico). */
+interface EndedRow {
+  id: string;
+  title: string;
+  date: string;
+  meta: string;
+  href: string;
+  master: boolean;
+  /** A destra: il mio saldo se ho giocato, altrimenti chi ha vinto. */
+  name: string | null;
+  balanceCents: number | null;
+}
+
+const LIST_LIMIT = 5;
+
+function endedRows(mine: GameCard[], history: HistoryEntry[] | null): EndedRow[] {
+  const rows: EndedRow[] = mine.map((g) => {
+    const s = g.state;
+    const leader = leaderOf(s);
+    return {
+      id: g.id,
+      title: g.title,
+      date: g.updatedAt,
+      meta: s ? `${s.players.length} giocatori · ${s.handsPlayed} mani` : "Dati non leggibili",
+      href: `/partita/${g.id}`,
+      master: true,
+      name: leader && leader.balanceCents > 0 ? leader.name : null,
+      balanceCents: leader && leader.balanceCents > 0 ? leader.balanceCents : null,
+    };
+  });
+  const known = new Set(rows.map((r) => r.id));
+  for (const h of history ?? []) {
+    if (h.isMaster || known.has(h.gameId)) continue;
+    rows.push({
+      id: h.gameId,
+      title: h.title,
+      date: h.endedAt,
+      meta: `${h.groupName ? `${h.groupName} · ` : ""}${h.playerCount} giocatori`,
+      href: `/gioca/${h.gameId}`,
+      master: false,
+      name: h.myBalanceCents !== null ? "tu" : null,
+      balanceCents: h.myBalanceCents,
+    });
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Partite terminate: righe compatte; con l'account le ultime, e il resto nello storico. */
+function EndedList({ rows, withHistory, onDelete }: { rows: EndedRow[]; withHistory: boolean; onDelete: (g: { id: string; title: string }) => void }) {
+  const shown = withHistory ? rows.slice(0, LIST_LIMIT) : rows;
   return (
     <section className="mt-8">
-      <h2 className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/40">Terminate</h2>
+      <div className="mb-1 flex items-baseline justify-between gap-3">
+        <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Terminate</h2>
+        {withHistory && (
+          <Link href="/storico" className="flex items-center gap-0.5 text-sm font-semibold text-gold-400 hover:underline">
+            Tutte e il tuo saldo <ChevronRight size={16} />
+          </Link>
+        )}
+      </div>
       <ul className="divide-y divide-white/5">
-        {games.map((g) => {
-          const s = g.state;
-          const leader = leaderOf(s);
-          return (
-            <li key={g.id} className="flex items-center">
-              <Link href={`/partita/${g.id}`} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-1">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{g.title}</span>
-                  <span className="block truncate text-xs text-white/45">
-                    {new Date(g.updatedAt).toLocaleDateString("it-IT", { day: "numeric", month: "short" })} ·{" "}
-                    {s ? `${s.players.length} giocatori · ${s.handsPlayed} mani` : "Dati non leggibili"}
+        {shown.map((g) => (
+          <li key={g.id} className="flex items-center">
+            <Link href={g.href} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-1">
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 font-semibold">
+                  <span className="truncate">{g.title}</span>
+                  {g.master && withHistory && <Crown size={13} className="shrink-0 text-gold-400" aria-label="condotta da te" />}
+                </span>
+                <span className="block truncate text-xs text-white/45">
+                  {new Date(g.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" })} · {g.meta}
+                </span>
+              </span>
+              {g.balanceCents !== null && (
+                <span className="shrink-0 text-right text-xs">
+                  <span className="block max-w-[6rem] truncate text-white/70">{g.name}</span>
+                  <span className={`tabular font-bold ${g.balanceCents > 0 ? "text-gain" : g.balanceCents < 0 ? "text-loss" : "text-white/60"}`}>
+                    {formatCents(g.balanceCents, { signed: true })}
                   </span>
                 </span>
-                {leader && leader.balanceCents > 0 && (
-                  <span className="shrink-0 text-right text-xs">
-                    <span className="block max-w-[6rem] truncate text-white/70">{leader.name}</span>
-                    <span className="tabular font-bold text-gain">{formatCents(leader.balanceCents, { signed: true })}</span>
-                  </span>
-                )}
-              </Link>
+              )}
+            </Link>
+            {g.master ? (
               <button
                 onClick={() => onDelete(g)}
                 className="ml-1 rounded-full p-2 text-white/25 hover:bg-white/10 hover:text-red-400"
@@ -339,98 +437,44 @@ function EndedList({ games, onDelete }: { games: GameCard[]; onDelete: (g: GameC
               >
                 <Trash2 size={16} />
               </button>
-            </li>
-          );
-        })}
+            ) : (
+              <span className="ml-1 w-8" aria-hidden />
+            )}
+          </li>
+        ))}
       </ul>
     </section>
   );
 }
 
-/** In alto a destra: "Accedi" per gli ospiti, il proprio nome per chi ha l'account. */
-function AccountLink() {
-  const { account, accounts } = useAccount();
-  if (!accounts) return null;
-  const label = account?.username ? account.displayName || account.username : "Accedi";
+/** Partita di un altro master in cui sono seduto: in evidenza il mio saldo, e "Rientra". */
+function PlayingGameCard({ game: g }: { game: PlayingCard }) {
+  const s = g.state;
+  const me = s?.players.find((p) => p.id === g.playerId);
+  const bal = me?.balanceCents ?? 0;
   return (
-    <Link
-      href="/account"
-      className="flex max-w-[8rem] shrink-0 items-center gap-1.5 rounded-full bg-night-800 py-2 pl-2.5 pr-3 text-sm font-semibold ring-1 ring-white/10 hover:bg-night-600"
-      aria-label={account?.username ? `Il tuo account (${label})` : "Accedi o crea un account"}
-    >
-      <UserRound size={18} className="shrink-0 text-white/60" />
-      <span className="truncate">{account === undefined ? "…" : label}</span>
-    </Link>
-  );
-}
-
-/** Bustine: un pallino quando c'è una bustina gratis da aprire o gettoni e premi da riscuotere. */
-function PacksLink() {
-  const state = useCollection();
-  if (state.status === "off") return null;
-  const ready = state.status === "ready" ? state.collection : null;
-  const won = ready ? (ready.packs?.classica ?? 0) + (ready.packs?.oro ?? 0) : 0;
-  const goals = (ready?.goalsReady ?? 0) + (ready?.adventReady ?? 0);
-  const gift = !!ready && (ready.welcome || ready.daily || ready.rewards.length > 0 || won > 0 || goals > 0);
-  return (
-    <Link
-      href="/bustine"
-      className={`relative flex flex-col items-center gap-1.5 rounded-2xl bg-night-800 px-2 py-3 text-sm ring-1 hover:bg-night-700 ${gift ? "ring-gold-400/50" : "ring-white/5"}`}
-      aria-label={gift ? "Bustine: ce n'è una gratis da aprire" : "Bustine"}
-    >
-      <PackageOpen size={20} className={`shrink-0 text-gold-400 ${gift ? "animate-bounce-soft motion-reduce:animate-none" : ""}`} />
-      <span className="max-w-full truncate font-semibold">Bustine</span>
-      {gift && (
-        <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-loss px-1 text-[11px] font-black text-white ring-2 ring-night-900">
-          {(ready.welcome ? 1 : 0) + (ready.daily ? 1 : 0) + won + goals || "!"}
+    <Link href={`/gioca/${g.id}`} className="block rounded-3xl bg-night-800 p-4 ring-1 ring-gain/30">
+      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-gain">
+        <span className="h-2 w-2 shrink-0 rounded-full bg-gain" aria-hidden />
+        <span className="truncate">Giochi tu{g.groupName ? ` · ${g.groupName}` : ""}</span>
+      </span>
+      <span className="mt-2 block truncate text-lg font-bold">{g.title}</span>
+      {s && (
+        <span className="block truncate text-xs text-white/50">
+          {s.players.length} giocatori · {s.handsPlayed} mani · piatto {formatCents(s.potCents)}
         </span>
       )}
+      <span className="mt-3 flex items-end justify-between gap-3">
+        <span>
+          <span className="block text-xs text-white/50">{me ? "Il tuo saldo" : "Partita in corso"}</span>
+          {me && (
+            <span className={`tabular block text-3xl font-black leading-none ${bal > 0 ? "text-gain" : bal < 0 ? "text-loss" : "text-white/70"}`}>
+              {formatCents(bal, { signed: true })}
+            </span>
+          )}
+        </span>
+        <span className="rounded-xl bg-night-600 px-4 py-2.5 font-bold text-white">Rientra</span>
+      </span>
     </Link>
-  );
-}
-
-/** Unirsi alla partita di un altro dettando il codice (in alternativa al QR). */
-function JoinByCode() {
-  const router = useRouter();
-  const [code, setCode] = useState("");
-  const clean = normalizeCode(code);
-  // Su iPhone (web app in Home) il campo riceveva il focus da solo all'apertura e la tastiera
-  // saltava fuori senza motivo: il focus vale solo se arriva da un tocco sul modulo o dalla tastiera.
-  const intendedAt = useRef(0);
-  useEffect(() => {
-    const onKey = () => (intendedAt.current = Date.now());
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  return (
-    <form
-      onPointerDown={() => (intendedAt.current = Date.now())}
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (clean.length >= 4) router.push(`/g/${clean}`);
-      }}
-      className="mt-3 flex items-center gap-2 rounded-2xl bg-night-800 p-2 pl-4 ring-1 ring-white/5"
-    >
-      <label htmlFor="join-code" className="shrink-0 text-sm text-white/60">
-        Hai un codice?
-      </label>
-      <input
-        id="join-code"
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        onFocus={(e) => {
-          if (Date.now() - intendedAt.current > 1000) e.currentTarget.blur();
-          intendedAt.current = 0;
-        }}
-        placeholder="ABC12"
-        maxLength={8}
-        autoCapitalize="characters"
-        autoComplete="off"
-        className="min-w-0 flex-1 rounded-xl bg-night-900 px-3 py-2 font-mono uppercase tracking-[0.3em] outline-none ring-1 ring-white/10 focus:ring-gold-400"
-      />
-      <Button type="submit" variant="secondary" className="px-4 py-2 text-sm" disabled={clean.length < 4}>
-        Entra
-      </Button>
-    </form>
   );
 }

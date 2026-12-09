@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Armchair,
-  ArrowLeft,
   ArrowLeftRight,
   ChevronLeft,
   Pencil,
@@ -72,6 +71,7 @@ import { usePref } from "@/lib/prefs";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { displayHost, shortTvPath } from "@/lib/tvLink";
 import { Table } from "@/components/Table";
+import { BackLink } from "@/components/nav";
 import { defaultSeatAfter, SeatPicker } from "@/components/SeatPicker";
 import { DisplayNames, useAliases, useDisplayName, type Aliases } from "@/lib/aliases";
 
@@ -86,6 +86,7 @@ type SheetKind =
   | "history"
   | "end"
   | "tv"
+  | "share"
   | "menu"
   | "invite"
   | "report"
@@ -333,9 +334,7 @@ export default function GamePage() {
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
       {/* Barra in alto */}
       <header className="flex items-center gap-1 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Link href="/" className="rounded-full p-2.5 text-white/70 hover:bg-white/10" aria-label="Torna alle partite">
-          <ArrowLeft size={22} />
-        </Link>
+        <BackLink fallback="/" variant="icon" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white/70">{game.meta?.title ?? "Partita"}</h1>
         <IconButton label="Annulla ultima azione" disabled={!game.canUndo || phase.kind !== "idle"} onClick={undo}>
           <Undo2 size={21} className="text-amber-300" />
@@ -346,16 +345,11 @@ export default function GamePage() {
         >
           {view === "table" ? <LayoutGrid size={21} /> : <Armchair size={21} />}
         </IconButton>
-        {game.meta?.code && (
-          <IconButton label="Invita giocatori" onClick={() => setSheet("invite")}>
-            <QrCode size={21} />
-          </IconButton>
-        )}
         <IconButton label="Cronologia" onClick={() => setSheet("history")}>
           <History size={21} />
         </IconButton>
-        <IconButton label="Vista TV" onClick={() => setSheet("tv")}>
-          <Tv size={21} />
+        <IconButton label="Condividi" onClick={() => setSheet("share")}>
+          <Share2 size={21} />
         </IconButton>
         <IconButton label="Altre opzioni" onClick={() => setSheet("menu")} disabled={phase.kind !== "idle"}>
           <MoreHorizontal size={21} />
@@ -699,6 +693,7 @@ export default function GamePage() {
         />
       )}
       {sheet === "tv" && <TvSheet onClose={() => setSheet(null)} gameId={id} code={game.meta?.code} />}
+      {sheet === "share" && <ShareSheet onClose={() => setSheet(null)} onPick={setSheet} canInvite={!!game.meta?.code} />}
       <EndSheet open={sheet === "end"} onClose={() => setSheet(null)} state={state} run={run} />
       <MenuSheet
         open={sheet === "menu"}
@@ -1276,6 +1271,32 @@ function EndSheet({ open, onClose, state, run }: { open: boolean; onClose: () =>
           Bisogna giocare finché non torna alla sola messa ({formatCents(state.baseBetCents)}).
         </p>
       )}
+    </Sheet>
+  );
+}
+
+/** Condividi: invito al tavolo (QR e codice), vista TV e resoconto, dietro un solo tasto. */
+function ShareSheet({ onClose, onPick, canInvite }: { onClose: () => void; onPick: (s: SheetKind) => void; canInvite: boolean }) {
+  const items: { icon: React.ReactNode; label: string; detail: string; target: SheetKind }[] = [
+    ...(canInvite ? [{ icon: <QrCode size={19} />, label: "Invita giocatori", detail: "QR e codice per seguire dal telefono", target: "invite" as const }] : []),
+    { icon: <Tv size={19} />, label: "Vista TV", detail: "Classifica da proiettare", target: "tv" },
+    { icon: <Share2 size={19} />, label: "Resoconto", detail: "Da mandare nel gruppo WhatsApp", target: "report" },
+  ];
+  return (
+    <Sheet open onClose={onClose} title="Condividi">
+      <ul className="-mx-2">
+        {items.map((it) => (
+          <li key={it.label}>
+            <button onClick={() => onPick(it.target)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white/5">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-night-700 text-white/80">{it.icon}</span>
+              <span>
+                <span className="block font-semibold">{it.label}</span>
+                <span className="text-xs text-white/50">{it.detail}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </Sheet>
   );
 }

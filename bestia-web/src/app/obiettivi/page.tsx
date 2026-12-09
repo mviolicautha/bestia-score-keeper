@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronLeft, Clock, Coins, Gift, PackageOpen, Trophy } from "lucide-react";
+import { Check, Clock, Coins, Gift, PackageOpen, Trophy } from "lucide-react";
 import {
   ACHIEVEMENT_BY_ID,
   ACHIEVEMENTS,
@@ -20,6 +20,7 @@ import { getGoals, GoalsError, readyIds, type GoalRow, type Goals } from "@/lib/
 import { play, unlock } from "@/lib/sounds";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { Toast, type ToastMessage } from "@/components/ui";
+import { CollectionTabs } from "@/components/nav";
 
 type PageState =
   | { status: "loading"; note?: string }
@@ -60,9 +61,7 @@ export default function GoalsPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/bustine" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Bustine
-      </Link>
+      <CollectionTabs current="obiettivi" />
 
       {state.status === "ready" ? (
         <Board goals={state.goals} onChange={(goals) => setState({ status: "ready", goals })} reload={() => load(false)} />

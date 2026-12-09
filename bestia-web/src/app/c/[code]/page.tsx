@@ -49,7 +49,7 @@ export default function JoinGroupPage() {
     setError(null);
     try {
       const id = await groups.join(code, choice === "new" ? { newName } : { memberId: choice });
-      router.push(`/compagnie/${id}`);
+      router.replace(`/compagnie/${id}`);
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);

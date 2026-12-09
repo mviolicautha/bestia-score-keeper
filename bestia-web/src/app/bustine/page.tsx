@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Archive, ChevronLeft, ChevronRight, Clock, Coins, Gift, HelpCircle, Trophy } from "lucide-react";
+import { ChevronRight, Clock, Coins, Gift, HelpCircle } from "lucide-react";
 import { isEmpty } from "@/lib/avatar/catalog";
 import {
   applyDiscard,
@@ -24,6 +24,7 @@ import { CharacterEditor } from "@/components/CharacterEditor";
 import { PackArt, PackOpening } from "@/components/PackOpening";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { Toast, type ToastMessage } from "@/components/ui";
+import { CollectionTabs } from "@/components/nav";
 
 /** Bustine, gettoni e album dei pezzi del personaggio. */
 export default function PacksPage() {
@@ -32,9 +33,7 @@ export default function PacksPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Partite
-      </Link>
+      <CollectionTabs current="bustine" />
 
       {state.status === "off" ? (
         <>
@@ -159,8 +158,6 @@ function Shop({
       {collection.rewards.length > 0 && <RewardsBanner collection={collection} />}
 
       <AdventLink ready={collection.adventReady} />
-      <GoalsLink ready={collection.goalsReady} />
-
 
       <section aria-label="Bustine gratis" className="space-y-3">
         {collection.welcome && (
@@ -177,8 +174,6 @@ function Shop({
       </section>
 
       <HowToEarn />
-
-      <LockerLink owned={total} duplicates={collection.duplicates?.length} news={collection.tradesNews} />
 
       {opening && (
         <PackOpening
@@ -373,33 +368,6 @@ function AdventLink({ ready }: { ready?: number }) {
   );
 }
 
-/** Obiettivi e sfide della settimana: un pallino quando ci sono premi da riscuotere. */
-function GoalsLink({ ready }: { ready?: number }) {
-  // senza 0010_obiettivi.sql il database non manda il conteggio: niente obiettivi
-  if (ready === undefined) return null;
-  return (
-    <Link
-      href="/obiettivi"
-      className={`relative mb-5 flex items-center gap-3 rounded-3xl bg-night-800 p-4 ring-1 transition hover:bg-night-700 active:scale-[0.98] ${
-        ready > 0 ? "ring-gold-400/60" : "ring-white/10"
-      }`}
-    >
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-sky-400/30 to-night-950 text-sky-300">
-        <Trophy size={22} className={ready > 0 ? "animate-bounce-soft motion-reduce:animate-none" : ""} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-black leading-tight">Obiettivi e sfide</p>
-        <p className="text-sm text-white/55">{ready > 0 ? (ready === 1 ? "1 premio da riscuotere" : `${ready} premi da riscuotere`) : "Gettoni e bustine in palio ogni settimana"}</p>
-      </div>
-      {ready > 0 ? (
-        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-loss px-1.5 text-xs font-black text-white">{ready}</span>
-      ) : (
-        <ChevronRight size={18} className="text-white/40" />
-      )}
-    </Link>
-  );
-}
-
 function HowToEarn() {
   return (
     <details className="group mt-6 rounded-2xl bg-night-800/60 p-4 ring-1 ring-white/5">
@@ -430,32 +398,5 @@ function HowToEarn() {
         </li>
       </ul>
     </details>
-  );
-}
-
-/** L'armadietto: l'album completo e i doppioni. */
-function LockerLink({ owned, duplicates, news }: { owned: { owned: number; total: number }; duplicates?: number; news?: number }) {
-  return (
-    <Link
-      href={news ? "/armadietto?tab=scambi" : "/armadietto"}
-      className="mt-8 flex items-center gap-3 rounded-3xl bg-night-800 p-4 ring-1 ring-white/10 transition hover:bg-night-700 active:scale-[0.98]"
-    >
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-sky-400/30 to-night-950 text-sky-300">
-        <Archive size={22} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-black leading-tight">Armadietto</p>
-        <p className="text-sm text-white/55">
-          Album {owned.owned}/{owned.total}
-          {duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}
-        </p>
-        {news ? <p className="text-sm font-semibold text-sky-300">{news === 1 ? "Uno scambio fatto sui tuoi annunci!" : `${news} scambi fatti sui tuoi annunci!`}</p> : null}
-      </div>
-      {news ? (
-        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-loss px-1.5 text-xs font-black text-white">{news}</span>
-      ) : (
-        <ChevronRight size={18} className="text-white/40" />
-      )}
-    </Link>
   );
 }
