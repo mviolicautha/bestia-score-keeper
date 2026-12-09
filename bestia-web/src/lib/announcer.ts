@@ -55,11 +55,8 @@ export function announcement(m: Moment): string[] {
     const who = names(m.losers);
     // se la presa in giro nomina già tutti, basta il grido: i nomi arrivano subito dopo
     const tauntNamesAll = !!m.taunt && m.losers.every((l) => m.taunt!.includes(l.name));
-    const intro = tauntNamesAll
-      ? pick(["Bestia!", "È bestia!", "Ahia, bestia!"], seed)
-      : m.losers.length > 1
-        ? pick([`Bestia per ${who}!`, `${who} vanno in bestia!`], seed)
-        : pick([`Bestia per ${who}!`, `${who} va in bestia!`, `${who}... è bestia!`], seed);
+    // corto e secco: il grido, al massimo con i nomi
+    const intro = tauntNamesAll ? "Bestia!" : `Bestia per ${who}!`;
     return m.taunt ? [intro, spoken(m.taunt)] : [intro];
   }
   if (m.kind === "win") {

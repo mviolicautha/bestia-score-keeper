@@ -27,13 +27,13 @@ describe("announcement", () => {
   it("bestia senza presa in giro: grida il nome", () => {
     const lines = announcement({ kind: "bestia", key: 0, losers: [p("Luca")], winners: [], potCents: 500, taunt: null });
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain("Luca");
+    expect(lines[0]).toBe("Bestia per Luca!");
   });
 
   it("bestia con presa in giro che nomina tutti: grido corto, poi la frase", () => {
     const m: Moment = { kind: "bestia", key: 3, losers: [p("Luca")], winners: [], potCents: 500, taunt: "Due di fila per Luca! Una non bastava." };
     const [intro, taunt] = announcement(m);
-    expect(intro).not.toContain("Luca");
+    expect(intro).toBe("Bestia!");
     expect(taunt).toBe("Due di fila per Luca! Una non bastava.");
   });
 
