@@ -9,6 +9,8 @@ import { useCharacterLookup } from "@/lib/avatar/overrides";
 import { BestiaScene, SCENE_MS, sceneFor, sceneSound, type Mood } from "./BestiaScene";
 
 const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200, split: 3200 } as const;
+/** Con la presa in giro la bestia resta più a lungo: la frase arriva dopo e va letta. */
+const TAUNT_MS = 5500;
 /** Al massimo tante scenette affiancate (gli altri perdenti restano solo nel testo). */
 const MAX_SCENES = 3;
 
@@ -28,7 +30,12 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
       : moment?.kind === "win"
         ? (moment.winners.map((w) => sceneFor(lookup(w.name), "vittoria")).find(Boolean) ?? null)
         : null;
-  const length = (m: Moment) => (m.kind === "bestia" && scene ? SCENE_MS : m.kind === "win" && m.big ? DURATION.big : DURATION[m.kind]);
+  const length = (m: Moment) =>
+    m.kind === "bestia"
+      ? Math.max(DURATION.bestia, scene ? SCENE_MS : 0, m.taunt ? TAUNT_MS : 0)
+      : m.kind === "win" && m.big
+        ? DURATION.big
+        : DURATION[m.kind];
   // stato aggiornato durante il rendering (non in un effetto): una nuova mano accende il momento
   if (history.length !== seen) {
     setSeen(history.length);
@@ -75,7 +82,7 @@ export function MomentView({ moment, ms }: { moment: Moment; ms: number }) {
           />
           {moment.kind === "win" && moment.big && <CoinRain />}
           <div className="animate-moment-pop relative px-[4vw] text-center">
-            {moment.kind === "bestia" ? <Bestia losers={moment.losers} winners={moment.winners} /> : <Win winners={moment.winners} pot={moment.potCents} big={moment.big} />}
+            {moment.kind === "bestia" ? <Bestia losers={moment.losers} taunt={moment.taunt} /> : <Win winners={moment.winners} pot={moment.potCents} big={moment.big} />}
           </div>
         </div>
       )}
@@ -103,9 +110,8 @@ function Scenes({ people, mood, small = false, fallback }: { people: Share[]; mo
   );
 }
 
-function Bestia({ losers, winners }: { losers: Share[]; winners: Share[] }) {
-  const each = losers[0] ? -losers[0].cents : 0;
-  const same = losers.every((l) => l.cents === losers[0].cents);
+/** La bestia: scenetta (o cinghiale), chi ci è andato e la presa in giro. Niente conti: quelli sono sul tabellone. */
+function Bestia({ losers, taunt }: { losers: Share[]; taunt: string | null }) {
   return (
     <>
       <Scenes
@@ -118,15 +124,11 @@ function Bestia({ losers, winners }: { losers: Share[]; winners: Share[] }) {
         }
       />
       <p className="mt-[0.1em] text-[5.5em] font-black leading-none tracking-tight text-loss drop-shadow-[0_0.08em_0_rgba(0,0,0,0.5)]">BESTIA!</p>
-      <p className="mt-[0.4em] text-[2.2em] font-black">
-        {names(losers)} {losers.length > 1 ? "pagano" : "paga"}{" "}
-        {same ? <span className="tabular text-loss">{money(each)}</span> : "il piatto"}
-        {losers.length > 1 && same ? " a testa" : ""}
-      </p>
-      {winners.length > 0 && (
-        <p className="mt-[0.4em] text-[1.4em] font-semibold text-white/75">
-          Vince {names(winners)}{" "}
-          {winners.length === 1 && <span className="tabular font-black text-gain">{money(winners[0].cents, true)}</span>}
+      <p className="mt-[0.3em] text-[2.2em] font-black">{names(losers)}</p>
+      {taunt && (
+        // la presa in giro arriva un attimo dopo, quando la bestia è già stata digerita
+        <p className="animate-moment-pop mx-auto mt-[0.6em] max-w-[22em] text-[2em] font-bold italic leading-snug text-white" style={{ animationDelay: "1.2s" }}>
+          “{taunt}”
         </p>
       )}
     </>
