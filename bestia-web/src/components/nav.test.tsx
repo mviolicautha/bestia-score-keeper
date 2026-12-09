@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetNavForTests } from "@/lib/navStack";
 import { route } from "@/test/setup-next";
 import { BackLink, collectionAlerts, tabOf } from "./nav";
-import { codeTarget } from "./CodeEntry";
+import { CodeEntry, codeTarget } from "./CodeEntry";
 
 vi.mock("next/navigation", async () => (await import("@/test/setup-next")).navigationMock);
 vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
@@ -65,5 +65,18 @@ describe("casella del codice", () => {
     expect(codeTarget("kx7p2")).toBe("/g/KX7P2");
     expect(codeTarget("abc-234")).toBe("/c/ABC234");
     expect(codeTarget("ab")).toBeNull();
+  });
+
+  it("sulla pagina c'è solo un pulsante: il campo compare toccandolo e porta alla partita", async () => {
+    route.pushed = [];
+    render(<CodeEntry />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    act(() => screen.getByRole("button", { name: /Partecipa a una partita/ }).click());
+    const field = screen.getByLabelText(/Codice della partita/);
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Entra" })).toBeDisabled();
+    fireEvent.change(field, { target: { value: "kx7p2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entra" }));
+    expect(route.pushed).toEqual(["/g/KX7P2"]);
   });
 });

@@ -50,7 +50,7 @@ export default function GroupsPage() {
           <Button className="flex w-full items-center justify-center gap-2" onClick={() => setCreating(true)}>
             <Plus size={20} /> Crea una compagnia
           </Button>
-          <CodeEntry className="mt-3" />
+          <CodeEntry label="Entra con un codice invito" className="mt-3" />
 
           {error && <p className="mt-6 text-sm text-red-300">{error}</p>}
           {list?.length === 0 && (

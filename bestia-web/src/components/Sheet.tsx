@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 /** Pannello che sale dal basso (su desktop resta centrato). */
@@ -22,9 +23,10 @@ export function Sheet({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
+  const client = useIsClient();
   if (!open) return null;
 
-  return (
+  const panel = (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
       <button aria-label="Chiudi" className="absolute inset-0 bg-black/60" onClick={onClose} />
       <div className="relative max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-night-800 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl ring-1 ring-white/10 sm:rounded-3xl">
@@ -37,6 +39,19 @@ export function Sheet({
         {children}
       </div>
     </div>
+  );
+  // In fondo al body: dentro una pagina che crea un suo livello (la Home, per la neve) il
+  // pannello finirebbe sotto la barra delle schede, che ne copriva i pulsanti in basso.
+  return client ? createPortal(panel, document.body) : panel;
+}
+
+const noSubscribe = () => () => {};
+/** Vero solo nel browser, dopo l'idratazione: sul server e al primo passaggio resta falso. */
+function useIsClient() {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
   );
 }
 
