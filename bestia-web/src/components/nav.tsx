@@ -100,8 +100,9 @@ function TabBarInner({ active }: { active: Tab }) {
   return (
     <>
       {/* la barra è fissa: questo spazio evita che copra la fine della pagina */}
-      <div aria-hidden className="h-[calc(4.25rem+env(safe-area-inset-bottom))]" />
+      <div aria-hidden className="h-(--tabbar-space)" />
       <nav
+        data-tabbar
         aria-label="Navigazione principale"
         className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-night-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
