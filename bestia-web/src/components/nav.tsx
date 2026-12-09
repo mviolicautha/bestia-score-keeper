@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { ArrowLeft, ChevronLeft, PackageOpen, Spade, UserRound, Users } from "lucide-react";
 import { useCollection, type CollectionState } from "@/lib/avatar/collection";
 import { backAria, labelFor, navSnapshot, previousOf, subscribeNav, visit } from "@/lib/navStack";
@@ -78,25 +78,6 @@ export function collectionAlerts(s: CollectionState): { packs: number; goals: nu
   return { packs, goals, trades, any: packs + goals + trades > 0 || (c.rewards?.length ?? 0) > 0 };
 }
 
-const FIELDS = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select, [contenteditable='true']";
-
-/** Su telefono, con la tastiera aperta la barra in basso salirebbe sopra la tastiera: si nasconde. */
-function useKeyboardOpen() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!window.matchMedia?.("(pointer: coarse)").matches) return;
-    const onIn = (e: FocusEvent) => setOpen(e.target instanceof Element && e.target.matches(FIELDS));
-    const onOut = () => setOpen(false);
-    document.addEventListener("focusin", onIn);
-    document.addEventListener("focusout", onOut);
-    return () => {
-      document.removeEventListener("focusin", onIn);
-      document.removeEventListener("focusout", onOut);
-    };
-  }, []);
-  return open;
-}
-
 /** Barra in basso con le 4 schede. Solo online e solo sulle pagine principali. */
 export function TabBar() {
   const tab = tabOf(usePathname());
@@ -106,7 +87,6 @@ export function TabBar() {
 
 function TabBarInner({ active }: { active: Tab }) {
   const collection = useCollection();
-  const keyboard = useKeyboardOpen();
   const alerts = collectionAlerts(collection);
   const count = alerts.packs + alerts.goals + alerts.trades;
   const tabs: { id: Tab; href: string; label: string; icon: React.ReactNode; badge?: string }[] = [
@@ -123,7 +103,7 @@ function TabBarInner({ active }: { active: Tab }) {
       <div aria-hidden className="h-[calc(4.25rem+env(safe-area-inset-bottom))]" />
       <nav
         aria-label="Navigazione principale"
-        className={`fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-night-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur ${keyboard ? "hidden" : ""}`}
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-night-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
       >
         <ul className="mx-auto grid max-w-lg auto-cols-fr grid-flow-col">
           {tabs.map((t) => {

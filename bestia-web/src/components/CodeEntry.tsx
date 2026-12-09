@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { KeyRound } from "lucide-react";
 import { normalizeCode } from "@/lib/online";
-import { Button } from "@/components/Sheet";
+import { Button, Sheet } from "@/components/Sheet";
 
 /**
  * Dove porta un codice digitato a mano: i codici delle partite hanno 5 caratteri, quelli
@@ -16,54 +17,61 @@ export function codeTarget(raw: string): string | null {
   return null;
 }
 
-/** Un'unica casella per entrare con un codice: in una partita (al posto del QR) o in una compagnia. */
-export function CodeEntry({ className = "" }: { className?: string }) {
+/**
+ * Pulsante per entrare con un codice, in una partita (al posto del QR) o in una compagnia.
+ * Il campo sta in una finestra che si apre solo toccando: nessuna casella sulla pagina
+ * può prendersi il focus da sola e far saltare fuori la tastiera.
+ */
+export function CodeEntry({ label = "Partecipa a una partita", className = "" }: { label?: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`flex w-full items-center justify-center gap-2 rounded-2xl bg-night-800 py-3.5 font-bold text-white/85 ring-1 ring-white/10 transition hover:text-white hover:ring-gold-400/50 active:scale-[0.98] ${className}`}
+      >
+        <KeyRound size={19} /> {label}
+      </button>
+      {open && <CodeSheet onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function CodeSheet({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [code, setCode] = useState("");
   const target = codeTarget(code);
-  // Su iPhone (web app in Home) il campo riceveva il focus da solo all'apertura e la tastiera
-  // saltava fuori senza motivo: il focus vale solo se arriva da un tocco sul modulo o dalla tastiera.
-  const intendedAt = useRef(0);
-  useEffect(() => {
-    const onKey = () => (intendedAt.current = Date.now());
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
   return (
-    <div className={className}>
+    <Sheet open onClose={onClose} title="Entra con un codice">
       <form
-        onPointerDown={() => (intendedAt.current = Date.now())}
         onSubmit={(e) => {
           e.preventDefault();
           if (target) router.push(target);
         }}
-        className="flex items-center gap-2 rounded-2xl bg-night-800 p-2 pl-4 ring-1 ring-white/5"
       >
-        <label htmlFor="join-code" className="shrink-0 text-sm text-white/60">
-          Hai un codice?
+        <label htmlFor="join-code" className="mb-1.5 block text-sm text-white/60">
+          Codice della partita o invito a una compagnia
         </label>
         <input
           id="join-code"
+          autoFocus
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          onFocus={(e) => {
-            if (Date.now() - intendedAt.current > 1000) e.currentTarget.blur();
-            intendedAt.current = 0;
-          }}
           placeholder="ABC12"
           maxLength={9}
           autoCapitalize="characters"
           autoComplete="off"
           aria-describedby="join-code-hint"
-          className="min-w-0 flex-1 rounded-xl bg-night-900 px-3 py-2 font-mono uppercase tracking-[0.3em] outline-none ring-1 ring-white/10 focus:ring-gold-400"
+          className="w-full rounded-xl bg-night-900 px-4 py-3 text-center font-mono text-xl uppercase tracking-[0.4em] outline-none ring-1 ring-white/10 focus:ring-gold-400"
         />
-        <Button type="submit" variant="secondary" className="px-4 py-2 text-sm" disabled={!target}>
+        <p id="join-code-hint" className="mt-1.5 text-xs text-white/40">
+          Lo trovi sotto il QR del master, o nel messaggio d&apos;invito. Per una partita puoi anche inquadrare il QR con la fotocamera.
+        </p>
+        <Button type="submit" className="mt-4 w-full" disabled={!target}>
           Entra
         </Button>
       </form>
-      <p id="join-code-hint" className="mt-1.5 px-1 text-xs text-white/40">
-        Di una partita o d&apos;invito a una compagnia: va bene tutto.
-      </p>
-    </div>
+    </Sheet>
   );
 }
