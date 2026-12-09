@@ -159,10 +159,24 @@
   100% { opacity: 0; transform: translateY(-30%); }
 }
 
+:root {
+  /* spazio lasciato in fondo alla pagina per la barra a schede (components/nav.tsx) */
+  --tabbar-space: calc(4.25rem + env(safe-area-inset-bottom));
+}
+
 html,
 body {
   background: var(--color-night-900);
   color: #e8ecf5;
+  /* iPhone: niente "elastico" a inizio e fine pagina. Senza, la pagina si trascina oltre
+     i bordi anche quando non c'è nulla da scorrere e il contenuto finisce sotto l'isola. */
+  overscroll-behavior: none;
+}
+
+/* Con la barra a schede lo spaziatore occupa già il fondo: le pagine riempiono solo il resto
+   dello schermo, altrimenti min-h-dvh + spaziatore supera lo schermo e si scorre sul vuoto. */
+body:has([data-tabbar]) main {
+  min-height: calc(100dvh - var(--tabbar-space));
 }
 
 body {
