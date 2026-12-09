@@ -81,17 +81,23 @@ export function collectionAlerts(s: CollectionState): { packs: number; goals: nu
 const FIELDS = "input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, select, [contenteditable='true']";
 
 /** Su telefono, con la tastiera aperta la barra in basso salirebbe sopra la tastiera: si nasconde. */
-function useKeyboardOpen() {
+export function useKeyboardOpen() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!window.matchMedia?.("(pointer: coarse)").matches) return;
-    const onIn = (e: FocusEvent) => setOpen(e.target instanceof Element && e.target.matches(FIELDS));
-    const onOut = () => setOpen(false);
-    document.addEventListener("focusin", onIn);
-    document.addEventListener("focusout", onOut);
+    // Conta il campo davvero attivo a evento concluso, non quello dell'evento: la casella del
+    // codice toglie subito un focus arrivato da solo (iPhone) e la barra non deve restare nascosta.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const sync = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setOpen(!!document.activeElement?.matches(FIELDS)), 50);
+    };
+    document.addEventListener("focusin", sync);
+    document.addEventListener("focusout", sync);
     return () => {
-      document.removeEventListener("focusin", onIn);
-      document.removeEventListener("focusout", onOut);
+      clearTimeout(timer);
+      document.removeEventListener("focusin", sync);
+      document.removeEventListener("focusout", sync);
     };
   }, []);
   return open;

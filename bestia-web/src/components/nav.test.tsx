@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetNavForTests } from "@/lib/navStack";
 import { route } from "@/test/setup-next";
-import { BackLink, collectionAlerts, tabOf } from "./nav";
+import { BackLink, collectionAlerts, tabOf, useKeyboardOpen } from "./nav";
 import { codeTarget } from "./CodeEntry";
 
 vi.mock("next/navigation", async () => (await import("@/test/setup-next")).navigationMock);
@@ -65,5 +65,37 @@ describe("casella del codice", () => {
     expect(codeTarget("kx7p2")).toBe("/g/KX7P2");
     expect(codeTarget("abc-234")).toBe("/c/ABC234");
     expect(codeTarget("ab")).toBeNull();
+  });
+});
+
+describe("barra e tastiera", () => {
+  function Probe() {
+    const open = useKeyboardOpen();
+    return (
+      <>
+        <p>{open ? "tastiera aperta" : "barra visibile"}</p>
+        <input aria-label="campo" />
+        {/* come la casella del codice su iPhone: un focus arrivato da solo viene tolto subito */}
+        <input aria-label="campo che si chiude" onFocus={(e) => e.currentTarget.blur()} />
+      </>
+    );
+  }
+
+  it("si nasconde solo mentre un campo è davvero attivo, e torna sempre", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes("coarse"), media: q })) as unknown as typeof window.matchMedia;
+    try {
+      render(<Probe />);
+      act(() => screen.getByLabelText("campo che si chiude").focus());
+      await new Promise((r) => setTimeout(r, 120));
+      expect(screen.getByText("barra visibile")).toBeInTheDocument();
+
+      act(() => screen.getByLabelText("campo").focus());
+      await waitFor(() => expect(screen.getByText("tastiera aperta")).toBeInTheDocument());
+      act(() => screen.getByLabelText("campo").blur());
+      await waitFor(() => expect(screen.getByText("barra visibile")).toBeInTheDocument());
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });
