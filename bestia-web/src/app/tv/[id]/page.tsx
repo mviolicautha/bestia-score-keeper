@@ -111,7 +111,7 @@ export default function TvPage() {
         </div>
         <TvAudioButton audio={audio} />
       </header>
-      <Moments state={state} history={game.history} sound={audio.soundOn} voice={audio.voiceOn} voiceName={audio.voice?.name} />
+      <Moments state={state} history={game.history} sound={audio.soundOn} voice={audio.voiceOptions} />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[1.3fr_1fr] gap-[2vh] landscape:grid-cols-[1.7fr_1fr] landscape:grid-rows-1 landscape:gap-[2vw]">
         {/* Il tavolo occupa lo spazio disponibile mantenendo le proporzioni. */}

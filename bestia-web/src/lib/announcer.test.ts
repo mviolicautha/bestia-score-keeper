@@ -59,6 +59,16 @@ describe("announcement", () => {
     expect(announcement({ kind: "split", key: 0, hands: [400, 400, 400] })).toEqual([]);
   });
 
+  it("frasi brevi: solo l'essenziale, senza prese in giro né importi", () => {
+    const bestia: Moment = { kind: "bestia", key: 3, losers: [p("Luca")], winners: [], potCents: 500, taunt: "Due di fila per Luca! Una non bastava." };
+    expect(announcement(bestia, { short: true })).toEqual(["Bestia per Luca!"]);
+    expect(announcement(bestia)).toEqual(["Bestia!", "Due di fila per Luca! Una non bastava."]);
+    expect(announcement({ kind: "win", key: 0, winners: [p("Giulia", 1200)], potCents: 1200, big: false }, { short: true })).toEqual(["Vince Giulia!"]);
+    expect(announcement({ kind: "win", key: 0, winners: [p("Anna", 600), p("Bruno", 600)], potCents: 1200, big: false }, { short: true })).toEqual(["Vincono Anna e Bruno!"]);
+    expect(announcement({ kind: "win", key: 0, winners: [p("Giulia", 4000)], potCents: 4000, big: true }, { short: true })).toEqual(["Piatto d'oro per Giulia!"]);
+    expect(announcement({ kind: "pass", key: 0, dealer: "Marco" }, { short: true })).toEqual([]);
+  });
+
   it("la stessa mano dice sempre la stessa frase", () => {
     const m: Moment = { kind: "win", key: 7, winners: [p("Giulia", 1200)], potCents: 1200, big: false };
     expect(announcement(m)).toEqual(announcement(m));

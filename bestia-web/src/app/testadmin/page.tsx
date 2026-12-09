@@ -50,6 +50,7 @@ export default function TestAdminPage() {
   const [voice, setVoice] = useState(true);
   const voices = useItalianVoices();
   const [voiceName, setVoiceName] = useState("");
+  const [short, setShort] = useState(false);
   const [run, setRun] = useState<{ n: number; moment: Moment } | null>(null);
 
   const heroName = name.trim() || "Dario";
@@ -169,6 +170,12 @@ export default function TestAdminPage() {
             Annunciatore (dice i nomi)
           </label>
           {voice && (
+            <label className="flex items-center gap-2 pl-6 text-sm text-white/70">
+              <input type="checkbox" checked={short} onChange={(e) => setShort(e.target.checked)} className="size-4 accent-gold-400" />
+              Frasi brevi («Bestia per Dario!»)
+            </label>
+          )}
+          {voice && (
             <select value={voiceName} onChange={(e) => setVoiceName(e.target.value)} className="w-full rounded-xl bg-night-800 px-3 py-2 text-sm ring-1 ring-white/10">
               <option value="">La migliore disponibile{voices[0] ? ` (${voices[0].name})` : ""}</option>
               {voices.map((v) => (
@@ -193,7 +200,7 @@ export default function TestAdminPage() {
       {run && (
         // stessa grandezza del testo della pagina TV
         <div className="text-[clamp(14px,1.6vw,40px)]">
-          <MomentPlayer key={run.n} moment={run.moment} sound={sound} voice={voice} voiceName={voiceName || undefined} onDone={() => setRun(null)} />
+          <MomentPlayer key={run.n} moment={run.moment} sound={sound} voice={voice ? { name: voiceName || undefined, short } : null} onDone={() => setRun(null)} />
         </div>
       )}
     </CharacterOverrides>

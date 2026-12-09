@@ -33,7 +33,7 @@ function Harness() {
   return (
     <>
       <TvAudioButton audio={audio} />
-      <p data-testid="stato">{`${audio.soundOn ? "suoni" : "muto"} ${audio.voiceOn ? "voce" : "zitto"}`}</p>
+      <p data-testid="stato">{`${audio.soundOn ? "suoni" : "muto"} ${audio.voiceOn ? "voce" : "zitto"} ${audio.voiceOptions ? (audio.voiceOptions.short ? "brevi" : "complete") : ""}`}</p>
     </>
   );
 }
@@ -70,6 +70,18 @@ describe("impostazioni audio della TV", () => {
     expect(within(panel).getByRole("button", { name: /Cosimo/ })).toHaveAttribute("aria-pressed", "true");
     expect(button).toHaveTextContent("voce Cosimo");
     expect(screen.getByText(/solo voci base/)).toBeInTheDocument();
+
+    // frasi: complete di serie, brevi a scelta (e si torna alle complete quando si vuole)
+    const complete = within(panel).getByRole("radio", { name: /Complete/ });
+    const brevi = within(panel).getByRole("radio", { name: /Brevi/ });
+    expect(complete).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(brevi);
+    expect(brevi).toHaveAttribute("aria-checked", "true");
+    expect(spoken.at(-1)?.text).toBe("Bestia per Luca!");
+    expect(screen.getByTestId("stato")).toHaveTextContent("brevi");
+    fireEvent.click(complete);
+    expect(complete).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("stato")).toHaveTextContent("complete");
 
     // annunciatore spento: i suoni restano
     fireEvent.click(screen.getByRole("switch", { name: /Annunciatore/ }));

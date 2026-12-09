@@ -48,9 +48,19 @@ export function spoken(text: string): string {
 /**
  * Le frasi da dire per un momento, in ordine (la voce fa una piccola pausa tra l'una e l'altra).
  * Vuoto per mano passata e piatto diviso: lì non si annuncia niente.
+ * Con `short` solo l'essenziale: «Bestia per Luca!», «Vince Giulia!», niente prese in giro né importi.
  */
-export function announcement(m: Moment): string[] {
+export function announcement(m: Moment, { short = false }: { short?: boolean } = {}): string[] {
   const seed = m.key;
+  if (short) {
+    if (m.kind === "bestia") return [`Bestia per ${names(m.losers)}!`];
+    if (m.kind === "win") {
+      const who = names(m.winners);
+      if (m.big) return [`Piatto d'oro per ${who}!`];
+      return [m.winners.length > 1 ? `Vincono ${who}!` : `Vince ${who}!`];
+    }
+    return [];
+  }
   if (m.kind === "bestia") {
     const who = names(m.losers);
     // se la presa in giro nomina già tutti, basta il grido: i nomi arrivano subito dopo
@@ -71,6 +81,12 @@ export function announcement(m: Moment): string[] {
   }
   // mano passata e piatto diviso: niente voce, bastano suono e scritta
   return [];
+}
+
+/** Come parla l'annunciatore: la voce scelta (o la migliore) e se dire solo l'essenziale. */
+export interface VoiceOptions {
+  name?: string;
+  short?: boolean;
 }
 
 // --- la voce ------------------------------------------------------------------------------------

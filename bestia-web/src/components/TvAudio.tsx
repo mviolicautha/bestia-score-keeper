@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Megaphone, MegaphoneOff, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { usePref } from "@/lib/prefs";
 import { isUnlocked, play, unlock } from "@/lib/sounds";
-import { GOOD_VOICE, say, shortVoiceName, stopVoice, unlockVoice, useItalianVoices, voiceScore, voiceSupported } from "@/lib/announcer";
+import { GOOD_VOICE, say, shortVoiceName, stopVoice, unlockVoice, useItalianVoices, voiceScore, voiceSupported, type VoiceOptions } from "@/lib/announcer";
 
 /**
  * L'audio della TV: suoni dei momenti e annunciatore, scelti una volta su questo dispositivo.
@@ -22,6 +22,10 @@ export function useTvAudio() {
   const voices = useItalianVoices();
   const [voiceName, setVoiceName] = usePref("tv-voce-nome", "", ["", ...voices.map((v) => v.name)]);
   const voice = voices.find((v) => v.name === voiceName) ?? voices[0] ?? null;
+  // frasi complete (con prese in giro e importi) o brevi («Bestia per Luca!»)
+  const [phrases, setPhrases] = usePref("tv-voce-frasi", "complete", ["complete", "brevi"] as const);
+  /** Per i momenti: come parla l'annunciatore, null se è zitto. */
+  const voiceOptions: VoiceOptions | null = voiceOn ? { name: voice?.name, short: phrases === "brevi" } : null;
 
   /** Accende tutto l'audio (da chiamare dentro un clic). */
   async function enable() {
@@ -44,12 +48,16 @@ export function useTvAudio() {
     setVoicePref("on");
     say(["Annunciatore pronto!"], voice?.name);
   }
+  function choosePhrases(p: "complete" | "brevi") {
+    setPhrases(p);
+    say(p === "brevi" ? ["Bestia per Luca!"] : ["Bestia!", "Luca fa il bis. Nessuno l'aveva chiesto."], voice?.name);
+  }
   function chooseVoice(name: string) {
     setVoiceName(name);
     say([`Ciao, sono ${shortVoiceName(name)}.`], name);
   }
 
-  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, enable, disable, setVoiceOn, chooseVoice };
+  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, phrases, voiceOptions, enable, disable, setVoiceOn, choosePhrases, chooseVoice };
 }
 
 export type TvAudio = ReturnType<typeof useTvAudio>;
@@ -120,6 +128,28 @@ export function TvAudioButton({ audio }: { audio: TvAudio }) {
                 </span>
                 <Toggle on={audio.voiceOn} />
               </button>
+
+              <p className="mt-[0.8em] px-[0.7em] text-[0.75em] font-bold uppercase tracking-[0.15em] text-white/40">Frasi</p>
+              <div role="radiogroup" aria-label="Frasi dell'annunciatore" className={`mx-[0.7em] mt-[0.3em] grid grid-cols-2 gap-[0.3em] rounded-[0.7em] bg-white/5 p-[0.25em] ${audio.voiceOn ? "" : "pointer-events-none opacity-40"}`}>
+                {(
+                  [
+                    ["complete", "Complete", "con le prese in giro"],
+                    ["brevi", "Brevi", "«Bestia per Luca!»"],
+                  ] as const
+                ).map(([value, label, hint]) => (
+                  <button
+                    key={value}
+                    role="radio"
+                    aria-checked={audio.phrases === value}
+                    disabled={!audio.voiceOn}
+                    onClick={() => audio.choosePhrases(value)}
+                    className={`rounded-[0.5em] px-[0.5em] py-[0.35em] text-center transition ${audio.phrases === value ? "bg-gold-400 text-night-950" : "text-white/70 hover:bg-white/5"}`}
+                  >
+                    <span className="block font-bold">{label}</span>
+                    <span className={`block text-[0.8em] ${audio.phrases === value ? "text-night-950/70" : "text-white/40"}`}>{hint}</span>
+                  </button>
+                ))}
+              </div>
 
               <p className="mt-[0.8em] px-[0.7em] text-[0.75em] font-bold uppercase tracking-[0.15em] text-white/40">Voce</p>
               {audio.voices.length === 0 ? (
