@@ -35,6 +35,8 @@ export interface Collection {
   duplicates?: Duplicate[];
   /** Scambi fatti sui miei annunci da vedere (0016_scambi.sql). */
   tradesNews?: number;
+  /** Regali da riscattare (id, vedi src/lib/gifts.ts; 0017_regalo_scambi.sql). */
+  gifts?: string[];
 }
 
 export interface BonusPacks {
@@ -71,6 +73,8 @@ const MESSAGES: Record<string, string> = {
   daily_used: "La bustina di oggi l'hai già aperta: torna domani!",
   already_opened: "La bustina di benvenuto l'hai già aperta.",
   invalid_pack: "Bustina sconosciuta.",
+  gift_claimed: "Questo regalo l'hai già riscattato.",
+  no_gift: "Questo regalo non è per te.",
 };
 
 function friendly(error: { code?: string; message: string }): CollectionError {
@@ -92,6 +96,7 @@ interface RawCollection {
   advent_ready?: number;
   duplicates?: { id: number; item: string; offer?: number | null }[];
   trades_news?: number;
+  gifts?: string[];
 }
 
 export class CollectionService {
@@ -119,6 +124,7 @@ export class CollectionService {
       adventReady: raw.advent_ready,
       duplicates: raw.duplicates?.map((d) => ({ id: Number(d.id), itemId: d.item, offerId: d.offer == null ? null : Number(d.offer) })),
       tradesNews: raw.trades_news,
+      gifts: raw.gifts,
     };
   }
 
@@ -142,6 +148,14 @@ export class CollectionService {
         ...(c.dup != null ? { dupId: Number(c.dup), value: c.value ?? 0 } : {}),
       })),
     };
+  }
+
+  /** Riscatta un regalo: la bustina va tra quelle vinte. */
+  async claimGift(id: string): Promise<{ coins: number; packs: BonusPacks }> {
+    await this.user();
+    const { data, error } = await this.sb.rpc("claim_gift", { p_gift: id });
+    if (error) throw friendly(error);
+    return data as { coins: number; packs: BonusPacks };
   }
 
   /** Scarta dei doppioni dell'armadietto in cambio di gettoni. */
@@ -253,6 +267,13 @@ export function applyAdventOpen(coins: number, packs: BonusPacks, itemId: string
   const c = state.collection;
   const owned = itemId ? new Set([...c.owned, itemId]) : c.owned;
   set({ status: "ready", collection: { ...c, coins, packs, owned, adventReady: Math.max(0, (c.adventReady ?? 1) - 1) } });
+}
+
+/** Dopo aver riscattato un regalo: la bustina in più e il regalo che sparisce. */
+export function applyGiftClaim(id: string, result: { coins: number; packs: BonusPacks }) {
+  if (state.status !== "ready") return;
+  const c = state.collection;
+  set({ status: "ready", collection: { ...c, coins: result.coins, packs: result.packs, gifts: c.gifts?.filter((g) => g !== id) } });
 }
 
 /** I premi delle partite sono stati festeggiati: non mostrarli di nuovo. */

@@ -1,0 +1,43 @@
+import type { PackKind } from "./avatar/packs";
+import { TRADE } from "./avatar/trades";
+
+/**
+ * I regali che il database (public.gifts, 0017_regalo_scambi.sql) manda a chi ne ha diritto:
+ * qui c'è il testo del popup, legato allo stesso id. Un regalo che l'app non conosce non si mostra.
+ */
+export interface GiftInfo {
+  id: string;
+  pack: PackKind;
+  /** Titolo del popup. */
+  title: string;
+  /** Paragrafi che spiegano la novità. */
+  intro: string[];
+  /** I passi della novità, in breve. */
+  steps: string[];
+  /** Perché si regala la bustina (sopra il tasto). */
+  reason: string;
+  /** Dove portare chi vuole provare subito. */
+  link: { href: string; label: string };
+}
+
+export const GIFTS: Record<string, GiftInfo> = {
+  "scambi-2026-12": {
+    id: "scambi-2026-12",
+    pack: "oro",
+    title: "Arrivano gli scambi!",
+    intro: ["Ora i doppioni non diventano più gettoni da soli: finiscono nell'armadietto e puoi scambiarli con la tua compagnia."],
+    steps: [
+      "Quando trovi un doppione scegli se tenerlo o scartarlo per i gettoni.",
+      `Pubblica un annuncio (${TRADE.price} gettoni): dici il pezzo che cerchi e offri da 1 a 3 tuoi doppioni.`,
+      "Chi ha il pezzo che cerchi come doppione sceglie cosa prendere e lo scambio è fatto subito.",
+    ],
+    reason: "Fino a oggi i tuoi doppioni sono stati scartati in automatico. Per farci perdonare, ecco una bustina d'oro in regalo.",
+    link: { href: "/armadietto?tab=scambi", label: "Vai agli scambi" },
+  },
+};
+
+/** Il primo regalo da mostrare tra quelli in attesa (solo quelli che l'app conosce). */
+export function pendingGift(ids: readonly string[] | undefined): GiftInfo | null {
+  for (const id of ids ?? []) if (GIFTS[id]) return GIFTS[id];
+  return null;
+}

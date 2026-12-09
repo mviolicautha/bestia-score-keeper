@@ -13,10 +13,10 @@ import { collectibles, type Duplicate } from "./packs";
  * controlli li fa il database: qui ci sono solo le chiamate e i conti per mostrare la bacheca.
  */
 
-/** Stessi valori di 0016_scambi.sql (trades.test.ts lo controlla). */
+/** Stessi valori di 0016_scambi.sql (il prezzo di 0017_regalo_scambi.sql; trades.test.ts lo controlla). */
 export const TRADE = {
   /** Gettoni per pubblicare un annuncio (non tornano indietro). */
-  price: 100,
+  price: 60,
   /** Annunci aperti per persona, in tutto. */
   maxOffers: 3,
   /** Doppioni offerti in un annuncio. */
