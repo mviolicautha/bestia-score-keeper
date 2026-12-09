@@ -5,9 +5,12 @@ import type { GameState, HistoryEntry } from "@/engine";
 import { momentAt, type Moment, type Share } from "@/lib/moments";
 import { money } from "@/lib/report";
 import { play } from "@/lib/sounds";
+import { useCharacterLookup } from "@/lib/avatar/overrides";
+import { BestiaScene, SCENE_MS, sceneFor, sceneSound, type Mood } from "./BestiaScene";
 
 const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200, split: 3200 } as const;
-const length = (m: Moment) => (m.kind === "win" && m.big ? DURATION.big : DURATION[m.kind]);
+/** Al massimo tante scenette affiancate (gli altri perdenti restano solo nel testo). */
+const MAX_SCENES = 3;
 
 /**
  * Sulla TV: quando arriva una nuova mano mostra per qualche secondo il momento a tutto schermo
@@ -17,6 +20,15 @@ const length = (m: Moment) => (m.kind === "win" && m.big ? DURATION.big : DURATI
 export function Moments({ state, history, sound }: { state: GameState; history: HistoryEntry[]; sound: boolean }) {
   const [seen, setSeen] = useState(history.length);
   const [moment, setMoment] = useState<Moment | null>(null);
+  const lookup = useCharacterLookup();
+  // la prima scenetta decide il suono (e, per la bestia, la durata)
+  const scene =
+    moment?.kind === "bestia"
+      ? (moment.losers.map((l) => sceneFor(lookup(l.name))).find(Boolean) ?? null)
+      : moment?.kind === "win"
+        ? (moment.winners.map((w) => sceneFor(lookup(w.name), "vittoria")).find(Boolean) ?? null)
+        : null;
+  const length = (m: Moment) => (m.kind === "bestia" && scene ? SCENE_MS : m.kind === "win" && m.big ? DURATION.big : DURATION[m.kind]);
   // stato aggiornato durante il rendering (non in un effetto): una nuova mano accende il momento
   if (history.length !== seen) {
     setSeen(history.length);
@@ -25,7 +37,7 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
 
   useEffect(() => {
     if (!moment) return;
-    if (sound) play(moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind === "split" ? "pass" : moment.kind);
+    if (sound) play(scene ? sceneSound(scene) : moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind === "split" ? "pass" : moment.kind);
     const t = setTimeout(() => setMoment(null), length(moment));
     return () => clearTimeout(t);
     // un momento suona una volta sola: `sound` letto quando arriva
@@ -33,7 +45,11 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
   }, [moment]);
 
   if (!moment) return null;
-  const ms = length(moment);
+  return <MomentView moment={moment} ms={length(moment)} />;
+}
+
+/** Il momento a tutto schermo, per `ms` millisecondi (separato per poterlo provare da solo). */
+export function MomentView({ moment, ms }: { moment: Moment; ms: number }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-50" aria-live="assertive" role="status">
       {moment.kind === "split" ? (
@@ -72,14 +88,35 @@ const names = (list: Share[]) => {
   return n.length <= 1 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} e ${n.at(-1)}`;
 };
 
+/** Le scenette dei personaggi (al massimo MAX_SCENES), o `fallback` se nessuno ha un personaggio. */
+function Scenes({ people, mood, small = false, fallback }: { people: Share[]; mood: Mood; small?: boolean; fallback: React.ReactNode }) {
+  const lookup = useCharacterLookup();
+  const scenes = people.map((p) => ({ key: p.id, config: lookup(p.name) })).filter((s) => sceneFor(s.config, mood)).slice(0, MAX_SCENES);
+  if (scenes.length === 0) return fallback;
+  const side = (small ? ["", "w-[12em]", "w-[9.5em]", "w-[7.5em]"] : ["", "w-[15em]", "w-[11em]", "w-[8.5em]"])[scenes.length];
+  return (
+    <div className="flex justify-center gap-[1em]">
+      {scenes.map((s) => (
+        <BestiaScene key={s.key} config={s.config} mood={mood} className={side} />
+      ))}
+    </div>
+  );
+}
+
 function Bestia({ losers, winners }: { losers: Share[]; winners: Share[] }) {
   const each = losers[0] ? -losers[0].cents : 0;
   const same = losers.every((l) => l.cents === losers[0].cents);
   return (
     <>
-      <p className="text-[7em] leading-none motion-safe:animate-moment-shake" aria-hidden>
-        🐗
-      </p>
+      <Scenes
+        people={losers}
+        mood="bestia"
+        fallback={
+          <p className="text-[7em] leading-none motion-safe:animate-moment-shake" aria-hidden>
+            🐗
+          </p>
+        }
+      />
       <p className="mt-[0.1em] text-[5.5em] font-black leading-none tracking-tight text-loss drop-shadow-[0_0.08em_0_rgba(0,0,0,0.5)]">BESTIA!</p>
       <p className="mt-[0.4em] text-[2.2em] font-black">
         {names(losers)} {losers.length > 1 ? "pagano" : "paga"}{" "}
@@ -100,9 +137,16 @@ function Win({ winners, pot, big }: { winners: Share[]; pot: number; big: boolea
   return (
     <>
       {big && <p className="text-[2.4em] font-black uppercase tracking-[0.25em] text-gold-400 motion-safe:animate-pulse">🔥 Piatto d&apos;oro 🔥</p>}
-      <p className="text-[6em] leading-none" aria-hidden>
-        🏆
-      </p>
+      <Scenes
+        people={winners}
+        mood="vittoria"
+        small={big}
+        fallback={
+          <p className="text-[6em] leading-none" aria-hidden>
+            🏆
+          </p>
+        }
+      />
       <p className="mt-[0.15em] text-[4.5em] font-black leading-none tracking-tight drop-shadow-[0_0.08em_0_rgba(0,0,0,0.5)]">{names(winners)}</p>
       <p className="tabular mt-[0.25em] text-[3.4em] font-black leading-none text-gold-400">
         {winners.length === 1 ? money(winners[0].cents, true) : `si dividono ${money(pot)}`}
