@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Crown, Plus, Users } from "lucide-react";
-import { getGroups, normalizeGroupCode, type GroupSummary } from "@/lib/groups";
+import { ChevronRight, Crown, Plus, Users } from "lucide-react";
+import { getGroups, type GroupSummary } from "@/lib/groups";
 import { useAccount } from "@/lib/useAccount";
 import { Button, Sheet } from "@/components/Sheet";
 import { AccountRequired, inputClass, messageOf } from "@/components/groupUi";
+import { CodeEntry } from "@/components/CodeEntry";
 
 /** Le mie compagnie: aprirne una, crearne una nuova o entrare con un codice. */
 export default function GroupsPage() {
@@ -35,9 +36,6 @@ export default function GroupsPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Partite
-      </Link>
       <h1 className="mb-2 text-3xl font-black">Compagnie</h1>
       <p className="mb-6 text-sm text-white/50">Il gruppo di amici con cui giochi: membri, partite e storico in un posto solo.</p>
 
@@ -52,7 +50,7 @@ export default function GroupsPage() {
           <Button className="flex w-full items-center justify-center gap-2" onClick={() => setCreating(true)}>
             <Plus size={20} /> Crea una compagnia
           </Button>
-          <JoinGroupByCode onCode={(code) => router.push(`/c/${code}`)} />
+          <CodeEntry className="mt-3" />
 
           {error && <p className="mt-6 text-sm text-red-300">{error}</p>}
           {list?.length === 0 && (
@@ -99,37 +97,6 @@ export default function GroupsPage() {
         />
       )}
     </main>
-  );
-}
-
-function JoinGroupByCode({ onCode }: { onCode: (code: string) => void }) {
-  const [code, setCode] = useState("");
-  const clean = normalizeGroupCode(code);
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (clean.length === 6) onCode(clean);
-      }}
-      className="mt-3 flex items-center gap-2 rounded-2xl bg-night-800 p-2 pl-4 ring-1 ring-white/5"
-    >
-      <label htmlFor="group-code" className="shrink-0 text-sm text-white/60">
-        Codice invito
-      </label>
-      <input
-        id="group-code"
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        placeholder="ABC234"
-        maxLength={9}
-        autoCapitalize="characters"
-        autoComplete="off"
-        className="min-w-0 flex-1 rounded-xl bg-night-900 px-3 py-2 font-mono uppercase tracking-[0.25em] outline-none ring-1 ring-white/10 focus:ring-gold-400"
-      />
-      <Button type="submit" variant="secondary" className="px-4 py-2 text-sm" disabled={clean.length !== 6}>
-        Entra
-      </Button>
-    </form>
   );
 }
 

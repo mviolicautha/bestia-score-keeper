@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { analyzeNight, nicknamesOf } from "@/lib/stats";
-import { ArrowLeft, ArrowRight, Coins, Flame, LogOut, Share2, Shirt, Trophy } from "lucide-react";
+import { ArrowRight, Coins, Flame, LogOut, Share2, Shirt, Trophy } from "lucide-react";
 import { formatCents, simplifyDebts, type GameState, type HistoryEntry, type PlayerId, type PlayerState } from "@/engine";
 import { useGame } from "@/lib/useGame";
 import { getOnline } from "@/lib/online";
@@ -18,6 +18,7 @@ import { HistoryList } from "@/components/HistoryList";
 import { UnlockedPopup } from "@/components/UnlockedPopup";
 import { ReportSheet } from "@/components/ReportSheet";
 import { Table } from "@/components/Table";
+import { BackLink } from "@/components/nav";
 import { SEAT_COLORS } from "@/components/ui";
 
 /** La partita vista dal telefono di un giocatore: sola lettura, con le sue informazioni in evidenza. */
@@ -139,9 +140,7 @@ function PlayerView({
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-3 pb-10 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <header className="flex items-center gap-1">
-        <Link href="/" className="rounded-full p-2.5 text-white/70 hover:bg-white/10" aria-label="Torna alla home">
-          <ArrowLeft size={22} />
-        </Link>
+        <BackLink fallback="/" variant="icon" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white/70">{title}</h1>
       </header>
 

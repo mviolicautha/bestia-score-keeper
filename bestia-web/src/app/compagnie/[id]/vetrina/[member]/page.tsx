@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { BackLink } from "@/components/nav";
 import { GROUPS } from "@/lib/achievements";
 import { getGroups, type GroupMember } from "@/lib/groups";
 import { getShowcase, rarityLabel, type Showcase } from "@/lib/showcase";
@@ -37,9 +37,7 @@ export default function ShowcasePage() {
   }, [registered, load]);
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href={`/compagnie/${id}`} className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Compagnia
-      </Link>
+      <BackLink fallback={`/compagnie/${id}`} />
       {account !== undefined && !registered ? (
         <AccountRequired next={`/compagnie/${id}/vetrina/${member}`} />
       ) : error ? (

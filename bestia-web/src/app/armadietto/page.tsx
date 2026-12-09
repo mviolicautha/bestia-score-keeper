@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
-import { Archive, ArrowLeftRight, ChevronLeft, Coins, Lock, PackageOpen } from "lucide-react";
+import { Archive, ArrowLeftRight, Coins, Lock, PackageOpen } from "lucide-react";
 import { getItem } from "@/lib/avatar/catalog";
 import { applyDiscard, getCollections, refreshCollection, useCollection, type Collection } from "@/lib/avatar/collection";
 import { discardValue, groupDuplicates, progressOf, RARITY_INFO } from "@/lib/avatar/packs";
@@ -12,6 +12,7 @@ import { CoinBalance } from "@/components/CoinBalance";
 import { Trades } from "@/components/Trades";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
+import { CollectionTabs } from "@/components/nav";
 
 type Tab = "pezzi" | "doppioni" | "scambi";
 const TABS: Tab[] = ["pezzi", "doppioni", "scambi"];
@@ -25,9 +26,7 @@ export default function LockerPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/account" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Profilo
-      </Link>
+      <CollectionTabs current="armadietto" />
 
       {state.status === "ready" ? (
         <Locker collection={state.collection} />

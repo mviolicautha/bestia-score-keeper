@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { BackLink } from "@/components/nav";
 import { formatCents } from "@/engine";
 import { getGroups, type GroupDetail } from "@/lib/groups";
 import { groupStatsOf, type GroupNight, type GroupPerson, type GroupRecord, type GroupStats, type Roast } from "@/lib/groupStats";
@@ -49,9 +50,7 @@ export default function GroupStatsPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href={`/compagnie/${id}`} className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Compagnia
-      </Link>
+      <BackLink fallback={`/compagnie/${id}`} />
       <h1 className="text-3xl font-black">Statistiche</h1>
       {data && <p className="mt-1 text-sm text-white/50">{data.group.name}</p>}
 

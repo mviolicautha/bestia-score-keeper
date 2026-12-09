@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, Crown, KeyRound, LogOut, Pencil, Plus, QrCode, RefreshCw, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
+import { ChevronRight, Crown, Ellipsis, KeyRound, LogOut, Pencil, Plus, QrCode, RefreshCw, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
 import { getGroups, type GroupDetail, type GroupGame, type GroupMember } from "@/lib/groups";
 import { getHistory, type PlayerResult } from "@/lib/history";
 import { formatCents } from "@/engine";
@@ -14,6 +14,7 @@ import { Button, Sheet } from "@/components/Sheet";
 import { InviteSheet } from "@/components/InviteSheet";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { AccountRequired, inputClass, MemberFace, messageOf } from "@/components/groupUi";
+import { BackLink } from "@/components/nav";
 
 /** Una compagnia: membri, invito e (per gli amministratori) la gestione. */
 export default function GroupPage() {
@@ -171,9 +172,10 @@ export default function GroupPage() {
       <section className="mt-7">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Membri</h2>
         <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
-          {g.members.map((m) => (
-            <li key={m.id}>
-              <button onClick={() => setSelected(m)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-white/5" aria-label={`${m.name}: dettagli`}>
+          {g.members.map((m) => {
+            // con l'account il membro ha una vetrina: il tocco porta lì, le azioni stanno nel "…"
+            const face = (
+              <>
                 <MemberFace name={m.name} character={m.character} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 font-semibold">
@@ -188,10 +190,36 @@ export default function GroupPage() {
                     </span>
                   )}
                 </span>
-                <ChevronRight size={18} className="shrink-0 text-white/25" />
-              </button>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={m.id} className="flex items-center">
+                {m.profileId ? (
+                  <>
+                    <Link
+                      href={`/compagnie/${g.id}/vetrina/${m.id}`}
+                      className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-3 text-left hover:bg-white/5"
+                      title="Vetrina degli obiettivi"
+                    >
+                      {face}
+                    </Link>
+                    <button
+                      onClick={() => setSelected(m)}
+                      className="mr-1 shrink-0 rounded-full p-2.5 text-white/45 hover:bg-white/10 hover:text-white"
+                      aria-label={`${m.name}: dettagli e azioni`}
+                    >
+                      <Ellipsis size={18} />
+                    </button>
+                  </>
+                ) : (
+                  <button onClick={() => setSelected(m)} className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-white/5" aria-label={`${m.name}: dettagli`}>
+                    {face}
+                    <ChevronRight size={18} className="shrink-0 text-white/25" />
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
         <Button
           variant="secondary"
@@ -353,9 +381,7 @@ async function lastNicknames(gameId: string): Promise<Record<string, Nickname>> 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/compagnie" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Compagnie
-      </Link>
+      <BackLink fallback="/compagnie" />
       {typeof children === "string" ? <p className="text-white/50">{children}</p> : children}
     </main>
   );

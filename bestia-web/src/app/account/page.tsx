@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { Archive, BarChart3, ChevronLeft, KeyRound, LogOut, PackageOpen, Pencil, Trash2, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BarChart3, ChevronRight, KeyRound, LogOut, Pencil, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountError, MIN_PASSWORD, passwordProblem, usernameProblem, type Account, type AccountService } from "@/lib/account";
 import { restartApp, useAccount } from "@/lib/useAccount";
 import { isEmpty } from "@/lib/avatar/catalog";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
 import { editorAccess, useCollection } from "@/lib/avatar/collection";
-import { progressOf } from "@/lib/avatar/packs";
+import { getHistory } from "@/lib/history";
+import { formatCents } from "@/engine";
 import { Button, Sheet } from "@/components/Sheet";
 import { Character, CROPS } from "@/components/Character";
 import { CharacterEditor } from "@/components/CharacterEditor";
@@ -27,10 +28,7 @@ export default function AccountPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Partite
-      </Link>
-      <h1 className="mb-6 text-3xl font-black">Il tuo account</h1>
+      <h1 className="mb-6 text-3xl font-black">Profilo</h1>
 
       {!accounts ? (
         <p className="text-white/60">Gli account funzionano solo con il backend online (Supabase). Ora le partite sono salvate su questo dispositivo.</p>
@@ -217,9 +215,6 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
   const router = useRouter();
   const collection = useCollection();
   const access = editorAccess(collection, true);
-  const album = collection.status === "ready" ? progressOf(collection.collection.owned) : null;
-  const duplicates = collection.status === "ready" ? collection.collection.duplicates?.length : undefined;
-  const news = collection.status === "ready" ? (collection.collection.tradesNews ?? 0) : 0;
   const show = (text: string, kind: ToastMessage["kind"]) => setToast({ text, kind, id: Date.now() });
 
   function openCharacter() {
@@ -250,27 +245,16 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
         </div>
       </section>
 
+      <CareerStrip />
+
       <ul className="mt-5 divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
-        <Row icon={<Pencil size={18} />} label="Nome al tavolo" detail={name} onClick={() => setEditingName(true)} />
         <Row icon={<UserRound size={18} />} label="Personaggio" onClick={openCharacter} />
         <Row icon={<BarChart3 size={18} />} label="Statistiche e rivalità" onClick={() => router.push("/statistiche")} />
-        {collection.status !== "off" && (
-          <>
-            <Row icon={<PackageOpen size={18} />} label="Bustine" onClick={() => router.push("/bustine")} />
-            <Row
-              icon={<Archive size={18} />}
-              label="Armadietto"
-              detail={
-                news > 0
-                  ? `${news} ${news === 1 ? "scambio fatto!" : "scambi fatti!"}`
-                  : album
-                    ? `${album.owned}/${album.total}${duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}`
-                    : undefined
-              }
-              onClick={() => router.push(news > 0 ? "/armadietto?tab=scambi" : "/armadietto")}
-            />
-          </>
-        )}
+      </ul>
+
+      <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Impostazioni</h2>
+      <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
+        <Row icon={<Pencil size={18} />} label="Nome al tavolo" detail={name} onClick={() => setEditingName(true)} />
         <Row icon={<KeyRound size={18} />} label="Cambia password" onClick={() => setChangingPassword(true)} />
         <Row
           icon={<LogOut size={18} />}
@@ -353,6 +337,56 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
       <Toast toast={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/** Partite giocate, in attivo e saldo totale (dallo storico): un tocco porta all'elenco. */
+function CareerStrip() {
+  const [totals, setTotals] = useState<{ played: number; won: number; total: number } | null>(null);
+  useEffect(() => {
+    const history = getHistory();
+    if (!history) return;
+    let alive = true;
+    history.myHistory().then(
+      (list) => {
+        if (!alive) return;
+        const played = list.filter((g) => g.myBalanceCents !== null);
+        setTotals({
+          played: played.length,
+          won: played.filter((g) => (g.myBalanceCents ?? 0) > 0).length,
+          total: played.reduce((sum, g) => sum + (g.myBalanceCents ?? 0), 0),
+        });
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!totals || totals.played === 0) return null;
+  const tone = totals.total > 0 ? "text-gain" : totals.total < 0 ? "text-loss" : "";
+  return (
+    <Link
+      href="/storico"
+      className="mt-3 flex items-center gap-2 rounded-2xl bg-night-800 p-2 pr-3 ring-1 ring-white/5 hover:bg-night-700"
+      aria-label={`Le tue partite: ${totals.played} giocate, ${totals.won} in attivo, saldo ${formatCents(totals.total, { signed: true })}`}
+    >
+      <span className="grid flex-1 grid-cols-3 gap-2 text-center">
+        <Stat label="Giocate" value={String(totals.played)} />
+        <Stat label="In attivo" value={String(totals.won)} />
+        <Stat label="Saldo" value={formatCents(totals.total, { signed: true })} tone={tone} />
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-white/30" />
+    </Link>
+  );
+}
+
+function Stat({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
+  return (
+    <span className="rounded-xl bg-night-900/60 px-1 py-2">
+      <span className={`tabular block text-lg font-black ${tone}`}>{value}</span>
+      <span className="block text-[11px] uppercase tracking-wider text-white/45">{label}</span>
+    </span>
   );
 }
 
