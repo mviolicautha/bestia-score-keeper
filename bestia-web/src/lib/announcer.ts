@@ -47,7 +47,7 @@ export function spoken(text: string): string {
 
 /**
  * Le frasi da dire per un momento, in ordine (la voce fa una piccola pausa tra l'una e l'altra).
- * Vuoto se non c'è niente da annunciare.
+ * Vuoto per mano passata e piatto diviso: lì non si annuncia niente.
  */
 export function announcement(m: Moment): string[] {
   const seed = m.key;
@@ -69,10 +69,8 @@ export function announcement(m: Moment): string[] {
     if (m.big) return ["Piatto d'oro!", pick([`${who} si porta a casa ${euroWords(cents)}!`, `${euroWords(cents)} per ${who}!`], seed)];
     return [pick([`Vince ${who}!`, `Piatto a ${who}!`, `Prende tutto ${who}!`], seed), `${euroWords(cents)}.`];
   }
-  if (m.kind === "pass") return [m.dealer ? `Mano passata. Carte a ${m.dealer}.` : "Mano passata."];
-  // piatto diviso
-  const n = m.hands.length;
-  return n > 0 ? [`Piatto diviso: ${n} mani da ${euroWords(m.hands[0] ?? 0)}.`] : ["Piatto diviso."];
+  // mano passata e piatto diviso: niente voce, bastano suono e scritta
+  return [];
 }
 
 // --- la voce ------------------------------------------------------------------------------------

@@ -54,9 +54,9 @@ describe("announcement", () => {
     expect(split).toEqual(["Anna e Bruno si dividono 12 euro."]);
   });
 
-  it("mano passata e piatto diviso", () => {
-    expect(announcement({ kind: "pass", key: 0, dealer: "Marco" })).toEqual(["Mano passata. Carte a Marco."]);
-    expect(announcement({ kind: "split", key: 0, hands: [400, 400, 400] })).toEqual(["Piatto diviso: 3 mani da 4 euro."]);
+  it("mano passata e piatto diviso: silenzio", () => {
+    expect(announcement({ kind: "pass", key: 0, dealer: "Marco" })).toEqual([]);
+    expect(announcement({ kind: "split", key: 0, hands: [400, 400, 400] })).toEqual([]);
   });
 
   it("la stessa mano dice sempre la stessa frase", () => {
