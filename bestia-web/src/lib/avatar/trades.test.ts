@@ -4,7 +4,10 @@ import { describe, expect, it } from "vitest";
 import { collectibles, RARITY } from "./packs";
 import { acceptability, ago, freeDuplicates, offerable, sortOffers, TRADE, wantable, type TradeOffer } from "./trades";
 
-const sql = readFileSync(join(__dirname, "../../../supabase/migrations/0016_scambi.sql"), "utf8");
+const migration = (name: string) => readFileSync(join(__dirname, "../../../supabase/migrations", name), "utf8");
+const sql = migration("0016_scambi.sql");
+/** Il prezzo vale l'ultima versione di create_trade_offer. */
+const priceSql = migration("0017_regalo_scambi.sql");
 
 const [W, A, B, C] = collectibles.map((i) => i.id);
 const offer = (o: Partial<TradeOffer>): TradeOffer => ({
@@ -25,8 +28,8 @@ const offer = (o: Partial<TradeOffer>): TradeOffer => ({
 
 describe("scambi", () => {
   it("prezzo e limiti sono quelli del database", () => {
-    expect(sql).toContain(`if w.coins < ${TRADE.price} then raise exception 'not_enough_coins'`);
-    expect(sql).toContain(`set coins = coins - ${TRADE.price} where`);
+    expect(priceSql).toContain(`if w.coins < ${TRADE.price} then raise exception 'not_enough_coins'`);
+    expect(priceSql).toContain(`set coins = coins - ${TRADE.price} where`);
     expect(sql).toContain(`status = 'open') >= ${TRADE.maxOffers} then`);
     expect(sql).toContain(`cardinality(v_ids) not between 1 and ${TRADE.maxOptions} then`);
     expect(RARITY[W]).toBeDefined();
