@@ -1,0 +1,175 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Check, Megaphone, MegaphoneOff, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { usePref } from "@/lib/prefs";
+import { isUnlocked, play, unlock } from "@/lib/sounds";
+import { GOOD_VOICE, say, shortVoiceName, stopVoice, unlockVoice, useItalianVoices, voiceScore, voiceSupported } from "@/lib/announcer";
+
+/**
+ * L'audio della TV: suoni dei momenti e annunciatore, scelti una volta su questo dispositivo.
+ * Il browser fa partire l'audio solo dopo un tocco, quindi "attivo" vuol dire anche sbloccato.
+ */
+export function useTvAudio() {
+  const [soundPref, setSoundPref] = usePref("tv-suoni", "off", ["on", "off"] as const);
+  const [unlocked, setUnlocked] = useState(false);
+  const soundOn = soundPref === "on" && (unlocked || isUnlocked());
+  // l'annunciatore parla solo con i suoni attivi, ma si può zittire a parte
+  const [voicePref, setVoicePref] = usePref("tv-voce", "on", ["on", "off"] as const);
+  const canSpeak = voiceSupported();
+  const voiceOn = soundOn && voicePref === "on" && canSpeak;
+  // la voce: quella scelta, o la migliore italiana del dispositivo
+  const voices = useItalianVoices();
+  const [voiceName, setVoiceName] = usePref("tv-voce-nome", "", ["", ...voices.map((v) => v.name)]);
+  const voice = voices.find((v) => v.name === voiceName) ?? voices[0] ?? null;
+
+  /** Accende tutto l'audio (da chiamare dentro un clic). */
+  async function enable() {
+    unlockVoice();
+    const ok = await unlock();
+    setUnlocked(ok);
+    setSoundPref("on");
+    if (ok) play("win");
+  }
+  function disable() {
+    stopVoice();
+    setSoundPref("off");
+  }
+  function setVoiceOn(on: boolean) {
+    if (!on) {
+      stopVoice();
+      return setVoicePref("off");
+    }
+    unlockVoice();
+    setVoicePref("on");
+    say(["Annunciatore pronto!"], voice?.name);
+  }
+  function chooseVoice(name: string) {
+    setVoiceName(name);
+    say([`Ciao, sono ${shortVoiceName(name)}.`], name);
+  }
+
+  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, enable, disable, setVoiceOn, chooseVoice };
+}
+
+export type TvAudio = ReturnType<typeof useTvAudio>;
+
+const chip = "flex items-center gap-[0.4em] rounded-full px-[0.9em] py-[0.35em] text-[0.8em] font-bold ring-1 transition";
+
+/**
+ * Nell'intestazione della TV: con l'audio spento il pulsante per attivarlo, altrimenti "Audio" che
+ * apre le impostazioni (voce, annunciatore, spegnere tutto).
+ */
+export function TvAudioButton({ audio }: { audio: TvAudio }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // si chiude toccando fuori o con Esc (anche dal telecomando)
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => box.current && !box.current.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (!audio.soundOn) {
+    return (
+      <button onClick={() => void audio.enable()} className={`${chip} bg-gold-400/15 text-gold-400 ring-gold-400/40`} aria-pressed={false}>
+        <VolumeX className="h-[1.1em] w-[1.1em]" />
+        {audio.soundPref === "on" ? "Tocca per i suoni" : "Attiva i suoni"}
+      </button>
+    );
+  }
+
+  const { voice } = audio;
+  return (
+    <div ref={box} className="relative">
+      <button onClick={() => setOpen((o) => !o)} className={`${chip} bg-night-800 text-white/70 ring-white/10`} aria-expanded={open} aria-haspopup="dialog">
+        <Volume2 className="h-[1.1em] w-[1.1em]" />
+        Audio
+        {audio.voiceOn && voice ? <span className="font-semibold text-white/45">· voce {shortVoiceName(voice.name)}</span> : null}
+        <Settings2 className="h-[1em] w-[1em] text-white/40" />
+      </button>
+
+      {open && (
+        <div role="dialog" aria-label="Impostazioni audio" className="absolute right-0 top-[calc(100%+0.5em)] z-40 w-[22em] rounded-[1em] bg-night-800 p-[1em] text-[0.8em] shadow-2xl ring-1 ring-white/10">
+          <div className="mb-[0.8em] flex items-center justify-between">
+            <p className="text-[1.1em] font-black">Audio</p>
+            <button onClick={() => setOpen(false)} className="rounded-full p-[0.2em] text-white/50 hover:text-white" aria-label="Chiudi">
+              <X className="h-[1.2em] w-[1.2em]" />
+            </button>
+          </div>
+
+          {audio.canSpeak && (
+            <>
+              <button
+                onClick={() => audio.setVoiceOn(!audio.voiceOn)}
+                className="flex w-full items-center gap-[0.6em] rounded-[0.7em] px-[0.7em] py-[0.5em] text-left hover:bg-white/5"
+                role="switch"
+                aria-checked={audio.voiceOn}
+              >
+                {audio.voiceOn ? <Megaphone className="h-[1.2em] w-[1.2em] text-gold-400" /> : <MegaphoneOff className="h-[1.2em] w-[1.2em] text-white/40" />}
+                <span className="flex-1">
+                  <span className="block font-bold">Annunciatore</span>
+                  <span className="block text-[0.85em] text-white/50">Dice i nomi e legge le prese in giro</span>
+                </span>
+                <Toggle on={audio.voiceOn} />
+              </button>
+
+              <p className="mt-[0.8em] px-[0.7em] text-[0.75em] font-bold uppercase tracking-[0.15em] text-white/40">Voce</p>
+              {audio.voices.length === 0 ? (
+                <p className="px-[0.7em] py-[0.4em] text-white/60">Nessuna voce italiana su questo dispositivo: apri la TV con Edge.</p>
+              ) : (
+                <ul className={`mt-[0.2em] max-h-[12em] overflow-y-auto ${audio.voiceOn ? "" : "pointer-events-none opacity-40"}`}>
+                  {audio.voices.map((v) => {
+                    const chosen = v.name === voice?.name;
+                    return (
+                      <li key={v.name}>
+                        <button
+                          onClick={() => audio.chooseVoice(v.name)}
+                          title={v.name}
+                          className="flex w-full items-center gap-[0.6em] rounded-[0.7em] px-[0.7em] py-[0.4em] text-left hover:bg-white/5"
+                          aria-pressed={chosen}
+                          disabled={!audio.voiceOn}
+                        >
+                          <Check className={`h-[1.1em] w-[1.1em] ${chosen ? "text-gold-400" : "invisible"}`} />
+                          <span className="flex-1 font-semibold">{shortVoiceName(v.name)}</span>
+                          <span className="text-[0.85em] text-white/40">{voiceScore(v) >= GOOD_VOICE ? "naturale" : "base"}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              {voice && voiceScore(voice) < GOOD_VOICE && <p className="mt-[0.4em] px-[0.7em] text-[0.85em] text-white/50">Qui ci sono solo voci base: con Edge sono molto migliori.</p>}
+            </>
+          )}
+
+          <button
+            onClick={() => {
+              setOpen(false);
+              audio.disable();
+            }}
+            className="mt-[1em] flex w-full items-center justify-center gap-[0.5em] rounded-[0.7em] bg-white/5 py-[0.6em] font-bold text-white/80 ring-1 ring-white/10 hover:bg-white/10"
+          >
+            <VolumeX className="h-[1.1em] w-[1.1em]" />
+            Disattiva tutto l&apos;audio
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Toggle({ on }: { on: boolean }) {
+  return (
+    <span className={`relative h-[1.3em] w-[2.3em] shrink-0 rounded-full transition ${on ? "bg-gold-400" : "bg-white/15"}`} aria-hidden>
+      <span className={`absolute top-[0.15em] h-[1em] w-[1em] rounded-full bg-white shadow transition-all ${on ? "left-[1.15em]" : "left-[0.15em]"}`} />
+    </span>
+  );
+}
