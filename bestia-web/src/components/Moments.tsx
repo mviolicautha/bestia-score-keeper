@@ -5,21 +5,24 @@ import type { GameState, HistoryEntry } from "@/engine";
 import { momentAt, type Moment, type Share } from "@/lib/moments";
 import { money } from "@/lib/report";
 import { play } from "@/lib/sounds";
+import { announcement, say, type VoiceOptions } from "@/lib/announcer";
 import { useCharacterLookup } from "@/lib/avatar/overrides";
 import { BestiaScene, SCENE_MS, sceneFor, sceneSound, type Mood, type SceneId } from "./BestiaScene";
 
 const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200, split: 3200 } as const;
 /** Con la presa in giro la bestia resta più a lungo: la frase arriva dopo e va letta. */
 const TAUNT_MS = 5500;
+/** L'annunciatore parla appena dopo l'inizio del suono, così non si sovrappone al primo colpo. */
+const VOICE_DELAY_MS = 350;
 /** Al massimo tante scenette affiancate (gli altri perdenti restano solo nel testo). */
 const MAX_SCENES = 3;
 
 /**
  * Sulla TV: quando arriva una nuova mano mostra per qualche secondo il momento a tutto schermo
- * (bestia, vincita, piatto d'oro, mano passata) e, se attivi, suona. Non festeggia le mani già
- * giocate all'apertura della pagina, né gli annullamenti.
+ * (bestia, vincita, piatto d'oro, mano passata) e, se attivi, suona e l'annunciatore dice i nomi
+ * (`voice`, null se zitto). Non festeggia le mani già giocate all'apertura della pagina, né gli annullamenti.
  */
-export function Moments({ state, history, sound }: { state: GameState; history: HistoryEntry[]; sound: boolean }) {
+export function Moments({ state, history, sound, voice = null }: { state: GameState; history: HistoryEntry[]; sound: boolean; voice?: VoiceOptions | null }) {
   const [seen, setSeen] = useState(history.length);
   const [moment, setMoment] = useState<Moment | null>(null);
   // stato aggiornato durante il rendering (non in un effetto): una nuova mano accende il momento
@@ -29,7 +32,7 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
   }
 
   if (!moment) return null;
-  return <MomentPlayer key={moment.key} moment={moment} sound={sound} onDone={() => setMoment(null)} />;
+  return <MomentPlayer key={moment.key} moment={moment} sound={sound} voice={voice} onDone={() => setMoment(null)} />;
 }
 
 /** La scenetta che decide suono e durata: la prima tra chi va in bestia (o tra chi vince). */
@@ -47,16 +50,21 @@ export function momentLength(m: Moment, scene: SceneId | null): number {
 }
 
 /**
- * Un momento dall'inizio alla fine: suona (se `sound`), resta a schermo per la sua durata e poi
- * chiama `onDone`. Usato dalla TV e dalla pagina di prova /testadmin.
+ * Un momento dall'inizio alla fine: suona (se `sound`), fa parlare l'annunciatore (se `voice`),
+ * resta a schermo per la sua durata e poi chiama `onDone`. Usato dalla TV e da /testadmin.
  */
-export function MomentPlayer({ moment, sound, onDone }: { moment: Moment; sound: boolean; onDone: () => void }) {
+export function MomentPlayer({ moment, sound, voice = null, onDone }: { moment: Moment; sound: boolean; voice?: VoiceOptions | null; onDone: () => void }) {
   const scene = useLeadScene(moment);
   const ms = momentLength(moment, scene);
   useEffect(() => {
     if (sound) play(scene ? sceneSound(scene) : moment.kind === "win" ? (moment.big ? "big" : "win") : moment.kind === "split" ? "pass" : moment.kind);
+    // la voce può finire dopo il momento: la ferma solo il momento successivo (say interrompe)
+    const v = voice ? setTimeout(() => say(announcement(moment, voice), voice.name), VOICE_DELAY_MS) : undefined;
     const t = setTimeout(onDone, ms);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(v);
+    };
     // un momento suona una volta sola: tutto letto quando arriva (un nuovo momento rimonta il componente)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

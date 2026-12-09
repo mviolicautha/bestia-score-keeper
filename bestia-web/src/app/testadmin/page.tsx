@@ -8,6 +8,7 @@ import { CharacterOverrides } from "@/lib/avatar/overrides";
 import { characterKey } from "@/lib/avatar/store";
 import { momentAt, type Moment } from "@/lib/moments";
 import { unlock } from "@/lib/sounds";
+import { GOOD_VOICE, unlockVoice, useItalianVoices, voiceScore } from "@/lib/announcer";
 import { buildScenario, SCENARIOS } from "@/lib/testScenarios";
 import { Character, CROPS } from "@/components/Character";
 import { MomentPlayer, momentLength, useLeadScene } from "@/components/Moments";
@@ -46,6 +47,10 @@ export default function TestAdminPage() {
   const [customOn, setCustomOn] = useState(false);
   const [custom, setCustom] = useState("");
   const [sound, setSound] = useState(true);
+  const [voice, setVoice] = useState(true);
+  const voices = useItalianVoices();
+  const [voiceName, setVoiceName] = useState("");
+  const [short, setShort] = useState(false);
   const [run, setRun] = useState<{ n: number; moment: Moment } | null>(null);
 
   const heroName = name.trim() || "Dario";
@@ -69,6 +74,7 @@ export default function TestAdminPage() {
 
   const play = async () => {
     if (!shown) return;
+    if (voice) unlockVoice();
     if (sound) await unlock();
     setRun((r) => ({ n: (r?.n ?? 0) + 1, moment: { ...shown, key: (r?.n ?? 0) + 1 } }));
   };
@@ -159,6 +165,27 @@ export default function TestAdminPage() {
             <input type="checkbox" checked={sound} onChange={(e) => setSound(e.target.checked)} className="size-4 accent-gold-400" />
             Suono
           </label>
+          <label className="flex items-center gap-2 text-sm text-white/70">
+            <input type="checkbox" checked={voice} onChange={(e) => setVoice(e.target.checked)} className="size-4 accent-gold-400" />
+            Annunciatore (dice i nomi)
+          </label>
+          {voice && (
+            <label className="flex items-center gap-2 pl-6 text-sm text-white/70">
+              <input type="checkbox" checked={short} onChange={(e) => setShort(e.target.checked)} className="size-4 accent-gold-400" />
+              Frasi brevi («Bestia per Dario!»)
+            </label>
+          )}
+          {voice && (
+            <select value={voiceName} onChange={(e) => setVoiceName(e.target.value)} className="w-full rounded-xl bg-night-800 px-3 py-2 text-sm ring-1 ring-white/10">
+              <option value="">La migliore disponibile{voices[0] ? ` (${voices[0].name})` : ""}</option>
+              {voices.map((v) => (
+                <option key={v.name} value={v.name}>
+                  {v.name}
+                  {voiceScore(v) < GOOD_VOICE ? " · base" : ""}
+                </option>
+              ))}
+            </select>
+          )}
 
           <div>
             <button type="button" onClick={play} disabled={!shown} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gold-400 py-4 text-lg font-black text-night-950 active:scale-[0.99] disabled:opacity-40">
@@ -173,7 +200,7 @@ export default function TestAdminPage() {
       {run && (
         // stessa grandezza del testo della pagina TV
         <div className="text-[clamp(14px,1.6vw,40px)]">
-          <MomentPlayer key={run.n} moment={run.moment} sound={sound} onDone={() => setRun(null)} />
+          <MomentPlayer key={run.n} moment={run.moment} sound={sound} voice={voice ? { name: voiceName || undefined, short } : null} onDone={() => setRun(null)} />
         </div>
       )}
     </CharacterOverrides>
