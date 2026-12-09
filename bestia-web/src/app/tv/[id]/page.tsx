@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowRight, Volume2, VolumeX } from "lucide-react";
+import { ArrowRight, Megaphone, MegaphoneOff, Volume2, VolumeX } from "lucide-react";
 import { formatCents, simplifyDebts, type HistoryEntry, type PlayerId } from "@/engine";
 import { useGame } from "@/lib/useGame";
 import { HistoryList } from "@/components/HistoryList";
@@ -13,6 +13,7 @@ import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
 import { getOnline } from "@/lib/online";
 import { usePref } from "@/lib/prefs";
 import { isUnlocked, play, unlock } from "@/lib/sounds";
+import { GOOD_VOICE, say, shortVoiceName, stopVoice, unlockVoice, useItalianVoices, voiceScore, voiceSupported } from "@/lib/announcer";
 import { Moments } from "@/components/Moments";
 import { FactCard, TvCarousel, type Slide } from "@/components/TvCarousel";
 import { tvFacts, STREAK_MIN } from "@/lib/tvFacts";
@@ -31,8 +32,22 @@ export default function TvPage() {
   const [soundPref, setSoundPref] = usePref("tv-suoni", "off", ["on", "off"] as const);
   const [unlocked, setUnlocked] = useState(false);
   const soundOn = soundPref === "on" && (unlocked || isUnlocked());
+  // l'annunciatore che dice i nomi: parla solo con i suoni attivi, ma si può zittire a parte
+  const [voicePref, setVoicePref] = usePref("tv-voce", "on", ["on", "off"] as const);
+  const voiceOn = soundOn && voicePref === "on" && voiceSupported();
+  // la voce: la migliore italiana del dispositivo, oppure quella scelta toccando il nome
+  const voices = useItalianVoices();
+  const [voiceName, setVoiceName] = usePref("tv-voce-nome", "", ["", ...voices.map((v) => v.name)]);
+  const voice = voices.find((v) => v.name === voiceName) ?? voices[0];
+  function nextVoice() {
+    if (voices.length === 0) return;
+    const next = voices[(voices.indexOf(voice!) + 1) % voices.length];
+    setVoiceName(next.name);
+    say([`Ciao, sono ${shortVoiceName(next.name)}.`], next.name);
+  }
   async function toggleSound() {
     if (soundPref === "on" && soundOn) return setSoundPref("off");
+    unlockVoice();
     const ok = await unlock();
     setUnlocked(ok);
     setSoundPref("on");
@@ -120,18 +135,54 @@ export default function TvPage() {
             {ended ? "Partita terminata" : `Fa le carte ${dealer}`} · {state.handsPlayed} mani giocate
           </p>
         </div>
-        <button
-          onClick={() => void toggleSound()}
-          className={`flex items-center gap-[0.4em] rounded-full px-[0.9em] py-[0.35em] text-[0.8em] font-bold ring-1 transition ${
-            soundOn ? "bg-night-800 text-white/70 ring-white/10" : "bg-gold-400/15 text-gold-400 ring-gold-400/40"
-          }`}
-          aria-pressed={soundOn}
-        >
-          {soundOn ? <Volume2 className="h-[1.1em] w-[1.1em]" /> : <VolumeX className="h-[1.1em] w-[1.1em]" />}
-          {soundOn ? "Suoni attivi" : soundPref === "on" ? "Tocca per i suoni" : "Attiva i suoni"}
-        </button>
+        <div className="flex items-center gap-[0.5em]">
+          <button
+            onClick={() => void toggleSound()}
+            className={`flex items-center gap-[0.4em] rounded-full px-[0.9em] py-[0.35em] text-[0.8em] font-bold ring-1 transition ${
+              soundOn ? "bg-night-800 text-white/70 ring-white/10" : "bg-gold-400/15 text-gold-400 ring-gold-400/40"
+            }`}
+            aria-pressed={soundOn}
+          >
+            {soundOn ? <Volume2 className="h-[1.1em] w-[1.1em]" /> : <VolumeX className="h-[1.1em] w-[1.1em]" />}
+            {soundOn ? "Suoni attivi" : soundPref === "on" ? "Tocca per i suoni" : "Attiva i suoni"}
+          </button>
+          {soundOn && voiceSupported() && (
+            <button
+              onClick={() => {
+                if (voiceOn) {
+                  stopVoice();
+                  setVoicePref("off");
+                } else {
+                  unlockVoice();
+                  setVoicePref("on");
+                  say(["Annunciatore pronto!"], voice?.name);
+                }
+              }}
+              className="flex items-center gap-[0.4em] rounded-full bg-night-800 px-[0.9em] py-[0.35em] text-[0.8em] font-bold text-white/70 ring-1 ring-white/10 transition"
+              aria-pressed={voiceOn}
+            >
+              {voiceOn ? <Megaphone className="h-[1.1em] w-[1.1em]" /> : <MegaphoneOff className="h-[1.1em] w-[1.1em]" />}
+              {voiceOn ? "Annunciatore" : "Annunciatore spento"}
+            </button>
+          )}
+          {voiceOn && (
+            // tocca per cambiare voce; se il dispositivo ha solo voci robotiche, consiglia Edge
+            <button
+              onClick={nextVoice}
+              disabled={voices.length < 2}
+              title={voice?.name}
+              className="rounded-full px-[0.9em] py-[0.35em] text-[0.7em] font-semibold text-white/50 ring-1 ring-white/10 transition enabled:hover:text-white/80"
+            >
+              {!voice
+                ? "Nessuna voce italiana · apri la TV con Edge"
+                : voiceScore(voice) < GOOD_VOICE
+                  ? `Voce ${shortVoiceName(voice.name)} (base) · con Edge è molto meglio`
+                  : `Voce: ${shortVoiceName(voice.name)}`}
+            </button>
+          )}
+        </div>
       </header>
-      <Moments state={state} history={game.history} sound={soundOn} />
+      <Moments state={state} history={game.history} sound={soundOn} voice={voiceOn} voiceName={voice?.name} />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[1.3fr_1fr] gap-[2vh] landscape:grid-cols-[1.7fr_1fr] landscape:grid-rows-1 landscape:gap-[2vw]">
         {/* Il tavolo occupa lo spazio disponibile mantenendo le proporzioni. */}
