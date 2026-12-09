@@ -18,6 +18,7 @@ export type Rarity = "comune" | "rara" | "epica" | "leggendaria";
 export const RARITIES: Rarity[] = ["comune", "rara", "epica", "leggendaria"];
 
 export const RARITY_INFO: Record<Rarity, { label: string; color: string; glow: string; refund: number; weight: number }> = {
+  // refund: gettoni di un doppione scartato (duplicate_value in 0015_doppioni.sql)
   comune: { label: "Comune", color: "#9fb0d4", glow: "rgba(159,176,212,0.55)", refund: 10, weight: 62 },
   rara: { label: "Rara", color: "#4fa8ff", glow: "rgba(79,168,255,0.7)", refund: 25, weight: 27 },
   epica: { label: "Epica", color: "#c06cff", glow: "rgba(192,108,255,0.8)", refund: 60, weight: 9 },
@@ -110,10 +111,34 @@ export const REWARDS = {
 export interface PackCard {
   id: string;
   rarity: Rarity;
-  /** false se lo avevi già: diventa gettoni. */
+  /** false se lo avevi già. */
   isNew: boolean;
+  /** Gettoni dati subito (i doppioni prima di 0015_doppioni.sql). */
   coins: number;
+  /** Il doppione finito nell'armadietto (da 0015_doppioni.sql): si può tenere o scartare. */
+  dupId?: number;
+  /** Gettoni che vale scartarlo. */
+  value?: number;
 }
+
+/** Un doppione nell'armadietto (una copia). */
+export interface Duplicate {
+  id: number;
+  itemId: string;
+}
+
+/** I doppioni raggruppati per pezzo, dal più raro; dentro ogni gruppo le copie dalla più vecchia. */
+export function groupDuplicates(dups: readonly Duplicate[]): { itemId: string; rarity: Rarity; ids: number[] }[] {
+  const byItem = new Map<string, number[]>();
+  for (const d of dups) byItem.set(d.itemId, [...(byItem.get(d.itemId) ?? []), d.id]);
+  const order = new Map(collectibles.map((c, i) => [c.id, i]));
+  return [...byItem]
+    .map(([itemId, ids]) => ({ itemId, rarity: rarityOf(itemId), ids }))
+    .sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity) || (order.get(a.itemId) ?? 1e9) - (order.get(b.itemId) ?? 1e9));
+}
+
+/** Gettoni che valgono questi doppioni scartati. */
+export const discardValue = (itemIds: readonly string[]) => itemIds.reduce((sum, id) => sum + RARITY_INFO[rarityOf(id)].refund, 0);
 
 /** La rarità migliore tra i pezzi (per il colore della luce quando si strappa la bustina). */
 export function bestRarity(cards: Pick<PackCard, "rarity">[]): Rarity {

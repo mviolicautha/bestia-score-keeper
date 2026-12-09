@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { BarChart3, ChevronLeft, KeyRound, LogOut, PackageOpen, Pencil, Trash2, UserRound } from "lucide-react";
+import { Archive, BarChart3, ChevronLeft, KeyRound, LogOut, PackageOpen, Pencil, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountError, MIN_PASSWORD, passwordProblem, usernameProblem, type Account, type AccountService } from "@/lib/account";
 import { restartApp, useAccount } from "@/lib/useAccount";
@@ -218,6 +218,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
   const collection = useCollection();
   const access = editorAccess(collection, true);
   const album = collection.status === "ready" ? progressOf(collection.collection.owned) : null;
+  const duplicates = collection.status === "ready" ? collection.collection.duplicates?.length : undefined;
   const show = (text: string, kind: ToastMessage["kind"]) => setToast({ text, kind, id: Date.now() });
 
   function openCharacter() {
@@ -253,12 +254,15 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
         <Row icon={<UserRound size={18} />} label="Personaggio" onClick={openCharacter} />
         <Row icon={<BarChart3 size={18} />} label="Statistiche e rivalità" onClick={() => router.push("/statistiche")} />
         {collection.status !== "off" && (
-          <Row
-            icon={<PackageOpen size={18} />}
-            label="Bustine e album"
-            detail={album ? `${album.owned}/${album.total}` : undefined}
-            onClick={() => router.push("/bustine")}
-          />
+          <>
+            <Row icon={<PackageOpen size={18} />} label="Bustine" onClick={() => router.push("/bustine")} />
+            <Row
+              icon={<Archive size={18} />}
+              label="Armadietto"
+              detail={album ? `${album.owned}/${album.total}${duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}` : undefined}
+              onClick={() => router.push("/armadietto")}
+            />
+          </>
         )}
         <Row icon={<KeyRound size={18} />} label="Cambia password" onClick={() => setChangingPassword(true)} />
         <Row
