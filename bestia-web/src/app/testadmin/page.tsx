@@ -11,8 +11,7 @@ import { unlock } from "@/lib/sounds";
 import { buildScenario, SCENARIOS } from "@/lib/testScenarios";
 import { Character, CROPS } from "@/components/Character";
 import { MomentPlayer, momentLength, useLeadScene } from "@/components/Moments";
-import { BY_BACK } from "@/components/bestia/scenes";
-import { WIN_BY_BACK } from "@/components/bestia/scenes-win";
+import { BY_BACK, WIN_BY_BACK } from "@/components/bestia/scenes";
 
 /**
  * Pagina di prova (non linkata): mostra i momenti della TV con serate finte, per vedere scenette,

@@ -32,7 +32,16 @@ export type SceneSound =
   | "uomo_alto"
   | "ragazzi"
   | "presidente"
-  | "ammoscia";
+  | "ammoscia"
+  | "cinghiale"
+  | "sei_sette"
+  | "miniera"
+  | "ragazza"
+  | "vulcano"
+  | "nuvola"
+  | "bilancia"
+  | "nave"
+  | "flebo";
 
 /** Suoni delle scenette della vittoria (scenes-win.tsx). */
 export type WinSound =
@@ -63,7 +72,16 @@ export type WinSound =
   | "v_presidente"
   | "v_uomo_alto"
   | "v_fiero"
-  | "v_ragazzi";
+  | "v_ragazzi"
+  | "v_cinghiale"
+  | "v_sei_sette"
+  | "v_miniera"
+  | "v_ragazza"
+  | "v_vulcano"
+  | "v_nuvola"
+  | "v_bilancia"
+  | "v_nave"
+  | "v_flebo";
 
 /** Suoni delle bustine. */
 export type PackSound = "shake" | "rip" | "flip" | "rare" | "epic" | "legendary" | "coins";
@@ -288,6 +306,52 @@ function winSound(c: AudioContext, out: AudioNode, kind: WinSound) {
       });
       arp(c, out, TADA, { at: 1.7 });
       break;
+    case "v_cinghiale":
+      // grugniti felici
+      [0.4, 0.58, 1.0, 1.18].forEach((at, i) => tone(c, out, { from: 320 - (i % 2) * 40, to: 210, type: "sawtooth", at, dur: 0.13, gain: 0.07 }));
+      arp(c, out, TADA, { at: 1.3 });
+      break;
+    case "v_sei_sette":
+      for (let i = 0; i < 8; i++) tone(c, out, { from: i % 2 ? 660 : 440, to: i % 2 ? 990 : 660, type: "sine", at: 0.2 + i * 0.3, dur: 0.16, gain: 0.08 });
+      arp(c, out, TADA, { at: 1.1 });
+      break;
+    case "v_miniera":
+      [0.3, 0.45].forEach((at) => tone(c, out, { from: 2637, type: "square", at, dur: 0.08, gain: 0.05 }));
+      for (let i = 0; i < 10; i++) tone(c, out, { from: 1568 + (i % 4) * 260, type: "square", at: 0.4 + i * 0.11, dur: 0.08, gain: 0.04 });
+      arp(c, out, TADA, { at: 1.0 });
+      break;
+    case "v_ragazza":
+      noise(c, out, { at: 0.95, dur: 0.05, freq: 2500, gain: 0.3 });
+      tone(c, out, { from: 700, to: 1500, type: "sine", at: 0.95, dur: 0.1, gain: 0.12 });
+      arp(c, out, [1047, 1319, 1568, 2093], { at: 1.25, type: "sine", gain: 0.08, step: 0.1 });
+      break;
+    case "v_vulcano":
+      noise(c, out, { at: 0.3, dur: 0.7, freq: 150, gain: 0.3 });
+      pop(c, out, 1.0, 0.5);
+      for (let i = 0; i < 6; i++) tone(c, out, { from: 1976 + (i % 3) * 300, type: "square", at: 1.4 + i * 0.12, dur: 0.07, gain: 0.04 });
+      arp(c, out, TADA, { at: 1.3 });
+      break;
+    case "v_nuvola":
+      noise(c, out, { at: 0.3, dur: 1.2, freq: 500, to: 2500, gain: 0.12 });
+      noise(c, out, { at: 1.5, dur: 1.1, freq: 2500, to: 500, gain: 0.12 });
+      tone(c, out, { from: 600, to: 1300, type: "triangle", at: 0.6, dur: 0.3, gain: 0.08 });
+      arp(c, out, TADA, { at: 1.4, type: "sine" });
+      break;
+    case "v_bilancia":
+      tone(c, out, { from: 200, to: 240, type: "sawtooth", at: 0.3, dur: 0.4, gain: 0.03 });
+      tone(c, out, { from: 140, to: 50, type: "sine", at: 1.27, dur: 0.25, gain: 0.5 });
+      arp(c, out, TADA, { at: 1.35 });
+      break;
+    case "v_nave":
+      tone(c, out, { from: 130, to: 95, type: "sawtooth", at: 0.5, dur: 0.5, gain: 0.1 });
+      for (let i = 0; i < 6; i++) tone(c, out, { from: 1760 + (i % 3) * 300, type: "square", at: 1.0 + i * 0.13, dur: 0.07, gain: 0.04 });
+      arp(c, out, TADA, { at: 1.3 });
+      break;
+    case "v_flebo":
+      for (let i = 0; i < 6; i++) tone(c, out, { from: 1500, to: 800, type: "sine", at: 0.3 + i * 0.14, dur: 0.08, gain: 0.06 });
+      tone(c, out, { from: 300, to: 1600, type: "sawtooth", at: 0.8, dur: 0.6, gain: 0.04 });
+      arp(c, out, TADA, { at: 1.3 });
+      break;
     default:
       // v_generica: la corona che scende e un ta-da
       tone(c, out, { from: 1200, to: 600, type: "sine", at: 0.5, dur: 0.6, gain: 0.04 });
@@ -458,6 +522,77 @@ export function play(kind: SoundKind) {
   } else if (kind === "ragazzi") {
     // "ah ah ah" da più parti
     [0.7, 0.85, 1.0, 1.3, 1.45, 1.6, 1.9, 2.05].forEach((at, i) => tone(c, master, { from: 300 + (i % 3) * 60, to: 240 + (i % 3) * 60, type: "sawtooth", at, dur: 0.1, gain: 0.06 }));
+  } else if (kind === "cinghiale") {
+    // sbuffi, zoccoli, il colpo, il volo e la ricaduta
+    [0.3, 0.68, 1.06].forEach((at) => noise(c, master, { at, dur: 0.25, freq: 420, gain: 0.35 }));
+    tone(c, master, { from: 110, to: 80, type: "sawtooth", at: 0.3, dur: 0.8, gain: 0.1 });
+    [1.1, 1.25, 1.4, 1.55].forEach((at) => tone(c, master, { from: 90, to: 50, type: "sine", at, dur: 0.12, gain: 0.4 }));
+    noise(c, master, { at: 1.7, dur: 0.25, freq: 300, gain: 0.7 });
+    tone(c, master, { from: 120, to: 40, type: "sine", at: 1.7, dur: 0.3, gain: 0.7 });
+    tone(c, master, { from: 300, to: 1200, type: "sine", at: 1.75, dur: 0.6, gain: 0.07 });
+    tone(c, master, { from: 1800, to: 500, type: "sine", at: 3.2, dur: 0.68, gain: 0.07 });
+    tone(c, master, { from: 110, to: 40, type: "sine", at: 3.88, dur: 0.3, gain: 0.6 });
+    tone(c, master, { from: 180, to: 520, type: "sine", at: 3.95, dur: 0.3, gain: 0.15 });
+  } else if (kind === "sei_sette") {
+    // boing alternati, il "clap" e la testa che vibra
+    [0.3, 0.65, 1.0, 1.35, 1.7, 2.05, 2.4].forEach((at, i) => tone(c, master, { from: i % 2 ? 660 : 440, to: i % 2 ? 880 : 590, type: "sine", at, dur: 0.18, gain: 0.08 }));
+    [2.7, 2.74].forEach((at) => noise(c, master, { at, dur: 0.08, freq: 3500, gain: 0.7 }));
+    tone(c, master, { from: 320, to: 150, type: "triangle", at: 2.8, dur: 0.5, gain: 0.12 });
+    [3.4, 3.6, 3.8].forEach((at, i) => tone(c, master, { from: 2093 + i * 300, type: "sine", at, dur: 0.15, gain: 0.04 }));
+  } else if (kind === "miniera") {
+    // passi che si allontanano, picconate nel buio, colpo di tosse
+    for (let i = 0; i < 6; i++) noise(c, master, { at: 0.6 + i * 0.18, dur: 0.06, freq: 700, gain: 0.25 - i * 0.035 });
+    [1.9, 2.35, 2.8].forEach((at) => {
+      tone(c, master, { from: 2637, type: "square", at, dur: 0.12, gain: 0.05 });
+      tone(c, master, { from: 3951, type: "sine", at, dur: 0.3, gain: 0.05 });
+    });
+    noise(c, master, { at: 3.4, dur: 0.6, freq: 200, gain: 0.3 });
+    [4.2, 4.45].forEach((at) => noise(c, master, { at, dur: 0.15, freq: 900, gain: 0.35 }));
+  } else if (kind === "ragazza") {
+    // speranza... graffio del disco e trombone triste
+    arp(c, master, [784, 988, 1175], { at: 0.7, type: "sine", gain: 0.07, step: 0.1, dur: 0.3 });
+    noise(c, master, { at: 1.9, dur: 0.3, freq: 1500, to: 300, gain: 0.35 });
+    [392, 370, 349, 294].forEach((f, i) => tone(c, master, { from: f, to: i === 3 ? 260 : f, type: "triangle", at: 2.4 + i * 0.35, dur: i === 3 ? 0.8 : 0.4, gain: 0.09 }));
+  } else if (kind === "vulcano") {
+    // brontolio, eruzione, cenere che cade, tosse
+    noise(c, master, { at: 0.2, dur: 1.3, freq: 120, gain: 0.4 });
+    tone(c, master, { from: 45, type: "sine", at: 0.2, dur: 1.3, gain: 0.25 });
+    noise(c, master, { at: 1.5, dur: 1.2, freq: 220, to: 80, gain: 0.9 });
+    tone(c, master, { from: 80, to: 30, type: "sine", at: 1.5, dur: 0.9, gain: 0.7 });
+    noise(c, master, { at: 2.0, dur: 1.6, freq: 5000, gain: 0.05 });
+    [3.8, 4.05].forEach((at) => noise(c, master, { at, dur: 0.15, freq: 900, gain: 0.35 }));
+  } else if (kind === "nuvola") {
+    // salto, "puf", caduta, la nuvola che sfreccia via
+    tone(c, master, { from: 200, to: 600, type: "sine", at: 0.4, dur: 0.3, gain: 0.15 });
+    noise(c, master, { at: 0.95, dur: 0.2, freq: 800, gain: 0.15 });
+    tone(c, master, { from: 1200, to: 250, type: "sine", at: 1.5, dur: 0.6, gain: 0.08 });
+    tone(c, master, { from: 90, to: 40, type: "sine", at: 2.1, dur: 0.25, gain: 0.4 });
+    noise(c, master, { at: 2.9, dur: 0.6, freq: 600, to: 3000, gain: 0.25 });
+    tone(c, master, { from: 400, to: 1600, type: "sine", at: 2.9, dur: 0.5, gain: 0.05 });
+    [4.4, 4.6, 4.8].forEach((at, i) => tone(c, master, { from: 2093 + i * 300, type: "sine", at, dur: 0.15, gain: 0.04 }));
+  } else if (kind === "bilancia") {
+    // cigolii in bilico, colpo della bestia, timbro e "wah wah"
+    [0.3, 0.6, 0.9, 1.2].forEach((at, i) => tone(c, master, { from: i % 2 ? 240 : 180, to: i % 2 ? 180 : 240, type: "sawtooth", at, dur: 0.28, gain: 0.03 }));
+    tone(c, master, { from: 120, to: 35, type: "sine", at: 1.81, dur: 0.35, gain: 0.8 });
+    noise(c, master, { at: 1.81, dur: 0.2, freq: 300, gain: 0.5 });
+    tone(c, master, { from: 140, to: 50, type: "sine", at: 2.4, dur: 0.25, gain: 0.7 });
+    noise(c, master, { at: 2.4, dur: 0.12, freq: 600, gain: 0.5 });
+    tone(c, master, { from: 330, to: 300, type: "sawtooth", at: 2.8, dur: 0.3, gain: 0.08 });
+    tone(c, master, { from: 280, to: 190, type: "sawtooth", at: 3.15, dur: 0.6, gain: 0.08 });
+  } else if (kind === "nave") {
+    // legno che scricchiola, lancio, splash, onde e un grido
+    [0.2, 0.9, 1.6].forEach((at) => tone(c, master, { from: 150, to: 210, type: "sawtooth", at, dur: 0.5, gain: 0.03 }));
+    noise(c, master, { at: 1.4, dur: 0.5, freq: 600, to: 2000, gain: 0.2 });
+    noise(c, master, { at: 2.39, dur: 0.8, freq: 1200, to: 300, gain: 0.6 });
+    tone(c, master, { from: 100, to: 45, type: "sine", at: 2.39, dur: 0.3, gain: 0.4 });
+    noise(c, master, { at: 2.8, dur: 2.2, freq: 450, gain: 0.1 });
+    tone(c, master, { from: 500, to: 720, type: "sawtooth", at: 3.8, dur: 0.5, gain: 0.05 });
+  } else if (kind === "flebo") {
+    // gocce, gorgoglio della sacca vuota, cuore in astinenza e slot
+    for (let i = 0; i < 7; i++) tone(c, master, { from: 1400, to: 700, type: "sine", at: 0.3 + i * 0.26, dur: 0.08, gain: 0.07 });
+    noise(c, master, { at: 2.0, dur: 0.35, freq: 400, to: 200, gain: 0.3 });
+    for (let i = 0; i < 5; i++) tone(c, master, { from: 70, to: 45, type: "sine", at: 2.2 + i * 0.32, dur: 0.12, gain: 0.45 });
+    [3.1, 3.25, 3.4, 3.55].forEach((at) => tone(c, master, { from: 1319, type: "square", at, dur: 0.07, gain: 0.04 }));
   } else if (kind === "win") {
     // monete: arpeggio veloce
     [988, 1319, 1568].forEach((f, i) => tone(c, master, { from: f, type: "square", at: i * 0.08, dur: 0.18, gain: 0.08 }));
