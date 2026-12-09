@@ -3,7 +3,8 @@
 --
 -- Fino a 0015 i doppioni diventavano subito gettoni, quindi chi giocava da prima non ne ha
 -- potuti tenere per gli scambi. Per farci perdonare, chi ha già un account trova al prossimo
--- accesso un popup che spiega gli scambi e gli fa riscattare una bustina d'oro (una sola volta).
+-- accesso un popup che spiega gli scambi e gli fa riscattare una bustina d'oro più 60 gettoni per il
+-- primo annuncio (una sola volta).
 -- I regali stanno in public.gifts: lo riceve chi aveva l'account prima che il regalo nascesse.
 -- Il testo del popup è nell'app (src/lib/gifts.ts), legato all'id del regalo.
 --
@@ -12,7 +13,8 @@
 
 create table if not exists public.gifts (
   id text primary key,
-  pack text not null check (pack in ('classica', 'oro')),
+  pack text check (pack in ('classica', 'oro')),
+  coins int not null default 0 check (coins >= 0),
   created_at timestamptz not null default now()
 );
 
@@ -28,7 +30,7 @@ alter table public.gift_claims enable row level security;
 revoke all on public.gifts from authenticated, anon;
 revoke all on public.gift_claims from authenticated, anon;
 
-insert into public.gifts (id, pack) values ('scambi-2026-12', 'oro') on conflict (id) do nothing;
+insert into public.gifts (id, pack, coins) values ('scambi-2026-12', 'oro', 60) on conflict (id) do nothing;
 
 -- I regali che mi spettano e non ho ancora riscattato.
 create or replace function public.my_gifts()
@@ -68,7 +70,7 @@ begin
   );
 end $$;
 
--- Riscatta un regalo: la bustina finisce tra quelle vinte, da aprire quando si vuole.
+-- Riscatta un regalo: i gettoni arrivano subito, la bustina finisce tra quelle vinte.
 create or replace function public.claim_gift(p_gift text)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -86,6 +88,7 @@ begin
   insert into public.gift_claims (profile_id, gift_id) values (auth.uid(), g.id) on conflict do nothing;
   if not found then raise exception 'gift_claimed'; end if;
   update public.wallets set
+    coins = coins + g.coins,
     pack_classica = pack_classica + case when g.pack = 'classica' then 1 else 0 end,
     pack_oro = pack_oro + case when g.pack = 'oro' then 1 else 0 end
   where profile_id = auth.uid()

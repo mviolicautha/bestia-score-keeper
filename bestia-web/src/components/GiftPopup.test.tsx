@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CollectionError, resetCollectionState, type Collection } from "@/lib/avatar/collection";
@@ -28,7 +30,13 @@ describe("popup del regalo", () => {
     expect(screen.getByRole("dialog", { name: "Arrivano gli scambi!" })).toBeInTheDocument();
     expect(screen.getByText((t) => t.includes(`annuncio (${TRADE.price} gettoni)`))).toBeInTheDocument();
     expect(screen.getByText(GIFTS[GIFT].reason)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Riscatta la bustina d'oro/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Riscatta bustina e 60 gettoni" })).toBeInTheDocument();
+  });
+
+  it("i gettoni del regalo sono quelli del database", () => {
+    const sql = readFileSync(join(__dirname, "../../supabase/migrations/0017_regalo_scambi.sql"), "utf8");
+    const g = GIFTS[GIFT];
+    expect(sql).toContain(`values ('${g.id}', '${g.pack}', ${g.coins})`);
   });
 
   it("non compare senza regali, con regali sconosciuti o per gli ospiti", () => {
@@ -47,11 +55,12 @@ describe("popup del regalo", () => {
 
   it("riscattando, la bustina va tra quelle vinte e il popup dice dove trovarla", async () => {
     resetCollectionState({ status: "ready", collection: ready([GIFT]) });
-    const claimGift = vi.fn(async () => ({ coins: 40, packs: { classica: 0, oro: 1 } }));
+    const claimGift = vi.fn(async () => ({ coins: 100, packs: { classica: 0, oro: 1 } }));
     render(<GiftPopupInner svc={{ claimGift }} />);
     await act(async () => fireEvent.click(screen.getByRole("button", { name: /Riscatta/ })));
     expect(claimGift).toHaveBeenCalledWith(GIFT);
     expect(screen.getByText("È tua!")).toBeInTheDocument();
+    expect(screen.getByText(/60 gettoni sono già nel tuo saldo/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Aprila ora/ })).toHaveAttribute("href", "/bustine");
     fireEvent.click(screen.getByRole("button", { name: "Dopo" }));
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -62,7 +62,7 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   doppioni tra cui scegliere (100 gettoni, al massimo 3 annunci aperti); chi ha il pezzo cercato come doppione ne
   sceglie uno e lo scambio è immediato. Finché non lo esegui, nell'armadietto la scheda Scambi non compare.
 - `0017_regalo_scambi.sql`: un annuncio di scambio costa 60 gettoni invece di 100, e chi ha già un account trova al
-  prossimo accesso un popup che spiega gli scambi e gli regala una bustina d'oro (per i doppioni scartati in
+  prossimo accesso un popup che spiega gli scambi e gli regala una bustina d'oro e 60 gettoni (per i doppioni scartati in
   automatico fino a 0015). Va eseguito **prima** di pubblicare l'app che lo conosce: senza, l'app mostrerebbe
   60 gettoni ma il database ne chiederebbe ancora 100. I regali stanno nella tabella `gifts` (il testo del popup
   in `src/lib/gifts.ts`): li riceve chi aveva l'account prima che il regalo fosse creato.
