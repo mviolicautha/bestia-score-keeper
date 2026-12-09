@@ -7,7 +7,9 @@ import { money } from "@/lib/report";
 import { play } from "@/lib/sounds";
 
 const DURATION = { bestia: 3800, win: 3200, big: 4800, pass: 2200, split: 3200 } as const;
-const length = (m: Moment) => (m.kind === "win" && m.big ? DURATION.big : DURATION[m.kind]);
+/** Con la presa in giro la bestia resta più a lungo: la frase arriva dopo e va letta. */
+const TAUNT_MS = 5500;
+const length = (m: Moment) => (m.kind === "win" && m.big ? DURATION.big : m.kind === "bestia" && m.taunt ? TAUNT_MS : DURATION[m.kind]);
 
 /**
  * Sulla TV: quando arriva una nuova mano mostra per qualche secondo il momento a tutto schermo
@@ -59,7 +61,7 @@ export function Moments({ state, history, sound }: { state: GameState; history: 
           />
           {moment.kind === "win" && moment.big && <CoinRain />}
           <div className="animate-moment-pop relative px-[4vw] text-center">
-            {moment.kind === "bestia" ? <Bestia losers={moment.losers} winners={moment.winners} /> : <Win winners={moment.winners} pot={moment.potCents} big={moment.big} />}
+            {moment.kind === "bestia" ? <Bestia losers={moment.losers} winners={moment.winners} taunt={moment.taunt} /> : <Win winners={moment.winners} pot={moment.potCents} big={moment.big} />}
           </div>
         </div>
       )}
@@ -72,7 +74,7 @@ const names = (list: Share[]) => {
   return n.length <= 1 ? (n[0] ?? "") : `${n.slice(0, -1).join(", ")} e ${n.at(-1)}`;
 };
 
-function Bestia({ losers, winners }: { losers: Share[]; winners: Share[] }) {
+function Bestia({ losers, winners, taunt }: { losers: Share[]; winners: Share[]; taunt: string | null }) {
   const each = losers[0] ? -losers[0].cents : 0;
   const same = losers.every((l) => l.cents === losers[0].cents);
   return (
@@ -90,6 +92,12 @@ function Bestia({ losers, winners }: { losers: Share[]; winners: Share[] }) {
         <p className="mt-[0.4em] text-[1.4em] font-semibold text-white/75">
           Vince {names(winners)}{" "}
           {winners.length === 1 && <span className="tabular font-black text-gain">{money(winners[0].cents, true)}</span>}
+        </p>
+      )}
+      {taunt && (
+        // la presa in giro arriva un attimo dopo, quando la bestia è già stata digerita
+        <p className="animate-moment-pop mx-auto mt-[0.9em] max-w-[24em] text-[1.7em] font-bold italic leading-snug text-white" style={{ animationDelay: "1.2s" }}>
+          “{taunt}”
         </p>
       )}
     </>
