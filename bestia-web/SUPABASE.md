@@ -58,6 +58,9 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   si tengono per gli scambi o si scartano (durante lo sbusto o quando vuoi) per gli stessi gettoni di prima. Va
   eseguito **dopo** che il sito pubblicato ha la versione dell'app che lo conosce. Finché non lo esegui, i doppioni
   diventano gettoni come prima.
+- `0016_scambi.sql`: scambi di doppioni nella compagnia. Un annuncio dice quale pezzo cerchi e mette da 1 a 3 tuoi
+  doppioni tra cui scegliere (100 gettoni, al massimo 3 annunci aperti); chi ha il pezzo cercato come doppione ne
+  sceglie uno e lo scambio è immediato. Finché non lo esegui, nell'armadietto la scheda Scambi non compare.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

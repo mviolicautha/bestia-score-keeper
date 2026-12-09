@@ -125,15 +125,20 @@ export interface PackCard {
 export interface Duplicate {
   id: number;
   itemId: string;
+  /** L'annuncio di scambio in cui è bloccato (0016_scambi.sql). */
+  offerId?: number | null;
 }
 
-/** I doppioni raggruppati per pezzo, dal più raro; dentro ogni gruppo le copie dalla più vecchia. */
-export function groupDuplicates(dups: readonly Duplicate[]): { itemId: string; rarity: Rarity; ids: number[] }[] {
-  const byItem = new Map<string, number[]>();
-  for (const d of dups) byItem.set(d.itemId, [...(byItem.get(d.itemId) ?? []), d.id]);
+/**
+ * I doppioni raggruppati per pezzo, dal più raro; dentro ogni gruppo le copie dalla più vecchia.
+ * `free` sono le copie non bloccate in un annuncio di scambio (le sole che si scartano o si offrono).
+ */
+export function groupDuplicates(dups: readonly Duplicate[]): { itemId: string; rarity: Rarity; ids: number[]; free: number[] }[] {
+  const byItem = new Map<string, Duplicate[]>();
+  for (const d of dups) byItem.set(d.itemId, [...(byItem.get(d.itemId) ?? []), d]);
   const order = new Map(collectibles.map((c, i) => [c.id, i]));
   return [...byItem]
-    .map(([itemId, ids]) => ({ itemId, rarity: rarityOf(itemId), ids }))
+    .map(([itemId, list]) => ({ itemId, rarity: rarityOf(itemId), ids: list.map((d) => d.id), free: list.filter((d) => d.offerId == null).map((d) => d.id) }))
     .sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity) || (order.get(a.itemId) ?? 1e9) - (order.get(b.itemId) ?? 1e9));
 }
 

@@ -178,7 +178,7 @@ function Shop({
 
       <HowToEarn />
 
-      <LockerLink owned={total} duplicates={collection.duplicates?.length} />
+      <LockerLink owned={total} duplicates={collection.duplicates?.length} news={collection.tradesNews} />
 
       {opening && (
         <PackOpening
@@ -434,10 +434,10 @@ function HowToEarn() {
 }
 
 /** L'armadietto: l'album completo e i doppioni. */
-function LockerLink({ owned, duplicates }: { owned: { owned: number; total: number }; duplicates?: number }) {
+function LockerLink({ owned, duplicates, news }: { owned: { owned: number; total: number }; duplicates?: number; news?: number }) {
   return (
     <Link
-      href="/armadietto"
+      href={news ? "/armadietto?tab=scambi" : "/armadietto"}
       className="mt-8 flex items-center gap-3 rounded-3xl bg-night-800 p-4 ring-1 ring-white/10 transition hover:bg-night-700 active:scale-[0.98]"
     >
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-b from-sky-400/30 to-night-950 text-sky-300">
@@ -449,8 +449,13 @@ function LockerLink({ owned, duplicates }: { owned: { owned: number; total: numb
           Album {owned.owned}/{owned.total}
           {duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}
         </p>
+        {news ? <p className="text-sm font-semibold text-sky-300">{news === 1 ? "Uno scambio fatto sui tuoi annunci!" : `${news} scambi fatti sui tuoi annunci!`}</p> : null}
       </div>
-      <ChevronRight size={18} className="text-white/40" />
+      {news ? (
+        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-loss px-1.5 text-xs font-black text-white">{news}</span>
+      ) : (
+        <ChevronRight size={18} className="text-white/40" />
+      )}
     </Link>
   );
 }

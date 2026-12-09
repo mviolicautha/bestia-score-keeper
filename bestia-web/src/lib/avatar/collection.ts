@@ -33,6 +33,8 @@ export interface Collection {
   adventReady?: number;
   /** Doppioni nell'armadietto (0015_doppioni.sql; senza, i doppioni diventano subito gettoni). */
   duplicates?: Duplicate[];
+  /** Scambi fatti sui miei annunci da vedere (0016_scambi.sql). */
+  tradesNews?: number;
 }
 
 export interface BonusPacks {
@@ -88,7 +90,8 @@ interface RawCollection {
   packs?: BonusPacks;
   goals_ready?: number;
   advent_ready?: number;
-  duplicates?: { id: number; item: string }[];
+  duplicates?: { id: number; item: string; offer?: number | null }[];
+  trades_news?: number;
 }
 
 export class CollectionService {
@@ -114,7 +117,8 @@ export class CollectionService {
       packs: raw.packs,
       goalsReady: raw.goals_ready,
       adventReady: raw.advent_ready,
-      duplicates: raw.duplicates?.map((d) => ({ id: Number(d.id), itemId: d.item })),
+      duplicates: raw.duplicates?.map((d) => ({ id: Number(d.id), itemId: d.item, offerId: d.offer == null ? null : Number(d.offer) })),
+      tradesNews: raw.trades_news,
     };
   }
 

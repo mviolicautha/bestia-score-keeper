@@ -219,6 +219,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
   const access = editorAccess(collection, true);
   const album = collection.status === "ready" ? progressOf(collection.collection.owned) : null;
   const duplicates = collection.status === "ready" ? collection.collection.duplicates?.length : undefined;
+  const news = collection.status === "ready" ? (collection.collection.tradesNews ?? 0) : 0;
   const show = (text: string, kind: ToastMessage["kind"]) => setToast({ text, kind, id: Date.now() });
 
   function openCharacter() {
@@ -259,8 +260,14 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
             <Row
               icon={<Archive size={18} />}
               label="Armadietto"
-              detail={album ? `${album.owned}/${album.total}${duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}` : undefined}
-              onClick={() => router.push("/armadietto")}
+              detail={
+                news > 0
+                  ? `${news} ${news === 1 ? "scambio fatto!" : "scambi fatti!"}`
+                  : album
+                    ? `${album.owned}/${album.total}${duplicates ? ` · ${duplicates} ${duplicates === 1 ? "doppione" : "doppioni"}` : ""}`
+                    : undefined
+              }
+              onClick={() => router.push(news > 0 ? "/armadietto?tab=scambi" : "/armadietto")}
             />
           </>
         )}
