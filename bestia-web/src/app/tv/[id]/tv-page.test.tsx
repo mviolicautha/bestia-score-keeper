@@ -84,6 +84,19 @@ describe("vista TV", () => {
     expect(await screen.findByText(/non trovata/)).toBeInTheDocument();
   });
 
+  it("chi vince e diventa mazziere: sopra il posto la vincita netta, come nella scenetta", async () => {
+    const { id, repo } = await seed();
+    render(<TvPage />);
+    await screen.findByText("Fa le carte Anna", { exact: false });
+    // vince Bruno, che è anche il prossimo mazziere: +0,30 di vincita, -0,30 di messa
+    await act(() =>
+      repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p1"], tricks: 3 }], losers: [["p3"]] }, "in_progress"),
+    );
+    const flashes = [...document.querySelectorAll(".animate-seat-flash")].map((el) => norm(el.textContent));
+    expect(flashes).toContain("+0,30 €");
+    expect(flashes).toContain("-0,30 €");
+  });
+
   it("una bestia appena giocata compare a tutto schermo; all'apertura le mani vecchie no", async () => {
     const { id, repo } = await seed();
     await repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p2"], tricks: 3 }], losers: [] }, "in_progress");

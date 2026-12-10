@@ -7,7 +7,7 @@ import { ChevronRight, Crown, Ellipsis, KeyRound, LogOut, Pencil, Plus, QrCode, 
 import { getGroups, type GroupDetail, type GroupGame, type GroupMember } from "@/lib/groups";
 import { getHistory, type PlayerResult } from "@/lib/history";
 import { formatCents } from "@/engine";
-import { analyzeNight, nicknamesOf, type Nickname } from "@/lib/stats";
+import { type Nickname } from "@/lib/stats";
 import { getStats } from "@/lib/statsData";
 import { useAccount } from "@/lib/useAccount";
 import { Button, Sheet } from "@/components/Sheet";
@@ -15,6 +15,7 @@ import { InviteSheet } from "@/components/InviteSheet";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { AccountRequired, inputClass, MemberFace, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
+import { nicknamesFor } from "@/lib/gameView";
 
 /** Una compagnia: membri, invito e (per gli amministratori) la gestione. */
 export default function GroupPage() {
@@ -369,7 +370,7 @@ export default function GroupPage() {
 async function lastNicknames(gameId: string): Promise<Record<string, Nickname>> {
   const game = await getStats()?.game(gameId).catch(() => null);
   if (!game) return {};
-  const byPlayer = nicknamesOf(analyzeNight(game.state, game.history), (c, signed) => formatCents(c, { signed }));
+  const byPlayer = nicknamesFor(game.state, game.history);
   const out: Record<string, Nickname> = {};
   for (const [playerId, nick] of Object.entries(byPlayer)) {
     const member = game.memberOf[playerId];

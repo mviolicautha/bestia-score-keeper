@@ -67,11 +67,9 @@ export function tauntAt(history: HistoryEntry[], index: number, state: GameState
   const after = entry.balances;
 
   // la messa in vigore e le mani giocate prima di questa
-  let bet = 0;
+  const bet = entry.outcome.betCents;
   const hands: HistoryEntry[] = [];
   for (let i = 0; i < index; i++) {
-    const ev = history[i].event;
-    if (ev.type === "game_started" || ev.type === "bet_changed") bet = ev.baseBetCents;
     if (isHand(history[i])) hands.push(history[i]);
   }
   const tableBestie = hands.reduce((n, h) => n + losersOf(h).length, 0) + losers.length;
@@ -87,9 +85,8 @@ export function tauntAt(history: HistoryEntry[], index: number, state: GameState
     let row = 1;
     for (let i = hands.length - 1; i >= 0 && losersOf(hands[i]).includes(id); i--) row++;
     const tonight = hands.filter((h) => losersOf(h).includes(id)).length + 1;
-    // come sulla TV: la messa del nuovo mazziere non fa parte di quanto ha pagato
-    const messa = id === entry.outcome.dealerAfter && !misdeal ? bet : 0;
-    const paid = Math.max(0, -((entry.outcome.deltas[id] ?? 0) + messa));
+    // il netto: la messa del nuovo mazziere non fa parte di quanto ha pagato
+    const paid = Math.max(0, -(entry.outcome.net[id] ?? 0));
     const was = before[id] ?? 0;
     const now = after[id] ?? 0;
 

@@ -2,7 +2,7 @@
 
 import { useParams } from "next/navigation";
 import { ArrowRight } from "lucide-react";
-import { formatCents, simplifyDebts, type HistoryEntry, type PlayerId } from "@/engine";
+import { formatCents, type HistoryEntry, type PlayerId } from "@/engine";
 import { useGame } from "@/lib/useGame";
 import { HistoryList } from "@/components/HistoryList";
 import { Avatar } from "@/components/ui";
@@ -14,9 +14,9 @@ import { TvAudioButton, useTvAudio } from "@/components/TvAudio";
 import { Moments } from "@/components/Moments";
 import { FactCard, TvCarousel, type Slide } from "@/components/TvCarousel";
 import { tvFacts, STREAK_MIN } from "@/lib/tvFacts";
-import { analyzeNight, nicknamesOf } from "@/lib/stats";
 import { money } from "@/lib/report";
 import { useGameUnlocks } from "@/lib/unlocks";
+import { debtsOf, nameOf, nicknamesFor, rankingOf } from "@/lib/gameView";
 
 /** Vista da proiettare: sola lettura, si aggiorna da sola. */
 export default function TvPage() {
@@ -35,18 +35,19 @@ export default function TvPage() {
 
   const state = game.state;
   const ended = state.status === "ended";
-  const ranking = [...state.players].sort((a, b) => b.balanceCents - a.balanceCents);
+  const ranking = rankingOf(state);
   const last = game.history.at(-1);
-  const name = (pid: PlayerId) => state.players.find((p) => p.id === pid)?.name ?? "?";
+  const name = nameOf(state);
   const dealer = state.dealerId ? name(state.dealerId) : "—";
 
-  // Le vincite dell'ultima mano compaiono per qualche secondo sopra i posti.
-  const flash = last?.event.type === "hand_played" ? last.outcome.deltas : undefined;
+  // Le vincite nette dell'ultima mano (senza la messa del nuovo mazziere, come nella scenetta)
+  // compaiono per qualche secondo sopra i posti.
+  const flash = last?.event.type === "hand_played" ? last.outcome.net : undefined;
 
   // curiosità della serata e premi finali, a rotazione nel pannello in basso
   const times = game.events.map((e) => e.at);
   const live = tvFacts(state, game.history, times);
-  const debts = ended ? simplifyDebts(Object.fromEntries(state.players.map((p) => [p.id, p.balanceCents]))) : [];
+  const debts = ended ? debtsOf(state) : [];
   const slides: Slide[] = ended
     ? [
         {
@@ -79,7 +80,7 @@ export default function TvPage() {
             />
           ),
         })),
-        ...Object.entries(nicknamesOf(analyzeNight(state, game.history), money)).map(([pid, n]) => ({
+        ...Object.entries(nicknamesFor(state, game.history, money)).map(([pid, n]) => ({
           key: `premio-${n.id}`,
           node: <FactCard emoji={n.emoji} title={`Premiazione · ${n.title}`} headline={name(pid)} detail={n.reason} tone="gold" />,
         })),

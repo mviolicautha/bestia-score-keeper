@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
-import { analyzeNight, nicknamesOf } from "@/lib/stats";
 import { ArrowRight, Coins, Flame, LogOut, Share2, Shirt, Trophy } from "lucide-react";
-import { formatCents, simplifyDebts, type GameState, type HistoryEntry, type PlayerId, type PlayerState } from "@/engine";
+import { formatCents, type GameState, type HistoryEntry, type PlayerState } from "@/engine";
 import { useGame } from "@/lib/useGame";
 import { getOnline } from "@/lib/online";
 import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
@@ -20,6 +19,7 @@ import { ReportSheet } from "@/components/ReportSheet";
 import { Table } from "@/components/Table";
 import { BackLink } from "@/components/nav";
 import { SEAT_COLORS } from "@/components/ui";
+import { debtsOf, nameOf, nicknamesFor, rankingOf } from "@/lib/gameView";
 
 /** La partita vista dal telefono di un giocatore: sola lettura, con le sue informazioni in evidenza. */
 export default function PlayerPage() {
@@ -116,24 +116,20 @@ function PlayerView({
   const character = useCharacterFor(me.name);
   const [sharing, setSharing] = useState(false);
   const ended = state.status === "ended";
-  const ranking = [...state.players].sort((a, b) => b.balanceCents - a.balanceCents);
+  const ranking = rankingOf(state);
   const rank = ranking.findIndex((p) => p.id === me.id) + 1;
-  const name = (pid: PlayerId) => state.players.find((p) => p.id === pid)?.name ?? "?";
+  const name = nameOf(state);
   const last = history.at(-1);
-  // Esito della mia ultima mano, senza la messa che metto se divento io il nuovo mazziere
-  // (nel motore le due cose avvengono nello stesso evento).
-  const lastDelta =
-    last?.event.type === "hand_played"
-      ? (last.outcome.deltas[me.id] ?? 0) + (last.outcome.dealerAfter === me.id ? state.baseBetCents : 0)
-      : 0;
+  // Esito netto della mia ultima mano, senza la messa che metto se divento io il nuovo mazziere.
+  const lastDelta = last?.event.type === "hand_played" ? (last.outcome.net[me.id] ?? 0) : 0;
   const wentBestia = last?.event.type === "hand_played" && last.event.losers.some((g) => g.includes(me.id));
   const dealer = state.dealerId === me.id && !ended;
   const color = SEAT_COLORS[me.joinOrder % SEAT_COLORS.length];
   const amount = me.balanceCents;
-  const debts = ended ? simplifyDebts(Object.fromEntries(state.players.map((p) => [p.id, p.balanceCents]))) : [];
+  const debts = ended ? debtsOf(state) : [];
   const mine = debts.filter((t) => t.from === me.id || t.to === me.id);
   const nickname = useMemo(
-    () => (ended ? nicknamesOf(analyzeNight(state, history), (c, signed) => formatCents(c, { signed }))[me.id] : undefined),
+    () => (ended ? nicknamesFor(state, history)[me.id] : undefined),
     [ended, state, history, me.id],
   );
 

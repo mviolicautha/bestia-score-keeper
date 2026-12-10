@@ -53,16 +53,14 @@ export function summarize({
   // record della serata
   const records: ReportData["records"] = [];
   let hand = 0;
-  let bet = 0;
   let richest: { pot: number; hand: number; winners: PlayerId[] } | null = null;
   let worst: { cents: number; id: PlayerId } | null = null;
   for (const h of history) {
     const e = h.event;
-    if (e.type === "game_started" || e.type === "bet_changed") bet = e.baseBetCents;
     if (e.type !== "hand_played") continue;
     hand++;
-    // senza la messa versata dal nuovo mazziere: conta solo quello che ha vinto o pagato nella mano
-    const deltas = Object.entries(h.outcome.deltas).map(([id, d]) => [id, d + (id === h.outcome.dealerAfter ? bet : 0)] as const);
+    // il netto, senza la messa versata dal nuovo mazziere: conta solo quello che ha vinto o pagato nella mano
+    const deltas = Object.entries(h.outcome.net);
     const winners = deltas.filter(([, d]) => d > 0).map(([id]) => id);
     if (!richest || h.outcome.potBefore > richest.pot) richest = { pot: h.outcome.potBefore, hand, winners };
     for (const [id, d] of deltas) if (d < 0 && (!worst || d < worst.cents)) worst = { cents: d, id };

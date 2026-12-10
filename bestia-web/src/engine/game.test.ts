@@ -153,6 +153,26 @@ describe("mano giocata", () => {
     expect(moneyInvariant(state)).toBe(0);
   });
 
+  it("chi vince e diventa mazziere: il netto è la vincita, la messa è a parte", () => {
+    const { history } = replay([
+      ...setup(),
+      { type: "hand_passed" }, // piatto 60, mazziere b
+      { type: "hand_played", winners: [{ playerIds: ["c"], tricks: 3 }], losers: [["d"]] },
+    ]);
+    const { outcome } = history.at(-1)!;
+    expect(outcome.dealerAfter).toBe("c");
+    expect(outcome.ante).toEqual({ c: -30 });
+    expect(outcome.net).toEqual({ c: 60, d: -60 });
+    expect(outcome.betCents).toBe(30);
+  });
+
+  it("la messa restituita al mazziere che esce e quella del nuovo stanno nello stesso esito", () => {
+    const { history } = replay([...setup(), { type: "player_left", playerId: "a" }]);
+    const { outcome } = history.at(-1)!;
+    expect(outcome.ante).toEqual({ a: 30, b: -30 });
+    expect(outcome.net).toEqual({ a: 0, b: 0 });
+  });
+
   it("tre vincitori prendono 1/3 a testa", () => {
     const { state } = replay([
       ...setup(),
