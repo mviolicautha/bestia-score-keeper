@@ -34,20 +34,20 @@ import {
   canPlay,
   colorIndex,
   formatCents,
-  handPayouts,
   isSettingUp,
   maxSplitHands,
   nextActiveAfter,
   potOnTable,
+  previewEvent,
   splitEvenly,
   splitHandsLeft,
   type GameState,
   type HistoryEntry as EngineHistoryEntry,
   type PlayerId,
   type PlayerState,
-  type WinnerGroup,
 } from "@/engine";
 import { useGame } from "@/lib/useGame";
+import * as hand from "@/lib/handEntry";
 import { describeEntry } from "@/lib/describe";
 import { newId as newPlayerId } from "@/lib/repository";
 import { HistoryList } from "@/components/HistoryList";
@@ -74,11 +74,6 @@ import { Table } from "@/components/Table";
 import { BackLink } from "@/components/nav";
 import { defaultSeatAfter, SeatPicker } from "@/components/SeatPicker";
 import { DisplayNames, useAliases, useDisplayName, type Aliases } from "@/lib/aliases";
-
-type HandPhase =
-  | { kind: "idle" }
-  | { kind: "winners"; groups: PlayerId[][]; major: number | null }
-  | { kind: "losers"; winners: WinnerGroup[]; groups: PlayerId[][] };
 
 type SheetKind =
   | "add"
@@ -108,32 +103,10 @@ const LOSS = [
   { ring: "ring-pink-400", dot: "bg-pink-400" },
   { ring: "ring-rose-300", dot: "bg-rose-300" },
 ];
-const SHARE_LABEL: Record<number, string> = { 1: "1/3", 2: "2/3", 3: "3/3" };
-
-/** Aggiunge/toglie un giocatore dai gruppi selezionati. Con `linking` lo unisce all'ultimo gruppo (società). */
-function toggleIn(groups: PlayerId[][], id: PlayerId, linking: boolean, maxGroups: number): PlayerId[][] | null {
-  if (groups.some((g) => g.includes(id))) {
-    return groups.map((g) => g.filter((x) => x !== id)).filter((g) => g.length > 0);
-  }
-  if (linking && groups.length > 0) return [...groups.slice(0, -1), [...groups[groups.length - 1], id]];
-  if (groups.length >= maxGroups) return null;
-  return [...groups, [id]];
-}
-
-function winnersFrom(groups: PlayerId[][], major: number | null): WinnerGroup[] | null {
-  if (groups.length === 1) return [{ playerIds: groups[0], tricks: 3 }];
-  if (groups.length === 3) return groups.map((g) => ({ playerIds: g, tricks: 1 }));
-  if (groups.length === 2 && major !== null) {
-    return groups.map((g, i) => ({ playerIds: g, tricks: i === major ? 2 : 1 }));
-  }
-  return null;
-}
-
 export default function GamePage() {
   const { id } = useParams<{ id: string }>();
   const game = useGame(id);
-  const [phase, setPhase] = useState<HandPhase>({ kind: "idle" });
-  const [linking, setLinking] = useState(false);
+  const [phase, setPhase] = useState<hand.HandEntry>(hand.IDLE);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -224,6 +197,8 @@ export default function GamePage() {
     if (!state.dealerId) return;
     const dealer = name(state.dealerId);
     const next = nextActiveAfter(state, state.dealerId);
+    // i piatti dopo la bestia del mazziere, calcolati dal motore
+    const after = previewEvent(state, { type: "misdeal" })?.state;
     setSheet(null);
     setConfirm({
       title: "Carte date male?",
@@ -232,13 +207,13 @@ export default function GamePage() {
           {state.split ? (
             <>
               <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, che va nel prossimo piatto (
-              <strong>{formatCents(state.split.nextPotCents + state.potCents)}</strong>). Il mazzo passa a {next ? name(next) : "?"}, che
-              versa la messa, e si rigioca la mano, che sale a {formatCents(state.potCents + state.baseBetCents)}.
+              <strong>{formatCents(after?.split?.nextPotCents ?? 0)}</strong>). Il mazzo passa a {next ? name(next) : "?"}, che
+              versa la messa, e si rigioca la mano, che sale a {formatCents(after?.potCents ?? 0)}.
             </>
           ) : (
             <>
               <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, il piatto sale a{" "}
-              <strong>{formatCents(state.potCents * 2 + state.baseBetCents)}</strong> e il mazzo passa a {next ? name(next) : "?"}, che versa
+              <strong>{formatCents(after?.potCents ?? 0)}</strong> e il mazzo passa a {next ? name(next) : "?"}, che versa
               la messa.
             </>
           )}
@@ -265,68 +240,47 @@ export default function GamePage() {
     return true;
   }
 
-  // Anteprima di quanto vince/paga ciascuno con la selezione attuale.
-  let preview: Record<PlayerId, number> = {};
-  let nextPot: number | null = null;
-  if (phase.kind === "winners") {
-    const w = winnersFrom(phase.groups, phase.major);
-    if (w) preview = handPayouts(state, w, []).payouts;
-  } else if (phase.kind === "losers") {
-    const res = handPayouts(state, phase.winners, phase.groups);
-    preview = res.payouts;
-    // con il piatto diviso bestie e messa si aggiungono al piatto che si sta formando
-    // (la messa va sulla prossima mano divisa, o sul nuovo piatto se questa era l'ultima)
-    nextPot = res.collected + (state.split?.nextPotCents ?? 0) + (splitHandsLeft(state) > 0 ? 0 : state.baseBetCents);
-  }
+  // Cosa mostrare mentre il master inserisce la mano: segni sui posti, anteprima, piatti dopo la mano.
+  const handView = hand.view(phase, state);
+  const { preview, nextPot, nextSplitHandPot } = handView;
+  const linking = phase.step !== "idle" && phase.linking;
 
   function onPlayerTap(p: PlayerState) {
     haptic();
-    if (phase.kind === "idle") {
+    if (phase.step === "idle") {
       setSheet({ player: p.id });
       return;
     }
-    if (phase.kind === "winners") {
-      const next = toggleIn(phase.groups, p.id, linking, 3);
-      if (!next) return notify("Al massimo 3 vincitori (o società): una presa a testa.", "error");
-      setPhase({ ...phase, groups: next, major: next.length === phase.groups.length ? phase.major : null });
-      return;
-    }
-    const current = phase;
-    const toggle = () => setPhase({ ...current, groups: toggleIn(current.groups, p.id, linking, Infinity)! });
-    const isWinner = current.winners.some((g) => g.playerIds.includes(p.id));
-    const alreadyLoser = current.groups.some((g) => g.includes(p.id));
-    if (isWinner && !alreadyLoser) {
+    const res = hand.tap(phase, p.id);
+    if (res.kind === "rejected") return notify(res.message, "error");
+    if (res.kind === "confirm") {
+      const current = phase;
       setConfirm({
         title: "Vincitore anche in bestia?",
         message: `${label(p)} ha vinto una parte del piatto in questa mano. Confermi che è andato anche in bestia?`,
         confirmLabel: "Sì, va in bestia",
         danger: true,
-        onConfirm: toggle,
+        onConfirm: () => {
+          const confirmed = hand.tap(current, p.id, { confirmed: true });
+          if (confirmed.kind === "ok") setPhase(confirmed.entry);
+        },
       });
       return;
     }
-    toggle();
+    setPhase(res.entry);
   }
 
   function badgeFor(pid: PlayerId): { label: string; ring: string; dot: string } | null {
-    if (phase.kind === "winners") {
-      const gi = phase.groups.findIndex((g) => g.includes(pid));
-      if (gi === -1) return null;
-      const w = winnersFrom(phase.groups, phase.major);
-      return { label: w ? SHARE_LABEL[w[gi].tricks] : String(gi + 1), ...WIN[gi] };
-    }
-    if (phase.kind === "losers") {
-      const gi = phase.groups.findIndex((g) => g.includes(pid));
-      if (gi === -1) return null;
-      return { label: "B", ...LOSS[gi % LOSS.length] };
-    }
-    return null;
+    const mark = handView.marks[pid];
+    if (!mark) return null;
+    const colors = mark.side === "win" ? WIN[mark.group] : LOSS[mark.group % LOSS.length];
+    return { label: mark.label, ...colors };
   }
 
   const cardLabel = (p: PlayerState) =>
     `${label(p)}${p.id === state.dealerId ? ", mazziere" : ""}, saldo ${formatCents(p.balanceCents, { signed: true })}${badgeFor(p.id) ? ", selezionato" : ""}`;
 
-  const lastGroup = phase.kind !== "idle" && phase.groups.length > 0 ? phase.groups[phase.groups.length - 1] : null;
+  const lastGroup = handView.linkTarget;
 
   return (
     <CharacterOverrides value={overrides}>
@@ -336,7 +290,7 @@ export default function GamePage() {
       <header className="flex items-center gap-1 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <BackLink fallback="/" variant="icon" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white/70">{game.meta?.title ?? "Partita"}</h1>
-        <IconButton label="Annulla ultima azione" disabled={!game.canUndo || phase.kind !== "idle"} onClick={undo}>
+        <IconButton label="Annulla ultima azione" disabled={!game.canUndo || phase.step !== "idle"} onClick={undo}>
           <Undo2 size={21} className="text-amber-300" />
         </IconButton>
         <IconButton
@@ -351,7 +305,7 @@ export default function GamePage() {
         <IconButton label="Condividi" onClick={() => setSheet("share")}>
           <Share2 size={21} />
         </IconButton>
-        <IconButton label="Altre opzioni" onClick={() => setSheet("menu")} disabled={phase.kind !== "idle"}>
+        <IconButton label="Altre opzioni" onClick={() => setSheet("menu")} disabled={phase.step !== "idle"}>
           <MoreHorizontal size={21} />
         </IconButton>
       </header>
@@ -372,7 +326,7 @@ export default function GamePage() {
                   </span>
                 )}
               </p>
-              {splitMax >= 2 && phase.kind === "idle" && (
+              {splitMax >= 2 && phase.step === "idle" && (
                 <button
                   onClick={() => setSheet("split")}
                   className="relative -mr-1 -mt-1 flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1 text-xs font-bold text-white/85 ring-1 ring-white/15 hover:bg-black/35"
@@ -394,8 +348,8 @@ export default function GamePage() {
             {state.split && <SplitLine state={state} className="mt-1 text-xs text-white/80" />}
           </div>
         </div>
-        {phase.kind !== "idle" && <Stepper step={phase.kind === "winners" ? 1 : 2} />}
-        {phase.kind === "idle" && onlineInfo?.isMaster && onlineInfo.pending.length > 0 && (
+        {phase.step !== "idle" && <Stepper step={phase.step === "winners" ? 1 : 2} />}
+        {phase.step === "idle" && onlineInfo?.isMaster && onlineInfo.pending.length > 0 && (
           <ul className="mt-3 space-y-2" aria-label="Richieste di sedersi">
             {onlineInfo.pending.map((r) => (
               <li key={r.id} className="flex items-center gap-2 rounded-2xl bg-sky-500/15 px-3 py-2 text-sm ring-1 ring-sky-400/30">
@@ -435,7 +389,7 @@ export default function GamePage() {
             onSeatTap={onPlayerTap}
             badgeFor={badgeFor}
             preview={preview}
-            selecting={phase.kind !== "idle"}
+            selecting={phase.step !== "idle"}
             seatLabel={cardLabel}
           />
         )}
@@ -450,7 +404,7 @@ export default function GamePage() {
                   <button
                     onClick={() => onPlayerTap(p)}
                     aria-label={cardLabel(p)}
-                    aria-pressed={phase.kind !== "idle" ? !!badge : undefined}
+                    aria-pressed={phase.step !== "idle" ? !!badge : undefined}
                     className={`relative flex h-full w-full items-center gap-3 rounded-2xl p-3 text-left ring-2 transition active:scale-[0.97] ${
                       badge ? `${badge.ring} bg-night-700` : "bg-night-800 ring-white/5"
                     }`}
@@ -514,7 +468,7 @@ export default function GamePage() {
       {/* Comandi in basso */}
       <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-night-950/95 backdrop-blur">
         <div className="mx-auto max-w-2xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-          {phase.kind === "idle" && (
+          {phase.step === "idle" && (
             <>
               <Hint>
                 {canPlay(state) && state.split ? (
@@ -565,8 +519,7 @@ export default function GamePage() {
                   disabled={!canPlay(state) || state.potCents <= 0}
                   onClick={() => {
                     haptic();
-                    setLinking(false);
-                    setPhase({ kind: "winners", groups: [], major: null });
+                    setPhase(hand.start());
                   }}
                 >
                   Gioca mano
@@ -575,7 +528,7 @@ export default function GamePage() {
             </>
           )}
 
-          {phase.kind === "winners" && (
+          {phase.step === "winners" && (
             <>
               {phase.groups.length === 2 ? (
                 <div className="mb-2">
@@ -584,7 +537,7 @@ export default function GamePage() {
                     {phase.groups.map((g, i) => (
                       <button
                         key={i}
-                        onClick={() => setPhase({ ...phase, major: i })}
+                        onClick={() => setPhase(hand.pickMajor(phase, i))}
                         aria-pressed={phase.major === i}
                         className={`flex-1 truncate rounded-xl px-3 py-2 text-sm font-bold ring-2 transition ${
                           phase.major === i ? `${WIN[i].ring} bg-night-700` : "ring-white/10 text-white/70"
@@ -607,22 +560,21 @@ export default function GamePage() {
               <PhaseControls
                 linking={linking}
                 linkDisabled={phase.groups.length === 0}
-                onLink={() => setLinking(!linking)}
-                onBack={() => setPhase({ kind: "idle" })}
+                onLink={() => setPhase(hand.toggleLink(phase))}
+                onBack={() => setPhase(hand.back(phase))}
                 backLabel="Annulla la mano"
                 confirmLabel="Avanti"
                 confirmVariant="success"
-                confirmDisabled={!winnersFrom(phase.groups, phase.major)}
+                confirmDisabled={!handView.canNext}
                 onConfirm={() => {
                   haptic();
-                  setLinking(false);
-                  setPhase({ kind: "losers", winners: winnersFrom(phase.groups, phase.major)!, groups: [] });
+                  setPhase(hand.next(phase));
                 }}
               />
             </>
           )}
 
-          {phase.kind === "losers" && (
+          {phase.step === "losers" && (
             <>
               <Hint>
                 {linking && lastGroup ? (
@@ -633,33 +585,30 @@ export default function GamePage() {
                   <>
                     {phase.groups.length === 1 ? "La bestia paga" : `${phase.groups.length} bestie: ognuna paga`}{" "}
                     {formatCents(state.potCents)} · {splitHandsLeft(state) > 0 ? "prossimo piatto" : "nuovo piatto"}{" "}
-                    <strong className="text-gold-400">{formatCents(nextPot!)}</strong>
+                    <strong className="text-gold-400">{formatCents(nextPot ?? 0)}</strong>
                   </>
                 )}
               </Hint>
               <PhaseControls
                 linking={linking}
                 linkDisabled={phase.groups.length === 0}
-                onLink={() => setLinking(!linking)}
-                onBack={() => {
-                  const major = phase.winners.findIndex((w) => w.tricks === 2);
-                  setPhase({ kind: "winners", groups: phase.winners.map((w) => w.playerIds), major: major >= 0 ? major : null });
-                }}
+                onLink={() => setPhase(hand.toggleLink(phase))}
+                onBack={() => setPhase(hand.back(phase))}
                 backLabel="Torna ai vincitori"
                 confirmLabel={phase.groups.length === 0 ? "Nessuna bestia" : "Fine mano"}
                 confirmVariant="danger"
                 onConfirm={async () => {
                   haptic(20);
                   // con il piatto diviso si gioca la prossima mano: il piatto che si forma arriva dopo
-                  const later = state.split ? state.split.hands[state.split.current + 1] : undefined;
-                  const ok = await run({ type: "hand_played", winners: phase.winners, losers: phase.groups });
+                  const splitHand = nextSplitHandPot;
+                  const pot = nextPot;
+                  const ok = await run(handView.event!);
                   if (ok) {
-                    setPhase({ kind: "idle" });
-                    setLinking(false);
+                    setPhase(hand.IDLE);
                     notify(
-                      later !== undefined
-                        ? `Mano registrata · ora la mano da ${formatCents(later + state.baseBetCents)}, prossimo piatto ${formatCents(nextPot!)}`
-                        : `Mano registrata · nuovo piatto ${formatCents(nextPot!)}`,
+                      splitHand !== null
+                        ? `Mano registrata · ora la mano da ${formatCents(splitHand)}, prossimo piatto ${formatCents(pot ?? 0)}`
+                        : `Mano registrata · nuovo piatto ${formatCents(pot ?? 0)}`,
                       "success",
                     );
                   }

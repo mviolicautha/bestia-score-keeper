@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { analyzeNight, nicknamesOf } from "@/lib/stats";
 import { ArrowRight, RotateCcw, Share2, Trophy } from "lucide-react";
-import { colorIndex, formatCents, simplifyDebts, type GameState, type HistoryEntry } from "@/engine";
+import { colorIndex, formatCents, type GameState, type HistoryEntry } from "@/engine";
 import { Button } from "./Sheet";
 import { Avatar } from "./ui";
 import { ReportSheet } from "./ReportSheet";
 import { Disclaimer } from "./Disclaimer";
+import { debtsOf, nameOf, nicknamesFor, rankingOf } from "@/lib/gameView";
 
 /** Schermata di fine partita: classifica, chi paga chi, record della serata. */
 export function Results({
@@ -28,13 +28,13 @@ export function Results({
   backHref?: string;
 }) {
   const seat = (id: string) => colorIndex(state, id);
-  const ranking = [...state.players].sort((a, b) => b.balanceCents - a.balanceCents);
-  const name = (id: string) => state.players.find((p) => p.id === id)?.name ?? "?";
-  const transfers = simplifyDebts(Object.fromEntries(state.players.map((p) => [p.id, p.balanceCents])));
+  const ranking = rankingOf(state);
+  const name = nameOf(state);
+  const transfers = debtsOf(state);
   const mostBestie = [...state.players].sort((a, b) => b.stats.bestie - a.stats.bestie)[0];
   const mostTricks = [...state.players].sort((a, b) => b.stats.tricks - a.stats.tricks)[0];
   const winner = ranking[0];
-  const nicknames = useMemo(() => nicknamesOf(analyzeNight(state, history), (c, signed) => formatCents(c, { signed })), [state, history]);
+  const nicknames = useMemo(() => nicknamesFor(state, history), [state, history]);
   const [sharing, setSharing] = useState(false);
 
   return (

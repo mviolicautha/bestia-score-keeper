@@ -63,7 +63,7 @@ export function analyzeNight(state: GameState, history: HistoryEntry[]): NightAn
         if (n) n.handsPresent++;
       }
       // chi ha preso il piatto da solo (senza contare la messa del nuovo mazziere)
-      const gains = Object.entries(h.outcome.deltas).filter(([id, d]) => d + (id === h.outcome.dealerAfter ? bet : 0) > 0);
+      const gains = Object.entries(h.outcome.net).filter(([, d]) => d > 0);
       if (gains.length === 1) {
         const n = nights.get(gains[0][0]);
         if (n) n.soloPotCents = Math.max(n.soloPotCents, h.outcome.potBefore);

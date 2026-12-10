@@ -126,7 +126,19 @@ describe("serate casuali (fuzz)", () => {
       expect(transfers.length).toBeLessThan(Math.max(1, state.players.length));
 
       // Rigiocare tutta la sequenza (come dopo un riavvio) dà lo stesso identico stato.
-      expect(replay(events).state).toEqual(state);
+      const replayed = replay(events);
+      expect(replayed.state).toEqual(state);
+
+      // Ogni esito: variazione = netto + messa, e la messa registrata è quella in vigore.
+      let bet = 0;
+      for (const { event, outcome } of replayed.history) {
+        if (event.type === "game_started" || event.type === "bet_changed") bet = event.baseBetCents;
+        expect(outcome.betCents).toBe(bet);
+        const ids = new Set([...Object.keys(outcome.deltas), ...Object.keys(outcome.ante)]);
+        for (const id of ids) {
+          expect(outcome.deltas[id] ?? 0).toBe((outcome.net[id] ?? 0) + (outcome.ante[id] ?? 0));
+        }
+      }
 
       // Annullare ripetutamente (togliere l'ultimo evento) porta sempre a uno stato valido.
       for (let cut = events.length - 1; cut > events.length - 10; cut--) {

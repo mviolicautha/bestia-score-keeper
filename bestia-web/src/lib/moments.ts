@@ -37,20 +37,18 @@ export function momentAt(history: HistoryEntry[], index: number, state: GameStat
     // il mazziere ha sbagliato a dare le carte: va in bestia da solo
     const dealer = entry.outcome.dealerBefore;
     if (!dealer) return null;
-    const losers = [{ id: dealer, name: name(dealer), cents: entry.outcome.deltas[dealer] ?? 0 }];
+    const losers = [{ id: dealer, name: name(dealer), cents: entry.outcome.net[dealer] ?? 0 }];
     return { kind: "bestia", key: index, losers, winners: [], potCents: entry.outcome.potBefore, taunt: tauntAt(history, index, state) };
   }
   if (e.type !== "hand_played") return null;
 
-  // la messa del nuovo mazziere è nello stesso evento: va tolta per sapere quanto ha vinto o pagato
-  let bet = 0;
+  // il netto è senza la messa del nuovo mazziere: quanto ha vinto o pagato nella mano
+  const bet = entry.outcome.betCents;
   let bestBefore = 0;
   for (let i = 0; i < index; i++) {
-    const ev = history[i].event;
-    if (ev.type === "game_started" || ev.type === "bet_changed") bet = ev.baseBetCents;
-    if (ev.type === "hand_played") bestBefore = Math.max(bestBefore, history[i].outcome.potBefore);
+    if (history[i].event.type === "hand_played") bestBefore = Math.max(bestBefore, history[i].outcome.potBefore);
   }
-  const net = (id: PlayerId) => (entry.outcome.deltas[id] ?? 0) + (id === entry.outcome.dealerAfter ? bet : 0);
+  const net = (id: PlayerId) => entry.outcome.net[id] ?? 0;
   const pot = entry.outcome.potBefore;
 
   const winners = e.winners.flatMap((g) => g.playerIds).map((id) => ({ id, name: name(id), cents: net(id) }));

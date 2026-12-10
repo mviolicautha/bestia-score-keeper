@@ -124,8 +124,17 @@ export interface GameState {
 
 /** Effetto di un evento: utile per cronologia, grafici e vista TV. */
 export interface EventOutcome {
-  /** Variazione del saldo per ogni giocatore toccato dall'evento. */
+  /** Variazione del saldo per ogni giocatore toccato dall'evento (messa compresa). */
   deltas: Record<PlayerId, number>;
+  /**
+   * La parte di `deltas` che è messa: negativa per chi la versa (il nuovo mazziere),
+   * positiva per chi se la riprende (il mazziere che esce, o a fine partita).
+   */
+  ante: Record<PlayerId, number>;
+  /** Netto dell'evento: `deltas` senza la messa. È quanto si è vinto o pagato nella mano. */
+  net: Record<PlayerId, number>;
+  /** La messa in vigore dopo l'evento (con `bet_changed`: quella nuova). */
+  betCents: number;
   potBefore: number;
   potAfter: number;
   dealerBefore: PlayerId | null;

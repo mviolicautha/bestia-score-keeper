@@ -17,6 +17,7 @@ import { CodeEntry } from "@/components/CodeEntry";
 import { Disclaimer } from "@/components/Disclaimer";
 import { FestiveLights, Snowfall } from "@/components/Festive";
 import { useFestive } from "@/lib/season";
+import { leaderOf } from "@/lib/gameView";
 
 const BET_STEP = 30;
 const INSTALL_HINT_KEY = "bestia:install-hint-dismissed";
@@ -302,10 +303,6 @@ export default function Home() {
       },
     });
   }
-}
-
-function leaderOf(s: GameState | null) {
-  return s ? [...s.players].sort((a, b) => b.balanceCents - a.balanceCents)[0] : undefined;
 }
 
 /** Partita in corso: card grande con piatto in evidenza e "Riprendi". */
