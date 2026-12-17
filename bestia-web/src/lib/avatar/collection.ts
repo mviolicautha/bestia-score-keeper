@@ -75,7 +75,12 @@ const MESSAGES: Record<string, string> = {
   invalid_pack: "Bustina sconosciuta.",
   gift_claimed: "Questo regalo l'hai già riscattato.",
   no_gift: "Questo regalo non è per te.",
+  not_keeper: "Questo regalo non tocca a te sbloccarlo (o è già sbloccato).",
 };
+
+/** Canale su cui il custode avvisa tutti i telefoni che un regalo è stato sbloccato (0020_regalo_natale.sql). */
+const GIFT_CHANNEL = "regali";
+const GIFT_EVENT = "sbloccato";
 
 function friendly(error: { code?: string; message: string }): CollectionError {
   for (const [code, text] of Object.entries(MESSAGES)) if (error.message.includes(code)) return new CollectionError(text, code);
@@ -156,6 +161,37 @@ export class CollectionService {
     const { data, error } = await this.sb.rpc("claim_gift", { p_gift: id });
     if (error) throw friendly(error);
     return data as { coins: number; packs: BonusPacks };
+  }
+
+  /** I regali chiusi che tocca a me sbloccare (vuoto per tutti tranne il custode, o senza 0020). */
+  async giftKeys(): Promise<string[]> {
+    await this.user();
+    const { data, error } = await this.sb.rpc("my_gift_keys");
+    if (error) {
+      const e = friendly(error);
+      if (e.code === "migration_missing") return [];
+      throw e;
+    }
+    return (data as string[] | null) ?? [];
+  }
+
+  /** Il custode sblocca un regalo: da ora arriva a tutti, e i telefoni aperti lo vedono subito. */
+  async unlockGift(id: string): Promise<void> {
+    await this.user();
+    const { error } = await this.sb.rpc("unlock_gift", { p_gift: id });
+    if (error) throw friendly(error);
+    // l'avviso è solo una spinta a ricaricare: chi lo perde vede il regalo al prossimo caricamento.
+    // channel() restituisce quello di watchGifts se c'è già: si manda senza toccarlo (via HTTP).
+    await this.sb
+      .channel(GIFT_CHANNEL)
+      .httpSend(GIFT_EVENT, { id }, { timeout: 5000 })
+      .catch(() => undefined);
+  }
+
+  /** Avvisa quando il custode sblocca un regalo (per far comparire il popup senza ricaricare). */
+  watchGifts(onUnlock: () => void): () => void {
+    const channel = this.sb.channel(GIFT_CHANNEL).on("broadcast", { event: GIFT_EVENT }, onUnlock).subscribe();
+    return () => void this.sb.removeChannel(channel);
   }
 
   /** Scarta dei doppioni dell'armadietto in cambio di gettoni. */
