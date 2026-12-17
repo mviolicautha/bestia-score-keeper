@@ -29,6 +29,27 @@ function openPack(onClose = vi.fn(), onDiscard = vi.fn()) {
   return { onClose, onDiscard };
 }
 
+describe("strappo col dito", () => {
+  it("trascinando sulla bustina si strappa senza contare il click finale come tocco", () => {
+    render(<PackOpening kind="classica" result={{ cards, coins: 0 }} error={null} onClose={vi.fn()} />);
+    const pack = screen.getByRole("button", { name: /Tocca per aprire/ });
+    // a metà: la bustina resta chiusa, il click che segue il trascinamento non aggiunge niente
+    fireEvent.pointerDown(pack, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerMove(pack, { clientX: 110, pointerId: 1 });
+    fireEvent.pointerUp(pack, { clientX: 110, pointerId: 1 });
+    fireEvent.click(pack);
+    act(() => vi.advanceTimersByTime(10));
+    expect(screen.getByRole("button", { name: /Tocca per aprire/ })).toBeInTheDocument();
+    // si riprende da dove si era arrivati e si finisce
+    fireEvent.pointerDown(pack, { clientX: 0, pointerId: 1 });
+    fireEvent.pointerMove(pack, { clientX: 200, pointerId: 1 });
+    fireEvent.pointerUp(pack, { clientX: 200, pointerId: 1 });
+    act(() => vi.advanceTimersByTime(10));
+    act(() => vi.advanceTimersByTime(1100));
+    expect(screen.getByRole("button", { name: "Tocca per girare la carta" })).toBeInTheDocument();
+  });
+});
+
 describe("doppioni nello sbusto", () => {
   it("sulla carta doppione si sceglie: scartata, parte all'uscita", () => {
     const { onClose, onDiscard } = openPack();
