@@ -68,6 +68,10 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   in `src/lib/gifts.ts`): li riceve chi aveva l'account prima che il regalo fosse creato.
 - `0018_regalo_gettoni.sql`: il regalo degli scambi dà anche 60 gettoni per il primo annuncio; chi aveva già
   riscattato la sola bustina li riceve quando esegui il file (una volta sola, si può rieseguire).
+- `0020_regalo_natale.sql`: il regalo di Natale, 10 bustine d'oro per **tutti** gli account (anche chi si iscrive
+  dopo). Resta chiuso e invisibile finché il custode non lo sblocca dalla pagina Profilo: da quel momento i telefoni
+  con l'app aperta mostrano subito il popup. Il custode è l'account `vio`: se non esiste, il file si ferma con un
+  errore e non cambia niente.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

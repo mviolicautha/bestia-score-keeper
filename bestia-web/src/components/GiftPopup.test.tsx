@@ -40,6 +40,22 @@ describe("popup del regalo", () => {
     expect(sql("0018_regalo_gettoni.sql")).toContain(`update public.gifts set coins = ${g.coins} where id = '${g.id}'`);
   });
 
+  it("il regalo di Natale: 10 bustine d'oro, gli stessi valori del database", async () => {
+    const sql = readFileSync(join(__dirname, "../../supabase/migrations/0020_regalo_natale.sql"), "utf8");
+    const g = GIFTS["natale-2026"];
+    expect(sql).toContain(`values ('${g.id}', '${g.pack}', ${g.coins}, ${g.quantity}, true, true)`);
+
+    resetCollectionState({ status: "ready", collection: ready([g.id]) });
+    const claimGift = vi.fn(async () => ({ coins: 40, packs: { classica: 0, oro: 10 } }));
+    render(<GiftPopupInner svc={{ claimGift }} />);
+    expect(screen.getByRole("dialog", { name: g.title })).toBeInTheDocument();
+    expect(screen.getByText("×10")).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Riscatta 10 bustine" })));
+    expect(claimGift).toHaveBeenCalledWith(g.id);
+    expect(screen.getByText("Sono tue!")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Aprile ora/ })).toHaveAttribute("href", "/bustine");
+  });
+
   it("non compare senza regali, con regali sconosciuti o per gli ospiti", () => {
     for (const state of [
       { status: "ready", collection: ready([]) },

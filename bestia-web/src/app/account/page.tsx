@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BarChart3, ChevronRight, KeyRound, LogOut, Pencil, Trash2, UserRound } from "lucide-react";
+import { BarChart3, ChevronRight, Gift, KeyRound, LogOut, Pencil, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountError, MIN_PASSWORD, passwordProblem, usernameProblem, type Account, type AccountService } from "@/lib/account";
 import { restartApp, useAccount } from "@/lib/useAccount";
 import { isEmpty } from "@/lib/avatar/catalog";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
-import { editorAccess, useCollection } from "@/lib/avatar/collection";
+import { editorAccess, getCollections, refreshCollection, useCollection } from "@/lib/avatar/collection";
+import { GIFTS } from "@/lib/gifts";
 import { getHistory } from "@/lib/history";
 import { formatCents } from "@/engine";
 import { Button, Sheet } from "@/components/Sheet";
@@ -252,6 +253,8 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
         <Row icon={<BarChart3 size={18} />} label="Statistiche e rivalità" onClick={() => router.push("/statistiche")} />
       </ul>
 
+      <GiftKeys ask={setConfirm} show={show} />
+
       <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Impostazioni</h2>
       <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
         <Row icon={<Pencil size={18} />} label="Nome al tavolo" detail={name} onClick={() => setEditingName(true)} />
@@ -337,6 +340,62 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
       <Toast toast={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/**
+ * I regali chiusi che tocca a me sbloccare (0020_regalo_natale.sql): li vede solo il custode.
+ * Sbloccati, arrivano a tutti e i telefoni aperti mostrano subito il popup.
+ */
+function GiftKeys({ ask, show }: { ask: (r: ConfirmRequest) => void; show: (text: string, kind: ToastMessage["kind"]) => void }) {
+  const [keys, setKeys] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    getCollections()
+      ?.giftKeys()
+      .then((k) => alive && setKeys(k))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const known = keys.filter((id) => GIFTS[id]);
+  if (known.length === 0) return null;
+  return (
+    <ul className="mt-5 divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-gold-400/40">
+      {known.map((id) => {
+        const gift = GIFTS[id];
+        return (
+          <Row
+            key={id}
+            icon={<Gift size={18} className="text-gold-400" />}
+            label="Regalo da sbloccare"
+            detail={`${gift.emoji} ${gift.quantity}× ${gift.pack === "oro" ? "oro" : "classica"}`}
+            onClick={() =>
+              ask({
+                title: "Sbloccare il regalo per tutti?",
+                message: (
+                  <>
+                    «{gift.title}» arriva subito a tutti gli account: chi ha l&apos;app aperta vede il popup in questo momento.{" "}
+                    <strong className="text-white">Non si può richiudere.</strong>
+                  </>
+                ),
+                confirmLabel: "Sblocca",
+                onConfirm: async () => {
+                  try {
+                    await getCollections()!.unlockGift(id);
+                    setKeys((k) => k.filter((x) => x !== id));
+                    void refreshCollection();
+                  } catch (e) {
+                    show(messageOf(e), "error");
+                  }
+                },
+              })
+            }
+          />
+        );
+      })}
+    </ul>
   );
 }
 
