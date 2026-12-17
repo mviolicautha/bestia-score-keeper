@@ -41,6 +41,72 @@
   --animate-pop-in: pop-in 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   --animate-holo: holo 2.6s linear infinite;
   --animate-bounce-soft: bounce-soft 1.6s ease-in-out infinite;
+  --animate-pack-drop: pack-drop 0.95s cubic-bezier(0.25, 0.9, 0.35, 1) both;
+  --animate-cap-fly: cap-fly 0.8s cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+  --animate-body-drop: body-out 0.6s cubic-bezier(0.5, 0, 0.75, 0) 0.5s forwards;
+  --animate-cards-rise: cards-rise 0.7s cubic-bezier(0.2, 0.9, 0.3, 1) 0.08s both;
+  --animate-card-settle: card-settle 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  --animate-card-next: card-next 0.35s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  --animate-swipe-hint: swipe-hint 2.2s ease-in-out 1s infinite;
+  --animate-beam: beam 1.4s ease-out both;
+  --animate-shock: shock 0.9s ease-out both;
+  --animate-sheen: sheen 1s ease-in-out both;
+  --animate-deal: deal 0.6s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  --animate-fade-in: fade-in 0.5s ease-out both;
+  --animate-card-charge: card-charge 0.27s linear 2;
+}
+
+/* Bustine, apertura spettacolare: cade dall'alto, si strappa col dito, le carte escono. */
+@keyframes pack-drop {
+  0% { transform: translateY(-75vh) rotate(-14deg) scale(0.8); opacity: 0; }
+  15% { opacity: 1; }
+  60% { transform: translateY(14px) rotate(4deg) scale(1.02); }
+  80% { transform: translateY(-6px) rotate(-1deg) scale(1); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes cap-fly {
+  0% { transform: translateY(var(--lift, 0px)) rotate(var(--tilt, 0deg)); opacity: 1; }
+  100% { transform: translate(-30vw, -62vh) rotate(-60deg); opacity: 0; }
+}
+@keyframes cards-rise {
+  0% { transform: translateY(30%); }
+  100% { transform: translateY(-58%); }
+}
+@keyframes card-settle {
+  0% { transform: translateY(-28%) scale(0.86); }
+  100% { transform: none; }
+}
+@keyframes card-next {
+  0% { transform: translate(7px, -7px) rotate(2.5deg) scale(0.97); }
+  100% { transform: none; }
+}
+@keyframes swipe-hint {
+  0% { left: 4%; opacity: 0; }
+  15% { opacity: 1; }
+  75% { left: 80%; opacity: 1; }
+  100% { left: 86%; opacity: 0; }
+}
+@keyframes beam {
+  0% { transform: translateX(-50%) scaleX(0); opacity: 0; }
+  20% { transform: translateX(-50%) scaleX(1.5); opacity: 1; }
+  100% { transform: translateX(-50%) scaleX(1); opacity: 0.7; }
+}
+@keyframes shock {
+  0% { transform: scale(0.6); opacity: 0; }
+  8% { opacity: 0.9; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+@keyframes sheen {
+  0% { background-position: 160% 0; }
+  100% { background-position: -60% 0; }
+}
+@keyframes deal {
+  0% { transform: translateY(-35vh) rotate(-18deg) scale(0.6); opacity: 0; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* Bustine: la bustina galleggia, trema a ogni tocco, si strappa; le carte si girano. */
@@ -1206,4 +1272,10 @@ body {
 @keyframes bestia-bag-drain {
   0% { transform: none; filter: none; }
   100% { transform: scale(0.6, 0.86); filter: saturate(0.4) brightness(1.1); }
+}
+/* la leggendaria che si carica prima di girare: come pack-shake, ma con un nome suo così riparte */
+@keyframes card-charge {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  25% { transform: translateX(calc(var(--amp, 1) * -6px)) rotate(calc(var(--amp, 1) * -3deg)) scale(1.03); }
+  75% { transform: translateX(calc(var(--amp, 1) * 6px)) rotate(calc(var(--amp, 1) * 3deg)) scale(1.03); }
 }

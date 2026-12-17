@@ -53,7 +53,30 @@ export interface PackInfo {
   guaranteed?: Rarity;
   /** Colori della bustina: sfondo e bordo/scritte. */
   colors: { from: string; via: string; to: string; ink: string };
+  /** Disegno della bustina (scontornato in public/bustine, vedi scripts/bustine-art.mjs): senza, è disegnata in CSS. */
+  art?: string;
+  /** Colore della scritta sul nastro del disegno, se diverso da `ink`. */
+  artInk?: string;
 }
+
+/**
+ * Disegni delle carte (in public/bustine, vedi scripts/bustine-art.mjs): il dorso, una cornice per
+ * rarità e lo sfondo dell'apertura. Le cornici sono su una tela di 1024×1024 e hanno tutte la
+ * finestra nello stesso punto: CARD_BOX dice dove sta la carta vera e propria nella tela.
+ */
+export const CARD_ART = {
+  back: "/bustine/dorso.webp",
+  background: "/bustine/sfondo.webp",
+  frames: {
+    comune: "/bustine/cornice-comune.webp",
+    rara: "/bustine/cornice-rara.webp",
+    epica: "/bustine/cornice-epica.webp",
+    leggendaria: "/bustine/cornice-leggendaria.webp",
+  } satisfies Record<Rarity, string>,
+};
+
+/** La carta nella tela delle cornici (pixel su 1024): fuori restano solo gli ornamenti. */
+export const CARD_BOX = { x: 167, y: 40, w: 690, h: 943 };
 
 /** Stessi valori di open_pack in 0009_bustine.sql. */
 export const PACKS: Record<PackKind, PackInfo> = {
@@ -66,6 +89,7 @@ export const PACKS: Record<PackKind, PackInfo> = {
     price: 0,
     guaranteed: "rara",
     colors: { from: "#7a1022", via: "#c3203a", to: "#5a0a18", ink: "#ffe08a" },
+    art: "/bustine/bustina-benvenuto.webp",
   },
   giornaliera: {
     kind: "giornaliera",
@@ -75,6 +99,7 @@ export const PACKS: Record<PackKind, PackInfo> = {
     size: 2,
     price: 0,
     colors: { from: "#14462b", via: "#2e7d32", to: "#0f3320", ink: "#d8ffe0" },
+    art: "/bustine/bustina-giornaliera.webp",
   },
   classica: {
     kind: "classica",
@@ -84,6 +109,7 @@ export const PACKS: Record<PackKind, PackInfo> = {
     size: 3,
     price: 120,
     colors: { from: "#1a2a55", via: "#3352a8", to: "#121c3c", ink: "#ffd54a" },
+    art: "/bustine/bustina-classica.webp",
   },
   oro: {
     kind: "oro",
@@ -94,6 +120,8 @@ export const PACKS: Record<PackKind, PackInfo> = {
     price: 350,
     guaranteed: "epica",
     colors: { from: "#8a5a00", via: "#ffcf40", to: "#6b4300", ink: "#2a1a00" },
+    art: "/bustine/bustina-oro.webp",
+    artInk: "#ffe9a8",
   },
 };
 
