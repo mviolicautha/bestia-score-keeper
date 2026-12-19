@@ -57,6 +57,7 @@ import { Results } from "@/components/Results";
 import { ReportSheet } from "@/components/ReportSheet";
 import { Avatar, ConfirmDialog, haptic, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { CharacterEditor } from "@/components/CharacterEditor";
+import { isEmpty } from "@/lib/avatar/catalog";
 import { CharacterOverrides, useCharacterFor } from "@/lib/avatar/overrides";
 import { getOnline, type JoinRequest } from "@/lib/online";
 import { useOnline, useRemoteCharacters, useShareCharacters } from "@/lib/useOnline";
@@ -1319,7 +1320,7 @@ function PlayerSheet({
   onMisdeal?: () => void;
 }) {
   const canLeave = canChangeTable(state);
-  const hasCharacter = useCharacterFor(player.name) !== null;
+  const hasCharacter = !isEmpty(useCharacterFor(player.name));
   const alias = aliases.aliasOf(player.name);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(alias ?? "");

@@ -6,7 +6,8 @@ import { BarChart3, ChevronRight, Gift, KeyRound, LogOut, Pencil, Trash2, UserRo
 import { useRouter } from "next/navigation";
 import { AccountError, MIN_PASSWORD, passwordProblem, usernameProblem, type Account, type AccountService } from "@/lib/account";
 import { restartApp, useAccount } from "@/lib/useAccount";
-import { isEmpty } from "@/lib/avatar/catalog";
+import { hasLook, isEmpty } from "@/lib/avatar/catalog";
+import { withSpecial } from "@/lib/avatar/special";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
 import { editorAccess, getCollections, refreshCollection, useCollection } from "@/lib/avatar/collection";
 import { GIFTS } from "@/lib/gifts";
@@ -232,8 +233,8 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
           className="relative w-20 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-b from-night-600 to-night-900 ring-1 ring-white/10"
           aria-label="Modifica il tuo personaggio"
         >
-          {account.character && !isEmpty(account.character) ? (
-            <Character config={account.character} crop={CROPS.bust} label={`Personaggio di ${name}`} />
+          {hasLook(withSpecial(name, account.character)) ? (
+            <Character config={withSpecial(name, account.character)} crop={CROPS.bust} label={`Personaggio di ${name}`} />
           ) : (
             <span className="flex aspect-square items-center justify-center text-white/40">
               <UserRound size={36} />

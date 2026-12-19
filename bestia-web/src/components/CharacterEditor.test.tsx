@@ -62,3 +62,22 @@ describe("editor del personaggio con le bustine", () => {
     expect(within(editor).getByRole("option", { name: "Specchiati" })).toHaveAttribute("aria-selected", "true");
   });
 });
+
+describe("editor del personaggio di un giocatore speciale", () => {
+  it("iaco vede la sua faccia e non ha i pezzi che la coprirebbero", async () => {
+    const user = userEvent.setup();
+    saveCharacter("iaco", { glasses: "glasses_sun_black", hair: catalog.items.find((i) => i.category === "hair")!.id });
+    const { container } = render(<CharacterEditor name="iaco" onClose={() => {}} />);
+    const editor = screen.getByRole("dialog", { name: "Personaggio di iaco" });
+    for (const tab of [/Barba/, /Occhiali/, /Bocca/]) expect(within(editor).queryByRole("tab", { name: tab })).toBeNull();
+    expect(within(editor).getByRole("tab", { name: /Cappello/ })).toBeInTheDocument();
+    const preview = within(editor).getByRole("img", { name: "Anteprima del personaggio di iaco" });
+    expect(preview.querySelector('[data-layer="face"]')).toHaveAttribute("src", "/speciali/iaco_face.webp");
+    expect(container.ownerDocument.querySelector('[data-layer="glasses_sun_black"]')).toBeNull();
+
+    // gli occhiali salvati prima spariscono al salvataggio; il resto resta
+    await user.click(within(editor).getByRole("button", { name: "Salva" }));
+    expect(getCharacter("iaco")?.glasses).toBeUndefined();
+    expect(getCharacter("iaco")?.hair).toBeTruthy();
+  });
+});

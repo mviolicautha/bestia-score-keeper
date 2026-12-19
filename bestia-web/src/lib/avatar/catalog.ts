@@ -6,6 +6,7 @@
  * si compone sovrapponendo le immagini nell'ordine di `order`.
  */
 import raw from "./catalog.json";
+import { coversFace, specialById } from "./special";
 
 export type Category = "back" | "outfit" | "facial" | "mouth" | "hair" | "glasses" | "hat" | "costume" | "extra";
 
@@ -46,8 +47,12 @@ interface Catalog {
 
 export const catalog = raw as Catalog;
 
-/** Il personaggio: un pezzo (id) per categoria, più il colore dei capelli. */
-export type CharacterConfig = Partial<Record<Category, string>> & { hairColor?: string };
+/**
+ * Il personaggio: un pezzo (id) per categoria, più il colore dei capelli.
+ * `special` è la faccia di un giocatore speciale (vedi special.ts): la aggiunge `withSpecial`
+ * in base al nome, non si salva mai.
+ */
+export type CharacterConfig = Partial<Record<Category, string>> & { hairColor?: string; special?: string };
 
 const byId = new Map(catalog.items.map((i) => [i.id, i]));
 export const getItem = (id: string | undefined) => (id ? byId.get(id) : undefined);
@@ -91,6 +96,10 @@ export function withItem(config: CharacterConfig, category: Category, id: string
 export const isEmpty = (config: CharacterConfig | null | undefined) =>
   !config || catalog.order.every((c) => !config[c]);
 
+/** C'è qualcosa da disegnare: almeno un pezzo, o la faccia di un giocatore speciale. */
+export const hasLook = (config: CharacterConfig | null | undefined): config is CharacterConfig =>
+  !!config && (!isEmpty(config) || !!specialById(config.special));
+
 export interface Layer {
   key: string;
   src: string;
@@ -100,14 +109,15 @@ export interface Layer {
 
 /** I livelli da sovrapporre, dal fondo verso l'alto (la base compresa). */
 export function layersFor(config: CharacterConfig | null | undefined): Layer[] {
-  const c = normalize(config);
+  const special = specialById(config?.special);
+  const c = special ? withoutFaceCover(normalize(config)) : normalize(config);
   const head = getItem(c.costume) ?? getItem(c.hat);
   const layers: Layer[] = [];
   const back = getItem(c.back);
   if (back) layers.push({ key: back.id, src: back.src });
-  layers.push({ key: "base", src: catalog.base });
+  layers.push({ key: "base", src: special?.base ?? catalog.base });
   const color = c.hairColor ?? DEFAULT_HAIR_COLOR;
-  if (catalog.eyebrows) layers.push({ key: "eyebrows", src: catalog.eyebrows.replace("{color}", color) });
+  if (catalog.eyebrows && !special) layers.push({ key: "eyebrows", src: catalog.eyebrows.replace("{color}", color) });
   for (const cat of catalog.order) {
     if (cat === "back") continue;
     const it = getItem(c[cat]);
@@ -119,7 +129,20 @@ export function layersFor(config: CharacterConfig | null | undefined): Layer[] {
     }
     layers.push({ key: it.id, src: it.src });
   }
+  // la faccia di un giocatore speciale va sopra a tutto: niente può coprirla
+  if (special) layers.push({ key: "face", src: special.face });
   return layers;
+}
+
+/** Toglie i pezzi che coprirebbero la faccia (per i giocatori speciali). */
+export function withoutFaceCover(config: CharacterConfig): CharacterConfig {
+  const out: CharacterConfig = { ...config };
+  for (const cat of catalog.order) {
+    const it = getItem(out[cat]);
+    if (it && coversFace(it)) delete out[cat];
+  }
+  if (!out.hair) delete out.hairColor;
+  return out;
 }
 
 /**
