@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { AlertTriangle, CheckCircle2, Info } from "lucide-react";
 import { useCharacterFor } from "@/lib/avatar/overrides";
+import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useDisplayName } from "@/lib/aliases";
 import { Character, CROPS } from "./Character";
 import { Button, Sheet } from "./Sheet";
@@ -67,7 +68,7 @@ export function Avatar({
           className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-gradient-to-b from-gold-400 to-amber-600 text-[10px] font-black text-black ring-2 ring-night-800"
           title="Mazziere"
         >
-          D
+          {dealerBadgeOf(name)}
         </span>
       )}
     </span>
