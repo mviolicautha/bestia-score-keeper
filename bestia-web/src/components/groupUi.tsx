@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { UserRound } from "lucide-react";
-import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
+import { hasLook, type CharacterConfig } from "@/lib/avatar/catalog";
+import { withSpecial } from "@/lib/avatar/special";
 import { Character, CROPS } from "./Character";
 
 /** Pezzi in comune tra le pagine delle compagnie. */
@@ -31,10 +32,11 @@ export function AccountRequired({ next, text }: { next: string; text?: string })
 /** Faccina tonda di un membro: il suo personaggio, o l'iniziale. */
 export function MemberFace({ name, character, size = "md" }: { name: string; character: CharacterConfig | null; size?: "md" | "lg" }) {
   const dim = size === "lg" ? "size-14 text-xl" : "size-10";
+  const look = withSpecial(name, character);
   return (
     <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-night-600 font-bold text-white/75 ring-1 ring-white/10 ${dim}`} aria-hidden>
-      {character && !isEmpty(character) ? (
-        <Character config={character} crop={CROPS.head} className="h-full w-full" />
+      {hasLook(look) ? (
+        <Character config={look} crop={CROPS.head} className="h-full w-full" />
       ) : (
         name.trim().charAt(0).toUpperCase() || "?"
       )}
