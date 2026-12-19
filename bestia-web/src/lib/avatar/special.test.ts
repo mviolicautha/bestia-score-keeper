@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalog, hasLook, isEmpty, itemsOf, layersFor, normalize, type Category } from "./catalog";
-import { coversFace, SPECIAL_CHARACTERS, specialOf, withSpecial } from "./special";
+import { coversFace, dealerBadgeOf, SPECIAL_CHARACTERS, specialOf, withSpecial } from "./special";
 
 const first = (cat: Category) => itemsOf(cat)[0];
 const iaco = SPECIAL_CHARACTERS.iaco;
@@ -53,5 +53,11 @@ describe("personaggi speciali", () => {
     expect(layersFor(withSpecial("iaco", { hat: hat.id })).map((l) => l.key)).toEqual(["base", hat.id, "face"]);
     expect(coversFace(first("glasses"))).toBe(true);
     expect(coversFace(first("outfit"))).toBe(false);
+  });
+
+  it("quando fa il mazziere ha il suo simbolo al posto della D; gli altri la D", () => {
+    expect(dealerBadgeOf(" Iaco")).toBe("♿️");
+    expect(dealerBadgeOf("Anna")).toBe("D");
+    expect(dealerBadgeOf(undefined)).toBe("D");
   });
 });

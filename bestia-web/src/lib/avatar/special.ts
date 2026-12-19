@@ -15,11 +15,13 @@ export interface SpecialCharacter {
   base: string;
   /** Solo la faccia, con il bordo sfumato: va sopra a tutti i pezzi. */
   face: string;
+  /** Simbolo al posto della "D" quando fa il mazziere. */
+  dealerBadge?: string;
 }
 
 /** Per nome del giocatore (minuscolo, senza spazi ai lati). */
 export const SPECIAL_CHARACTERS: Record<string, SpecialCharacter> = {
-  iaco: { base: "/speciali/iaco.webp", face: "/speciali/iaco_face.webp" },
+  iaco: { base: "/speciali/iaco.webp", face: "/speciali/iaco_face.webp", dealerBadge: "♿️" },
 };
 
 const key = (name: string) => name.trim().toLocaleLowerCase("it");
@@ -28,6 +30,9 @@ export const specialById = (id: string | undefined): SpecialCharacter | undefine
   id && Object.prototype.hasOwnProperty.call(SPECIAL_CHARACTERS, id) ? SPECIAL_CHARACTERS[id] : undefined;
 
 export const specialOf = (name: string | null | undefined): SpecialCharacter | undefined => (name ? specialById(key(name)) : undefined);
+
+/** Il simbolo del mazziere per questo giocatore: la "D", o quello suo se ne ha uno. */
+export const dealerBadgeOf = (name: string | null | undefined): string => specialOf(name)?.dealerBadge ?? "D";
 
 /** Categorie che stanno sulla faccia. */
 export const FACE_CATEGORIES: readonly Category[] = ["facial", "glasses", "mouth"];

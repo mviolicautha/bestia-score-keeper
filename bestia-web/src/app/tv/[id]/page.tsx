@@ -8,6 +8,7 @@ import { HistoryList } from "@/components/HistoryList";
 import { Avatar } from "@/components/ui";
 import { Table } from "@/components/Table";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
+import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
 import { getOnline } from "@/lib/online";
 import { TvAudioButton, useTvAudio } from "@/components/TvAudio";
@@ -135,7 +136,7 @@ export default function TvPage() {
                   <span className="flex min-w-0 flex-1 items-center gap-[0.4em] font-bold">
                     <span className="truncate">{p.name}</span>
                     {p.id === state.dealerId && !ended && (
-                      <span className="rounded-full bg-gold-400 px-[0.4em] text-[0.6em] font-black text-black">D</span>
+                      <span className="rounded-full bg-gold-400 px-[0.4em] text-[0.6em] font-black text-black" title="Mazziere">{dealerBadgeOf(p.name)}</span>
                     )}
                     {!ended && (live.form[p.id]?.streak ?? 0) >= STREAK_MIN && (
                       <span className="shrink-0 text-[0.7em] font-black text-gold-400" title="Mani vinte di fila">
