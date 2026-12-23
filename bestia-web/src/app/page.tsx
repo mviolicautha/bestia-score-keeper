@@ -18,6 +18,9 @@ import { Disclaimer } from "@/components/Disclaimer";
 import { FestiveLights, Snowfall } from "@/components/Festive";
 import { useFestive } from "@/lib/season";
 import { leaderOf } from "@/lib/gameView";
+import { WrappedCard } from "@/components/wrapped/WrappedCard";
+import { inWrappedSeason } from "@/lib/wrapped";
+import { useWrappedOnHome } from "@/lib/useWrapped";
 
 const BET_STEP = 30;
 const INSTALL_HINT_KEY = "bestia:install-hint-dismissed";
@@ -139,6 +142,9 @@ export default function Home() {
       alive = false;
     };
   }, [registered, router]);
+  const wrappedOut = useWrappedOnHome();
+  // solo le compagnie con cui in questa stagione ho giocato (o condotto) almeno una serata
+  const wrappedGroups = wrappedOut ? groups.filter((g) => history?.some((h) => h.groupId === g.id && inWrappedSeason(h.endedAt))) : [];
   const showInstall = installHint && !installDismissed;
   const festive = useFestive().active;
 
@@ -191,6 +197,10 @@ export default function Home() {
           </button>
         </div>
       )}
+
+      {wrappedGroups.map((g) => (
+        <WrappedCard key={g.id} groupId={g.id} name={groups.length > 1 ? g.name : undefined} className="mb-5" />
+      ))}
 
       {/* La partita in corso è il motivo per cui si apre l'app: sta in cima, in grande. */}
       {live > 0 && (

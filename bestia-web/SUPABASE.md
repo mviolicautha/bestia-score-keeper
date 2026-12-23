@@ -72,6 +72,9 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   dopo). Resta chiuso e invisibile finché il custode non lo sblocca dalla pagina Profilo: da quel momento i telefoni
   con l'app aperta mostrano subito il popup. Il custode è l'account `vio`: se non esiste, il file si ferma con un
   errore e non cambia niente.
+- `0021_natale_in_bestia.sql`: il pulsante con cui l'account `vio` pubblica "Natale in Bestia" (il wrapped della
+  stagione) dalla pagina Profilo, prima dell'uscita automatica del 26 dicembre 2026 alle 20. È facoltativo: senza,
+  il pulsante non compare e il wrapped esce comunque da solo a quell'ora.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

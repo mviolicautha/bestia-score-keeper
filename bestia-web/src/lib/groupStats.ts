@@ -109,18 +109,21 @@ export interface GroupStats {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const norm = (name: string) => name.trim().toLowerCase();
 
+/** Chi è un giocatore in una serata: il membro legato, o il membro con lo stesso nome (se uno solo), o il nome. */
+export function personKeys(members: { id: string; name: string }[]): (n: GroupNight, id: PlayerId, name: string) => string {
+  const byName = new Map<string, string[]>();
+  for (const m of members) byName.set(norm(m.name), [...(byName.get(norm(m.name)) ?? []), m.id]);
+  return (n, id, name) => {
+    const member = n.memberOf[id] ?? (byName.get(norm(name))?.length === 1 ? byName.get(norm(name))![0] : undefined);
+    return member ? `m:${member}` : `n:${norm(name)}`;
+  };
+}
+
 export function groupStatsOf(nights: GroupNight[], members: { id: string; name: string }[], fmt: Fmt): GroupStats {
   // dalla più vecchia alla più recente
   const sorted = [...nights].sort((a, b) => Date.parse(a.endedAt) - Date.parse(b.endedAt));
   const memberName = new Map(members.map((m) => [m.id, m.name]));
-  const byName = new Map<string, string[]>();
-  for (const m of members) byName.set(norm(m.name), [...(byName.get(norm(m.name)) ?? []), m.id]);
-
-  /** Chi è un giocatore: il membro legato, o il membro con lo stesso nome (se uno solo), o il nome. */
-  const keyOf = (n: GroupNight, id: PlayerId, name: string): string => {
-    const member = n.memberOf[id] ?? (byName.get(norm(name))?.length === 1 ? byName.get(norm(name))![0] : undefined);
-    return member ? `m:${member}` : `n:${norm(name)}`;
-  };
+  const keyOf = personKeys(members);
 
   const people = new Map<string, GroupPerson>();
   const runs = new Map<string, number>();
