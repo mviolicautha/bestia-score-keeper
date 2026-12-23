@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BarChart3, ChevronRight, Gift, KeyRound, LogOut, Pencil, Trash2, UserRound } from "lucide-react";
+import { BarChart3, ChevronRight, Clapperboard, Gift, KeyRound, LogOut, Pencil, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountError, MIN_PASSWORD, passwordProblem, usernameProblem, type Account, type AccountService } from "@/lib/account";
 import { restartApp, useAccount } from "@/lib/useAccount";
@@ -19,6 +19,8 @@ import { CharacterEditor } from "@/components/CharacterEditor";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { Disclaimer } from "@/components/Disclaimer";
 import { useFestive } from "@/lib/season";
+import { getReleases } from "@/lib/releases";
+import { useWrappedOpen } from "@/lib/useWrapped";
 
 const inputClass =
   "mt-1 w-full rounded-xl bg-night-900 px-4 py-3 outline-none ring-1 ring-white/10 focus:ring-gold-400 aria-[invalid=true]:ring-red-400";
@@ -255,6 +257,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
       </ul>
 
       <GiftKeys ask={setConfirm} show={show} />
+      <WrappedKey ask={setConfirm} show={show} />
 
       <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Impostazioni</h2>
       <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
@@ -396,6 +399,55 @@ function GiftKeys({ ask, show }: { ask: (r: ConfirmRequest) => void; show: (text
           />
         );
       })}
+    </ul>
+  );
+}
+
+/**
+ * "Natale in Bestia" da pubblicare a mano (0021_natale_in_bestia.sql): lo vede solo il custode, e
+ * solo finché non è uscito. Se non lo tocca, esce da solo il 26 dicembre alle 20.
+ */
+function WrappedKey({ ask, show }: { ask: (r: ConfirmRequest) => void; show: (text: string, kind: ToastMessage["kind"]) => void }) {
+  const open = useWrappedOpen();
+  const [mine, setMine] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    getReleases()
+      ?.canPublish()
+      .then((yes) => alive && setMine(yes))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!mine || open) return null;
+  return (
+    <ul className="mt-5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-gold-400/40">
+      <Row
+        icon={<Clapperboard size={18} className="text-gold-400" />}
+        label="Pubblica Natale in Bestia"
+        detail="o esce il 26 alle 20"
+        onClick={() =>
+          ask({
+            title: "Pubblicare Natale in Bestia?",
+            message: (
+              <>
+                Da questo momento tutte le compagnie possono guardarlo, e chi ha l&apos;app aperta lo vede comparire.{" "}
+                <strong className="text-white">Non si può ritirare.</strong>
+              </>
+            ),
+            confirmLabel: "Pubblica",
+            onConfirm: async () => {
+              try {
+                await getReleases()!.publish();
+                show("Natale in Bestia è uscito!", "success");
+              } catch (e) {
+                show(messageOf(e), "error");
+              }
+            },
+          })
+        }
+      />
     </ul>
   );
 }
