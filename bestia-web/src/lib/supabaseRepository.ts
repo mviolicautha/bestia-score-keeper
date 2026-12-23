@@ -48,6 +48,10 @@ export class SupabaseGameRepository implements GameRepository {
     private readonly user: () => Promise<string>,
     /** Subito dopo il collegamento al canale Supabase può perdere qualche modifica: si ricarica di nuovo dopo questo tempo. */
     private readonly settleMs = 1500,
+    /** Ogni quanto controllare se la partita è cambiata senza che sia arrivato l'avviso in tempo reale. */
+    private readonly checkMs = 10_000,
+    /** Dopo quanto riprovare un aggiornamento non riuscito. */
+    private readonly retryMs = 2000,
   ) {}
 
   async listGames() {
@@ -120,12 +124,20 @@ export class SupabaseGameRepository implements GameRepository {
     await this.save("remove_last_event", { p_game: gameId, p_status: status }, expectedCount, "Annulla");
   }
 
+  /** Quanti salvataggi sono partiti da qui: una lettura iniziata prima di un salvataggio è già vecchia. */
+  private saves = 0;
+
   /** Chiama la funzione del database con il numero di eventi atteso (vedi 0003_salvataggi_sicuri.sql). */
   private async save(fn: string, args: Record<string, unknown>, expected: number | undefined, what: string) {
     await this.user();
-    let res = await this.sb.rpc(fn, expected === undefined ? args : { ...args, p_expected: expected });
-    // database non ancora aggiornato con lo script 0003: si salva senza il controllo
-    if (res.error && expected !== undefined && isMissingFunction(res.error)) res = await this.sb.rpc(fn, args);
+    let res;
+    try {
+      res = await this.sb.rpc(fn, expected === undefined ? args : { ...args, p_expected: expected });
+      // database non ancora aggiornato con lo script 0003: si salva senza il controllo
+      if (res.error && expected !== undefined && isMissingFunction(res.error)) res = await this.sb.rpc(fn, args);
+    } finally {
+      this.saves++;
+    }
     if (res.error) {
       if (/\bconflict\b/.test(res.error.message)) throw new SaveConflictError();
       throw new Error(`${what}: ${res.error.message}`);
@@ -139,18 +151,45 @@ export class SupabaseGameRepository implements GameRepository {
 
   /**
    * Ogni evento aggiunto o annullato aggiorna la riga della partita (event_count):
-   * si ascolta quella e si ricaricano gli eventi.
+   * si ascolta quella e si ricaricano gli eventi. Gli avvisi in tempo reale possono perdersi:
+   * ogni tanto si controlla comunque la riga, altrimenti si resterebbe indietro di una mano.
    */
   subscribe(gameId: string, onChange: (events: StoredEvent[]) => void) {
     let closed = false;
     let settle: ReturnType<typeof setTimeout> | undefined;
     let channel: RealtimeChannel | null = null;
-    const reload = () =>
-      this.loadEvents(gameId)
-        .then((ev) => !closed && onChange(ev))
-        .catch(() => {
-          /* connessione persa: al prossimo aggiornamento si riprova */
-        });
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let asked = 0;
+    let shown = 0;
+    const reload = async (): Promise<void> => {
+      const n = ++asked;
+      const saves = this.saves;
+      try {
+        const ev = await this.loadEvents(gameId);
+        if (closed || n < shown) return; // è già arrivata una lettura più recente
+        if (saves !== this.saves) return void reload(); // nel frattempo si è salvato: lettura vecchia
+        shown = n;
+        onChange(ev);
+      } catch {
+        // connessione persa: si riprova tra poco
+        clearTimeout(retry);
+        if (!closed) retry = setTimeout(() => void reload(), this.retryMs);
+      }
+    };
+
+    let stamp: string | undefined;
+    const check = setInterval(async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      try {
+        const { data } = await this.sb.from("games").select("updated_at").eq("id", gameId).maybeSingle();
+        const now = (data as { updated_at: string } | null)?.updated_at;
+        if (closed || !now || now === stamp) return;
+        stamp = now;
+        void reload();
+      } catch {
+        /* senza rete: al prossimo controllo */
+      }
+    }, this.checkMs);
 
     // al risveglio del telefono (o al ritorno della rete) si ricarica: in standby si perdono aggiornamenti
     const stopWake = onWake(() => void reload());
@@ -181,6 +220,8 @@ export class SupabaseGameRepository implements GameRepository {
     return () => {
       closed = true;
       clearTimeout(settle);
+      clearTimeout(retry);
+      clearInterval(check);
       stopWake();
       if (channel) void this.sb.removeChannel(channel);
     };

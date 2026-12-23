@@ -139,6 +139,52 @@ describe("partite su Supabase", () => {
   });
 });
 
+describe("aggiornamenti persi", () => {
+  const start = { game_id: "g1", seq: 1, event: { type: "game_started", baseBetCents: 30 }, at: "t" };
+  const pass = { game_id: "g1", seq: 2, event: { type: "hand_passed" }, at: "t" };
+
+  it("se l'avviso in tempo reale non arriva, il controllo periodico recupera la mano", async () => {
+    const game = { id: "g1", updated_at: "u1" };
+    const f = fakeClient({ games: [game], game_events: [start] });
+    const seen: number[] = [];
+    const stop = new SupabaseGameRepository(f.sb, user, 60_000, 10).subscribe("g1", (ev) => seen.push(ev.length));
+    await vi.waitFor(() => expect(seen).toEqual([1]));
+    f.tables.game_events.push(pass);
+    game.updated_at = "u2";
+    await vi.waitFor(() => expect(seen).toEqual([1, 2]));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seen).toEqual([1, 2]); // niente di nuovo: non si ricarica
+    stop();
+  });
+
+  it("se la ricarica fallisce riprova da sola", async () => {
+    const f = fakeClient({ game_events: [start] });
+    const repo = new SupabaseGameRepository(f.sb, user, 60_000, 60_000, 10);
+    const seen: number[] = [];
+    const stop = repo.subscribe("g1", (ev) => seen.push(ev.length));
+    await vi.waitFor(() => expect(f.subscribed()).toBe(true));
+    vi.spyOn(repo, "loadEvents").mockRejectedValueOnce(new Error("Failed to fetch"));
+    f.fireUpdate();
+    await vi.waitFor(() => expect(seen).toEqual([1]));
+    stop();
+  });
+
+  it("una lettura iniziata prima di un salvataggio non riporta indietro lo schermo", async () => {
+    const f = fakeClient({ game_events: [start, pass] });
+    const repo = new SupabaseGameRepository(f.sb, user, 60_000, 60_000);
+    const seen: number[] = [];
+    const stop = repo.subscribe("g1", (ev) => seen.push(ev.length));
+    await vi.waitFor(() => expect(f.subscribed()).toBe(true));
+    let answer!: (ev: Awaited<ReturnType<typeof repo.loadEvents>>) => void;
+    vi.spyOn(repo, "loadEvents").mockReturnValueOnce(new Promise((r) => (answer = r)));
+    f.fireUpdate();
+    await repo.appendEvent("g1", { type: "hand_passed" }, "in_progress");
+    answer([{ event: { type: "game_started", baseBetCents: 30 }, at: "t" }]);
+    await vi.waitFor(() => expect(seen).toEqual([2]));
+    stop();
+  });
+});
+
 describe("salvataggi sicuri su Supabase (0003_salvataggi_sicuri.sql)", () => {
   /** rpc finto: `reply` decide la risposta in base agli argomenti. */
   const withRpc = (reply: (fn: string, args: Record<string, unknown>) => { error: { message: string; code?: string } | null }) => {
