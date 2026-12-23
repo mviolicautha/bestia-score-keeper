@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import type { GameState, HistoryEntry } from "@/engine";
 import { usePref } from "@/lib/prefs";
@@ -109,7 +109,8 @@ export function TvTable({
           Il 3D non parte su questo dispositivo: torno al tavolo normale.
         </Passing>
       )}
-      {pills.length > 0 && (
+      {/* sotto una scenetta non si vedrebbero: aspettano che finisca */}
+      {pills.length > 0 && !paused && (
         <div className="pointer-events-none absolute left-0 top-0 flex flex-col items-start gap-[0.3em]">
           {pills.map((p) => (
             <Passing
@@ -149,16 +150,14 @@ function Live3D({
   return (
     <>
       <div className="absolute inset-0">
-        <Fallible onFail={view.fail}>
-          <Table3D
-            state={state}
-            history={history}
-            paused={paused}
-            onReady={onReady}
-            onFail={view.fail}
-            onSlow={() => setSlow((s) => (s === "mai" ? "ora" : s))}
-          />
-        </Fallible>
+        <Table3D
+          state={state}
+          history={history}
+          paused={paused}
+          onReady={onReady}
+          onFail={view.fail}
+          onSlow={() => setSlow((s) => (s === "mai" ? "ora" : s))}
+        />
       </div>
       {slow === "ora" && (
         <Passing ms={SLOW_MS} onDone={() => setSlow("già detto")} className={notice}>
@@ -173,20 +172,6 @@ function Live3D({
       )}
     </>
   );
-}
-
-/** Se il 3D si rompe, o non si scarica, la pagina resta in piedi e si torna al tavolo normale. */
-class Fallible extends Component<{ onFail: () => void; children: React.ReactNode }, { broken: boolean }> {
-  state = { broken: false };
-  static getDerivedStateFromError() {
-    return { broken: true };
-  }
-  componentDidCatch() {
-    this.props.onFail();
-  }
-  render() {
-    return this.state.broken ? null : this.props.children;
-  }
 }
 
 /** Compare, resta `ms` millisecondi e svanisce; poi chiama `onDone`. */

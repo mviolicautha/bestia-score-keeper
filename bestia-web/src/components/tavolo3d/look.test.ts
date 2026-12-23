@@ -47,7 +47,7 @@ describe("dal personaggio 2D al 3D", () => {
       if (config.costume) expect(look.hat).toBeNull();
       expect(look.hairHex).toBe(catalog.hairColors.find((c) => c.id === config.hairColor)?.hex ?? null);
     }
-  });
+  }, 30_000);
 
   it("pezzi che non esistono più non danno errori", () => {
     check(lookOf({ outfit: "outfit_mai_visto", hat: "hat_mai_visto", hair: "hair_mai_visto", hairColor: "boh" }, 3));

@@ -13,10 +13,13 @@ import { haptic } from "./ui";
  * che apre il canale solo quando serve.
  */
 export function ReactionBar({
+  over = false,
   open,
   onOpenChange,
   onSend,
 }: {
+  /** Sopra una vista a schermo intero, invece che in fondo alla pagina. */
+  over?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** false se non è partita. */
@@ -41,7 +44,7 @@ export function ReactionBar({
   }, [open, onOpenChange]);
 
   return (
-    <div className="pointer-events-none sticky bottom-0 z-30 mt-4 flex flex-col-reverse items-end gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+    <div className={`pointer-events-none bottom-0 flex flex-col-reverse items-end gap-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${over ? "fixed inset-x-0 z-50 px-2" : "sticky z-30 mt-4"}`}>
       <button
         onClick={() => {
           setFailed(false);
@@ -58,10 +61,10 @@ export function ReactionBar({
         id={panelId}
         hidden={!open}
         aria-label="Reazioni"
-        className="pointer-events-auto w-full rounded-3xl bg-night-800 p-3 shadow-2xl shadow-black/50 ring-1 ring-white/10"
+        className="pointer-events-auto w-full max-w-lg rounded-3xl bg-night-800 p-3 shadow-2xl shadow-black/50 ring-1 ring-white/10"
       >
         <p role="status" className={`px-1 text-sm ${failed ? "font-semibold text-red-200" : "text-white/70"}`}>
-          {failed ? "Non sei collegato: riprova tra un attimo" : sent ? `${sent} Mandata!` : "Il tuo personaggio le fa al tavolo 3D."}
+          {failed ? "Non sei collegato: riprova tra un attimo" : sent ? `${sent} Mandata!` : "Si vedono sulla TV."}
         </p>
         <div className="my-2 h-1">{sent && <Cooldown />}</div>
         <ul className="grid grid-cols-5 gap-1.5">

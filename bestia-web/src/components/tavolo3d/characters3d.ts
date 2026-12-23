@@ -10,6 +10,7 @@ import { catalog } from "@/lib/avatar/catalog";
 import { isModel, modelled, type Modelled, type ModelBody, type ModelCostume, type ModelFace, type ModelGlasses, type ModelHair, type ModelHat, type ModelId } from "./modelled";
 import { mergeParts } from "./merge";
 import { createPoser, GESTURES, IDLE_POSES, MOTION_FPS, relaxHands, SHAPES, type Motion } from "./poses";
+import { withTimeout } from "./tempo";
 
 /** Il corpo base porta lo scheletro di riferimento delle animazioni; tutti gli altri sono vestiti di modelled.ts. */
 export type BodyId = "body_base" | ModelBody;
@@ -112,7 +113,7 @@ const HEAD_TINT = [1.05, 1.16, 1.12] as const;
 
 let loaded: Promise<Assets> | undefined;
 /** Una volta sola per pagina: spegnere e riaccendere il 3D non riscarica e non ricalcola niente. */
-export const loadAssets = () => (loaded ??= load().catch((e) => { loaded = undefined; throw e; }));
+export const loadAssets = () => (loaded ??= withTimeout(load()).catch((e) => { loaded = undefined; throw e; }));
 
 async function load(): Promise<Assets> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);

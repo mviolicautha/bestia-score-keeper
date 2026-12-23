@@ -5,7 +5,7 @@ import { around, seating } from "./scena";
 
 /** Il tavolo visto da davanti come fa tavolo.ts, con teste alte a caso ma sempre uguali. */
 function shot(n: number, w: number, h: number): Shot {
-  const { angles, radius, extra } = seating(n, false), far = Math.max(1, 1.65 / (w / h)) * (1 + extra / 3);
+  const { angles, radius, extra } = seating(n, false), far = Math.max(1, 1.45 / (w / h)) * (1 + extra / 3);
   const camera = new THREE.PerspectiveCamera(30, w / h, 0.1, 40);
   camera.position.set(0, (3.5 + 2 * extra) * far, 4.75 * far);
   camera.lookAt(0, 0.75, -0.2);
@@ -23,7 +23,7 @@ function shot(n: number, w: number, h: number): Shot {
 const overlap = (a: Box, b: Box) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 
 describe("etichette del tavolo 3D", () => {
-  for (const [w, h] of [[1280, 720], [1100, 850], [360, 400]])
+  for (const [w, h] of [[1280, 720], [1100, 850], [905, 757], [360, 400]])
     for (let n = 1; n <= 10; n++)
       it(`${n} giocatori con nomi lunghi in ${w}×${h}: niente si copre`, () => {
         const font = Math.min(34, Math.max(11, 0.027 * Math.min(w, h))), view = shot(n, w, h);
@@ -42,6 +42,17 @@ describe("etichette del tavolo 3D", () => {
         });
         expect(bad).toEqual([]);
       });
+
+  it("non va dove ci sono i pulsanti", () => {
+    const w = 844, h = 390, view = shot(9, w, h), sizes = view.heads.map(() => ({ w: 70, h: 32 }));
+    const boxes = (taken?: Box[]) => placeLabels([view], sizes, { w, h }, [], taken).map((o, i): Box => {
+      const x = view.heads[i]!.x + o!.dx, y = view.heads[i]!.y + o!.dy;
+      return { x0: x - 35, x1: x + 35, y0: y - 16, y1: y + 16 };
+    });
+    // un pulsante proprio dove starebbe un'etichetta
+    const button = boxes()[4];
+    expect(boxes([button]).filter((b) => overlap(b, button) > 1)).toEqual([]);
+  });
 
   it("senza misure (tavolo nascosto) non mette niente", () => {
     const view = shot(3, 1280, 720);

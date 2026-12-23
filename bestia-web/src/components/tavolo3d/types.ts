@@ -7,11 +7,16 @@ export interface Table3DHandle {
   react: (playerId: PlayerId, reaction: ReactionId) => void;
 }
 
+/** Zoom dal proprio posto: 0 = dai propri occhi, sotto ci si alza alle proprie spalle fino a vedere tutti, sopra ci si avvicina. */
+export const ZOOM = { min: -3, max: 2 } as const;
+
 export interface Table3DProps {
   state: GameState;
   history: HistoryEntry[];
   /** Guarda dagli occhi di questo giocatore; senza, da davanti come sulla TV. */
   seatOf?: PlayerId | null;
+  /** Solo con `seatOf`: da ZOOM.min a ZOOM.max, di partenza 0. */
+  zoom?: number;
   /** Finché è vero le mani nuove aspettano: sopra c'è un momento a tutto schermo. */
   paused?: boolean;
   /** Il tavolo è in scena (con cosa gli si può chiedere), o non lo è più (null). */

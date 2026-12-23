@@ -19,11 +19,11 @@ vi.mock("next/navigation", async () => {
 });
 vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
 
-/** Il tavolo 3D finto: tiene le props ricevute, o si rompe come quando non si scarica. */
-const scene = vi.hoisted(() => ({ props: null as Table3DProps | null, broken: false }));
-vi.mock("@/components/tavolo3d", () => ({
+/** Il tavolo 3D finto: tiene le props ricevute. */
+const scene = vi.hoisted(() => ({ props: null as Table3DProps | null }));
+vi.mock("@/components/tavolo3d", async () => ({
+  ZOOM: (await vi.importActual<typeof import("@/components/tavolo3d/types")>("@/components/tavolo3d/types")).ZOOM,
   Table3D: (props: Table3DProps) => {
-    if (scene.broken) throw new Error("Failed to load chunk");
     scene.props = props;
     return <div data-testid="tavolo-3d" />;
   },
@@ -37,7 +37,6 @@ beforeEach(() => {
   resetCharacterCache();
   route.pushed = [];
   scene.props = null;
-  scene.broken = false;
 });
 afterEach(() => {
   cleanup();
@@ -295,18 +294,12 @@ describe("il tavolo dal mio posto", () => {
     expect(react).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    ["avvisa che non parte", () => act(() => scene.props!.onFail())],
-    ["non si scarica", null],
-  ])("se il 3D %s torna il tavolo di sempre, e ci resta", async (_, fail) => {
+  it("se il 3D non parte torna il tavolo di sempre, e ci resta", async () => {
     const { view } = await seated();
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    scene.broken = !fail;
     await press("Dal mio posto");
-    fail?.();
+    act(() => scene.props!.onFail());
     expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
     expect(screen.getByText("Il 3D non parte su questo telefono.")).toBeInTheDocument();
-    log.mockRestore();
     view.unmount();
     render(<PlayerPage />);
     expect(await screen.findByRole("group", { name: "Tavolo" })).toBeInTheDocument();
@@ -331,5 +324,163 @@ describe("il tavolo dal mio posto", () => {
     act(() => scene.props!.onSlow!());
     await press("Torna al tavolo");
     expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
+  });
+
+  it("con − e + ci si allontana e ci si avvicina, fino in fondo e non oltre", async () => {
+    await seated();
+    await press("Dal mio posto");
+    expect(scene.props).toMatchObject({ zoom: 0 });
+    for (let i = 0; i < 3; i++) await press("Allarga la visuale");
+    expect(scene.props).toMatchObject({ zoom: -3 });
+    expect(screen.getByRole("button", { name: "Allarga la visuale" })).toBeDisabled();
+    for (let i = 0; i < 5; i++) await press("Avvicina la visuale");
+    expect(scene.props).toMatchObject({ zoom: 2 });
+    expect(screen.getByRole("button", { name: "Avvicina la visuale" })).toBeDisabled();
+  });
+
+  it("dopo una reazione il pannello si chiude, così la si vede al tavolo 3D", async () => {
+    const { wire } = await seated();
+    await press("Dal mio posto");
+    act(() => scene.props!.onReady!({ react: vi.fn() }));
+    await press("Reazioni");
+    await press("Bevi");
+    expect(wire.sent).toEqual([{ playerId: "p1", reaction: "bevi" }]);
+    expect(screen.queryByRole("button", { name: "Bevi" })).toBeNull();
+  });
+});
+
+describe("il tavolo 3D a schermo intero", () => {
+  /** Lo schermo intero del browser, finto: `allowed` dice se lo concede (su iPhone non esiste proprio). */
+  function browserFullScreen(allowed: boolean) {
+    let on: Element | null = null;
+    const change = (to: Element | null) => {
+      on = to;
+      document.dispatchEvent(new Event("fullscreenchange"));
+    };
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => on });
+    document.documentElement.requestFullscreen = vi.fn(async () => {
+      if (!allowed) throw new TypeError("Permissions check failed");
+      change(document.documentElement);
+    });
+    document.exitFullscreen = vi.fn(async () => change(null));
+    return { isOn: () => on !== null, byBrowser: () => act(() => change(null)) };
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(document, "fullscreenElement");
+    Reflect.deleteProperty(document, "exitFullscreen");
+    Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+    document.documentElement.style.overflow = "";
+  });
+  const isFull = () => screen.queryByRole("button", { name: "Esci dallo schermo intero" }) !== null;
+
+  it("si apre e si chiude col pulsante, senza far ripartire il tavolo; le reazioni restano a portata", async () => {
+    const browser = browserFullScreen(true);
+    await seated();
+    await press("Dal mio posto");
+    const table = screen.getByTestId("tavolo-3d");
+    await press("Schermo intero");
+    expect(isFull()).toBe(true);
+    expect(browser.isOn()).toBe(true);
+    expect(document.documentElement.style.overflow).toBe("hidden");
+    expect(screen.getByTestId("tavolo-3d")).toBe(table);
+    expect(screen.getByRole("button", { name: "Reazioni" })).toBeInTheDocument();
+    await press("Esci dallo schermo intero");
+    expect(isFull()).toBe(false);
+    expect(browser.isOn()).toBe(false);
+    expect(document.documentElement.style.overflow).toBe("");
+    expect(screen.getByTestId("tavolo-3d")).toBe(table);
+  });
+
+  it("uscendo dal browser (gesto indietro su Android, o Esc) si chiude anche la vista", async () => {
+    const browser = browserFullScreen(true);
+    await seated();
+    await press("Dal mio posto");
+    await press("Schermo intero");
+    browser.byBrowser();
+    expect(isFull()).toBe(false);
+    await press("Schermo intero");
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(isFull()).toBe(false);
+    expect(browser.isOn()).toBe(false);
+  });
+
+  it.each([["il browser lo nega", true], ["non esiste, come su iPhone", false]])("se %s, la vista copre lo stesso tutta la pagina", async (_, exists) => {
+    if (exists) browserFullScreen(false);
+    await seated();
+    await press("Dal mio posto");
+    await press("Schermo intero");
+    expect(isFull()).toBe(true);
+    await press("Esci dallo schermo intero");
+    expect(isFull()).toBe(false);
+  });
+
+  it("se il browser risponde quando si è già usciti, si esce anche da lì", async () => {
+    const browser = browserFullScreen(true);
+    let grant = () => {};
+    const ask = document.documentElement.requestFullscreen;
+    document.documentElement.requestFullscreen = () => new Promise<void>((resolve) => { grant = () => void ask.call(document.documentElement).then(resolve); });
+    await seated();
+    await press("Dal mio posto");
+    await press("Schermo intero");
+    await press("Esci dallo schermo intero");
+    expect(isFull()).toBe(false);
+    await act(async () => grant());
+    await vi.waitFor(() => expect(browser.isOn()).toBe(false));
+    expect(document.exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(isFull()).toBe(false);
+  });
+
+  it("riaperto prima che il browser risponda, resta aperto", async () => {
+    const browser = browserFullScreen(true), asked: (() => void)[] = [];
+    const ask = document.documentElement.requestFullscreen;
+    document.documentElement.requestFullscreen = () => new Promise<void>((resolve) => asked.push(() => void ask.call(document.documentElement).then(resolve)));
+    await seated();
+    await press("Dal mio posto");
+    await press("Schermo intero");
+    await press("Esci dallo schermo intero");
+    await press("Schermo intero");
+    for (const grant of asked) await act(async () => grant());
+    expect(isFull()).toBe(true);
+    expect(browser.isOn()).toBe(true);
+    await press("Esci dallo schermo intero");
+    expect(isFull()).toBe(false);
+    expect(browser.isOn()).toBe(false);
+  });
+
+  it("quello che resta sotto non si può toccare; l'avviso che va a scatti si vede, e tornando al tavolo si esce", async () => {
+    browserFullScreen(true);
+    await seated();
+    await press("Dal mio posto");
+    const under = () => ["Tavolo", "Scollega questo telefono", "Il mio personaggio", "Crea il mio personaggio"].flatMap((name) => screen.queryAllByRole("button", { name, hidden: true })).map((b) => b.closest("[inert]") !== null);
+    expect(under()).toEqual([false, false, false]);
+    await press("Schermo intero");
+    expect(under()).toEqual([true, true, true]);
+    expect(screen.getByRole("button", { name: "Reazioni" }).closest("[inert]")).toBeNull();
+    act(() => scene.props!.onSlow!());
+    expect(screen.getByText(/va a scatti/).closest(".fixed")).not.toBeNull();
+    await press("Torna al tavolo");
+    expect(isFull()).toBe(false);
+    expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
+    // tornando dal proprio posto non si riapre da solo
+    await press("Dal mio posto");
+    expect(screen.getByTestId("tavolo-3d")).toBeInTheDocument();
+    expect(isFull()).toBe(false);
+  });
+
+  it("si chiude da solo a partita finita o se il 3D si ferma, e non si riapre", async () => {
+    browserFullScreen(true);
+    const { repo, id } = await seated();
+    await press("Dal mio posto");
+    await press("Schermo intero");
+    await act(() => repo.appendEvent(id, { type: "game_ended" }, "ended"));
+    expect(await screen.findByText(/Condividi il resoconto/)).toBeInTheDocument();
+    expect(document.documentElement.style.overflow).toBe("");
+    await act(() => repo.removeLastEvent(id, "in_progress"));
+    expect(await screen.findByTestId("tavolo-3d")).toBeInTheDocument();
+    expect(isFull()).toBe(false);
+    await press("Schermo intero");
+    act(() => scene.props!.onFail());
+    expect(isFull()).toBe(false);
+    expect(document.documentElement.style.overflow).toBe("");
   });
 });

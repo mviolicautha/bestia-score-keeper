@@ -20,8 +20,9 @@ const GAP = 3;
 /**
  * Spostamento del centro di ogni etichetta dal centro del viso. Ognuna sceglie il posto migliore tra quelli attorno alla
  * testa, qualche giro di seguito perché dipende da dove si sono messe le altre. `before`: a parità resta dov'era.
+ * `taken`: zone dello schermo già occupate (pulsanti, etichetta di chi guarda).
  */
-export function placeLabels(shots: readonly Shot[], sizes: readonly Size[], frame: Size, before: readonly (Offset | undefined)[] = []): (Offset | null)[] {
+export function placeLabels(shots: readonly Shot[], sizes: readonly Size[], frame: Size, before: readonly (Offset | undefined)[] = [], taken: readonly Box[] = []): (Offset | null)[] {
   /** Quanto è scomodo un posto senza guardare le altre etichette. */
   const alone = (i: number, o: Offset) => {
     const area = sizes[i].w * sizes[i].h;
@@ -32,6 +33,7 @@ export function placeLabels(shots: readonly Shot[], sizes: readonly Size[], fram
       const x = own.x + o.dx, y = own.y + o.dy, box = boxAt(x, y, sizes[i]);
       const inside = overlap(box, { x0: 2, y0: 2, x1: frame.w - 2, y1: frame.h - 2 });
       sum += 60 * (1 - inside / area) + (40 * overlap(box, sign)) / area;
+      for (const t of taken) sum += (40 * overlap(box, t)) / area;
       const near = reach(x, y, own);
       heads.forEach((h, j) => {
         if (!h) return;

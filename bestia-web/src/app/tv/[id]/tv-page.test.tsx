@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { lazy, useEffect, useLayoutEffect, type ComponentType } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRepository } from "@/lib/repository";
@@ -21,8 +21,8 @@ vi.mock("next/navigation", async () => (await import("@/test/setup-next")).navig
 const unlocks: { current: GameUnlocks | null } = { current: null };
 vi.mock("@/lib/unlocks", () => ({ useGameUnlocks: () => unlocks.current }));
 
-// il tavolo 3D è finto: mostra le proprietà che riceve e annota se era in pausa quando gli è arrivata ogni mano
-const table3d: { props: Table3DProps | null; arrived: { events: number; paused?: boolean }[]; Body: ComponentType | null } = { props: null, arrived: [], Body: null };
+// il tavolo 3D è finto: tiene le proprietà che riceve e annota se era in pausa quando gli è arrivata ogni mano
+const table3d: { props: Table3DProps | null; arrived: { events: number; paused?: boolean }[] } = { props: null, arrived: [] };
 vi.mock("@/components/tavolo3d", () => ({
   Table3D: function FakeTable3D(props: Table3DProps) {
     const events = props.history.length;
@@ -38,8 +38,7 @@ vi.mock("@/components/tavolo3d", () => ({
       // solo all'arrivo della mano, non quando cambia la pausa
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [events]);
-    const { Body } = table3d;
-    return <div data-testid="tavolo-3d">{Body && <Body />}</div>;
+    return <div data-testid="tavolo-3d" />;
   },
 }));
 
@@ -203,7 +202,7 @@ const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 describe("tavolo 3D sulla TV", () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    Object.assign(table3d, { props: null, arrived: [], Body: null });
+    Object.assign(table3d, { props: null, arrived: [] });
   });
   afterEach(() => {
     cleanup();
@@ -249,27 +248,6 @@ describe("tavolo 3D sulla TV", () => {
     fireEvent.click(button3d());
     expect(table2d()).toBeInTheDocument();
     expect(screen.queryByText(/Il 3D non parte/)).toBeNull();
-  });
-
-  it.each([
-    [
-      "si rompe",
-      () => {
-        throw new Error("WebGL");
-      },
-    ],
-    ["non si scarica", lazy(() => Promise.reject(new Error("chunk")))],
-  ])("se il 3D %s la pagina resta in piedi e torna il tavolo di sempre", async (_, Body) => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    table3d.Body = Body as ComponentType;
-    await openTv({ turnOn: true });
-    expect(await screen.findByText(/Il 3D non parte/)).toBeInTheDocument();
-    expect(table2d()).toBeInTheDocument();
-    expect(pref("tv-3d")).toBe("off");
-
-    table3d.Body = null;
-    fireEvent.click(button3d());
-    expect(screen.getByTestId("tavolo-3d")).toBeInTheDocument();
   });
 
   it("se va a scatti avvisa una volta per accensione, senza spegnere niente", async () => {
@@ -364,7 +342,7 @@ describe("reazioni dai telefoni", () => {
   const pills = () => screen.queryAllByText(/^(👏|😱|👋|🥃) /).map((el) => el.textContent);
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    Object.assign(table3d, { props: null, arrived: [], Body: null });
+    Object.assign(table3d, { props: null, arrived: [] });
   });
   afterEach(() => {
     cleanup();
@@ -386,6 +364,21 @@ describe("reazioni dai telefoni", () => {
     await wait(3000);
     expect(pills()).toHaveLength(3);
     await wait(1100);
+    expect(pills()).toEqual([]);
+  });
+
+  it("quelle arrivate sotto una scenetta si vedono quando finisce", async () => {
+    const { add } = await openTv();
+    await add(HAND.bestia);
+    act(() => phones.react("p1", "disperato"));
+    expect(pills()).toEqual([]);
+    await wait(5400);
+    expect(pills()).toEqual([]);
+    await wait(200);
+    expect(pills()).toEqual(["😱 Bruno"]);
+    await wait(3500);
+    expect(pills()).toEqual(["😱 Bruno"]);
+    await wait(600);
     expect(pills()).toEqual([]);
   });
 
