@@ -128,3 +128,16 @@ Poi rilancia `npm run build`: rielabora da solo gli asset toccati.
 
 ## Regola d'oro
 **La base non si tocca.** Tutti gli asset sono modifiche di `body.jpg`: se la base cambia, anche di poco, vanno rigenerati tutti.
+
+---
+
+## Personaggi speciali (una faccia tutta sua)
+
+Un giocatore può avere una base personale al posto di quella comune: oggi **iaco**.
+
+1. Genera l'immagine in Nano Banana partendo da `body.jpg`, come gli altri asset, cambiando solo la faccia.
+2. Salvala in `avatar-pipeline/special/<nome>.jpg` (il nome del giocatore, minuscolo).
+3. Lancia `npm run special`: scrive in `bestia-web/public/speciali/` la base e la sola faccia.
+4. Aggiungi il nome in `bestia-web/src/lib/avatar/special.ts` (`SPECIAL_CHARACTERS`).
+
+Vale per chiunque al tavolo abbia quel nome, anche senza personaggio salvato. La faccia non si può coprire: barba, occhiali, bocca e cappelli con `hidesFace` non compaiono nell'editor, e la faccia si disegna sopra a tutti gli altri pezzi. La sua base tiene le sopracciglia originali: non prendono il colore dei capelli.

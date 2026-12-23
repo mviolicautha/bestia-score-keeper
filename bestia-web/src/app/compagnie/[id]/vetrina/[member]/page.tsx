@@ -10,7 +10,8 @@ import { getShowcase, rarityLabel, type Showcase } from "@/lib/showcase";
 import { useAccount } from "@/lib/useAccount";
 import { AccountRequired, MemberFace, messageOf } from "@/components/groupUi";
 import { Character, CROPS } from "@/components/Character";
-import { isEmpty } from "@/lib/avatar/catalog";
+import { hasLook } from "@/lib/avatar/catalog";
+import { withSpecial } from "@/lib/avatar/special";
 
 /** Vetrina degli obiettivi di un membro: i più rari in alto, con quanti nella compagnia li hanno. */
 export default function ShowcasePage() {
@@ -55,7 +56,8 @@ function Board({ showcase: s, member }: { showcase: Showcase; member: GroupMembe
   const isMe = !!member?.isMe;
   const top = s.achievements.slice(0, 3);
   const label = (owners: number) => rarityLabel(owners, s.members, s.name, isMe);
-  const character = member?.character && !isEmpty(member.character) ? member.character : null;
+  const look = withSpecial(s.name, member?.character);
+  const character = hasLook(look) ? look : null;
   const subtitle = member?.username ? `@${member.username}` : s.hasAccount ? "" : "Ospite, senza account";
 
   return (

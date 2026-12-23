@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { Ban, Dices, Eraser, Lock, PackageOpen } from "lucide-react";
 import {
@@ -11,6 +11,7 @@ import {
   itemsOf,
   randomCharacter,
   withItem,
+  withoutFaceCover,
   type CatalogItem,
   type Category,
   type CharacterConfig,
@@ -18,6 +19,7 @@ import {
 import { isFree, RARITIES, RARITY_INFO, rarityOf } from "@/lib/avatar/packs";
 import type { Unlocked } from "@/lib/avatar/collection";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
+import { coversFace, specialOf, withSpecial } from "@/lib/avatar/special";
 import { Character, cropAround, CROPS } from "./Character";
 import { Button, Sheet } from "./Sheet";
 
@@ -28,6 +30,8 @@ import { Button, Sheet } from "./Sheet";
  * dell'album (i capelli sono sempre liberi). I pezzi che il personaggio indossa già restano
  * sceglibili anche se non sono nell'album. `collect` dice cosa proporre su un pezzo bloccato:
  * aprire le bustine (chi ha un account) o crearsi un account.
+ *
+ * I giocatori speciali (special.ts) hanno la loro faccia: i pezzi che la coprirebbero non ci sono.
  */
 export function CharacterEditor({
   name,
@@ -42,7 +46,13 @@ export function CharacterEditor({
   unlocked?: Unlocked;
   collect?: "packs" | "account" | "none";
 }) {
-  const [draft, setDraft] = useState<CharacterConfig>(() => getCharacter(name) ?? {});
+  const special = !!specialOf(name);
+  // per i giocatori speciali: niente che copra la faccia
+  const fits = useCallback((it: CatalogItem) => !special || !coversFace(it), [special]);
+  const [draft, setDraft] = useState<CharacterConfig>(() => {
+    const saved = getCharacter(name) ?? {};
+    return special ? withoutFaceCover(saved) : saved;
+  });
   // i pezzi indossati all'apertura: restano sceglibili (personaggi fatti prima delle bustine)
   const [worn] = useState(() => new Set(Object.values(getCharacter(name) ?? {}).filter((v): v is string => typeof v === "string")));
   const [tab, setTab] = useState<Category>(catalog.categories[0]?.id ?? "hair");
@@ -53,13 +63,14 @@ export function CharacterEditor({
     () => (it: CatalogItem) => unlocked === "all" || isFree(it) || unlocked.has(it.id) || worn.has(it.id),
     [unlocked, worn],
   );
+  const categories = catalog.categories.filter((c) => itemsOf(c.id).some(fits));
   // prima i pezzi che hai, poi quelli da trovare (dai più facili ai più rari)
   const items = useMemo(() => {
-    const all = itemsOf(tab);
+    const all = itemsOf(tab).filter(fits);
     if (unlocked === "all") return all;
     const rank = (it: CatalogItem) => (canWear(it) ? -1 : RARITIES.indexOf(rarityOf(it.id)));
     return [...all].sort((a, b) => rank(a) - rank(b));
-  }, [tab, unlocked, canWear]);
+  }, [tab, unlocked, canWear, fits]);
 
   // Le miniature mostrano il pezzo da solo, con i capelli nel colore scelto.
   const thumbConfig = (id: string): CharacterConfig => ({ [tab]: id, ...(tab === "hair" ? { hairColor } : {}) });
@@ -71,13 +82,13 @@ export function CharacterEditor({
       <div className="sticky -top-5 z-10 -mx-5 bg-night-800 px-5 pb-1 pt-1">
         <div className="flex items-end gap-3">
           <div className="relative mx-auto w-36 shrink-0 overflow-hidden rounded-3xl bg-gradient-to-b from-night-600 to-night-900 ring-1 ring-white/10 sm:w-52">
-            <Character config={draft} crop={CROPS.bust} label={`Anteprima del personaggio di ${name}`} />
+            <Character config={withSpecial(name, draft)} crop={CROPS.bust} label={`Anteprima del personaggio di ${name}`} />
           </div>
           <div className="flex flex-1 flex-col gap-2">
             <Button
               variant="secondary"
               className="flex items-center justify-center gap-2 py-2.5 text-sm"
-              onClick={() => setDraft(randomCharacter(Math.random, canWear))}
+              onClick={() => setDraft(randomCharacter(Math.random, (it) => canWear(it) && fits(it)))}
             >
               <Dices size={18} /> Casuale
             </Button>
@@ -93,9 +104,9 @@ export function CharacterEditor({
         </div>
 
         <div role="tablist" aria-label="Parti del personaggio" className="-mx-5 mt-4 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {catalog.categories.map((c) => {
+          {categories.map((c) => {
             const chosen = getItem(draft[c.id]);
-            const list = itemsOf(c.id);
+            const list = itemsOf(c.id).filter(fits);
             const countable = unlocked !== "all" && list.length > 0 && !isFree(list[0]);
             return (
               <button

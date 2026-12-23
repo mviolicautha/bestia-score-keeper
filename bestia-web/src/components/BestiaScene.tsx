@@ -1,4 +1,4 @@
-import { getItem, isEmpty, layersFor, type CharacterConfig } from "@/lib/avatar/catalog";
+import { getItem, hasLook, layersFor, type CharacterConfig } from "@/lib/avatar/catalog";
 import type { SoundKind } from "@/lib/sounds";
 import { CROPS, cropStyle, LayerImg } from "./Character";
 import type { Scene } from "./bestia/kit";
@@ -22,7 +22,7 @@ export const SCENE_MS = 5200;
 export const WIN_SCENE_MS = 3200;
 
 export function sceneFor(config: CharacterConfig | null | undefined, mood: Mood = "bestia"): SceneId | null {
-  if (!config || isEmpty(config)) return null;
+  if (!hasLook(config)) return null;
   const back = config.back ?? "";
   return mood === "vittoria" ? (WIN_BY_BACK[back] ?? "v_generica") : (BY_BACK[back] ?? "generica");
 }
@@ -41,7 +41,8 @@ export function BestiaScene({ config, mood = "bestia", className = "" }: { confi
   const layers = layersFor(config);
   const back = layers.find((l) => l.key === config?.back);
   const body = layers.filter((l) => l !== back);
-  const category = (key: string) => (key === "base" || key === "eyebrows" ? key : getItem(key)?.category);
+  // la faccia di un giocatore speciale si muove con la base
+  const category = (key: string) => (key === "face" ? "base" : key === "base" || key === "eyebrows" ? key : getItem(key)?.category);
   const parts: { clip?: string; animation?: string; origin?: string; children?: React.ReactNode; style?: React.CSSProperties }[] = scene.bodyParts ?? [{ animation: scene.body }];
   const pieces = (front: boolean) =>
     back &&

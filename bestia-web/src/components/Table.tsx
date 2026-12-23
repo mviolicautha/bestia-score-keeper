@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { colorIndex, formatCents, type GameState, type PlayerId, type PlayerState } from "@/engine";
 import { useCharacterFor } from "@/lib/avatar/overrides";
+import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useDisplayName } from "@/lib/aliases";
 import { Character, CROPS } from "./Character";
 import { SEAT_COLORS } from "./ui";
@@ -137,7 +138,7 @@ export function Table({
           style={{ left: `${50 + (chip.x - 50) * 0.62}%`, top: `${50 + (chip.y - 50) * 0.62}%` }}
           title="Mazziere"
         >
-          D
+          {dealerBadgeOf(players[dealerIdx]?.name)}
         </span>
       )}
       {players.map((p, i) => {
