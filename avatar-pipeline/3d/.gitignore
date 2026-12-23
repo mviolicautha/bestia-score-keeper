@@ -1,3 +1,4 @@
 node_modules/
-# Si rifanno con: node skin.mjs sagome <forma>
-sagome/
+# Modelli decodificati per Blender (blender/decode.mjs)
+.cache/
+__pycache__/

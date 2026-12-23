@@ -5,255 +5,167 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { cardMesh, CARDS, type CardId } from "./proceduralCards";
-import { glassesMesh, PROC_GLASSES, type ProcGlassesId } from "./proceduralGlasses";
-import { hatMesh, PROC_HATS, type ProcHatId } from "./proceduralHats";
+import { catalog } from "@/lib/avatar/catalog";
+import { isModel, modelled, type Modelled, type ModelBody, type ModelCostume, type ModelFace, type ModelGlasses, type ModelHair, type ModelHat, type ModelId } from "./modelled";
+import { mergeParts } from "./merge";
+import { createPoser, GESTURES, IDLE_POSES, MOTION_FPS, relaxHands, SHAPES, type Motion } from "./poses";
 
-export const BODIES = ["body_base", "body_suit", "body_giubbotto", "body_muscoli", "body_tunica", "body_suora"] as const;
-export type BodyId = (typeof BODIES)[number];
-/** Skin: stesso modello, texture diversa (da `avatar-pipeline/3d/skin.mjs`). */
-export const SKINS = [
-  { id: "palermo", label: "Palermo", body: "body_base" },
-  { id: "nostalgia", label: "Nostalgia", body: "body_base" },
-  { id: "homeless", label: "Homeless", body: "body_base" },
-  // Automatiche, dai vestiti 2D (avatar-pipeline/3d/auto-skin.mjs).
-  { id: "auto_outfit_ce", label: "Maglia del Che", body: "body_base" },
-  { id: "auto_outfit_tshirt", label: "Tutto sotto controllo", body: "body_base" },
-  { id: "auto_outfit_tshirt_iqos", label: "Maglietta IQOS", body: "body_base" },
-  { id: "auto_outfit_polo_white", label: "Polo", body: "body_base" },
-  { id: "auto_outfit_bandit", label: "Ladro", body: "body_base" },
-  { id: "auto_outfit_apron_abs", label: "Grembiule addominali", body: "body_base" },
-  { id: "auto_outfit_vest", label: "Gilet", body: "body_base" },
-  { id: "auto_outfit_milo", label: "Gilet patchwork", body: "body_base" },
-  { id: "auto_outfit_tecno_camicia", label: "Camicia e cravatta", body: "body_base" },
-  { id: "auto_costume_olianti", label: "Olianti", body: "body_base" },
-  { id: "auto_outfit_tecno_outfit", label: "Gessato", body: "body_suit" },
-  { id: "auto_outfit_esqueleto", label: "Giacca scheletro", body: "body_suit" },
-  { id: "auto_outfit_random", label: "Camicia aperta", body: "body_suit" },
-  { id: "auto_costume_gnomo", label: "Folletto", body: "body_suit" },
-  { id: "auto_costume_book_of_ra", label: "Esploratore", body: "body_suit" },
-  { id: "auto_outfit_bomber", label: "Bomber", body: "body_giubbotto" },
-  { id: "auto_outfit_cortona_camucia", label: "Piumino Cortona", body: "body_giubbotto" },
-  { id: "auto_outfit_bellagianda", label: "Felpa Bella Gianda", body: "body_giubbotto" },
-  { id: "auto_outfit_grandma", label: "Cardigan della nonna", body: "body_giubbotto" },
-  { id: "auto_costume_hoodie", label: "Felpa col cappuccio", body: "body_giubbotto" },
-  { id: "auto_costume_lupo_lucio", label: "Lupo Lucio", body: "body_giubbotto" },
-] as const satisfies readonly { id: string; label: string; body: BodyId }[];
-export type SkinId = (typeof SKINS)[number]["id"];
+/** Il corpo base porta lo scheletro di riferimento delle animazioni; tutti gli altri sono vestiti di modelled.ts. */
+export type BodyId = "body_base" | ModelBody;
 
 export interface Look {
   body: BodyId;
-  /** Solo per il corpo a cui appartiene; null = texture originale. */
-  skin: SkinId | null;
-  hair: HairId | null;
-  hat: HatId | null;
-  glasses: GlassesId | null;
-  /** Pezzi dipinti sulla testa (barba, sigaretta…). */
-  decals?: DecalId[];
-  /** Sagome dal 2D: sfondo dietro (back_…) ed extra davanti (extra_…). */
-  back?: CardId | null;
-  extra?: CardId | null;
+  hair: ModelHair | null;
+  hat: ModelHat | null;
+  glasses: ModelGlasses | null;
+  /** Barba, sigaretta, trucco… */
+  face?: ModelFace[];
   /** Colore dei capelli; null = naturale. */
   hairHex: string | null;
 }
 
-/** Animazioni (nomi di Meshy) fatte solo sul corpo base. */
-export const CLIPS = [
-  { id: "Chair_Sit_Idle_M", label: "Attesa" },
-  { id: "Chair_Sit_Idle_F", label: "Attesa 2" },
-  { id: "Stand_Wave_and_Sit_Down", label: "Saluta" },
-  { id: "Sit_Cheer_with_Left_Hand", label: "Esulta" },
-  { id: "Sitting_Clap", label: "Applaude" },
-  { id: "Sit_Hands_on_Head_Lean_Back", label: "Mani in testa" },
-  { id: "Seated_Fist_Pump", label: "Pugno" },
-  { id: "Stand_Cheer_and_Sit_Down", label: "In piedi!" },
-  { id: "Sit_Thumbs_Up_Right", label: "Pollice" },
-  { id: "Sit_Finger_Wag_No", label: "No no" },
-  { id: "Sit_Shout_Hands_on_Mouth", label: "Urla" },
-  { id: "Sitting_Answering_Questions", label: "Chiacchiera" },
-  { id: "Sit_and_Drink", label: "Beve" },
-  { id: "Sit_and_Doze_Off", label: "Si appisola" },
-  { id: "Sit_on_Chair_Arms_Crossed", label: "Braccia conserte" },
-  { id: "Sit_Dodge", label: "Schiva" },
-  { id: "Angry_To_Tantrum_Sit", label: "Scenata" },
-] as const;
-/** Pose d'attesa: si ripetono, e ogni personaggio torna alla sua. */
-export const IDLES: readonly string[] = [CLIPS[0].id, CLIPS[1].id];
-export const IDLE = CLIPS[0].id;
-/** Si alza e finisce per terra: non va bene seduti al tavolo. */
-export const FLOOR: string = "Angry_To_Tantrum_Sit";
+/** Costume intero (vestito e copricapo in un pezzo solo, come nel 2D): occupa anche il posto del cappello. */
+export const isCostume = (body: BodyId): body is ModelCostume => body.startsWith("body_costume_");
+
+/** Pose d'attesa e gesti di poses.ts. */
+export const CLIPS: readonly { id: string; label: string }[] = [...IDLE_POSES, ...GESTURES].map(({ id, label }) => ({ id, label }));
+/** Pose d'attesa (poses.ts): si ripetono, e ogni personaggio torna alla sua. */
+export const IDLES: readonly string[] = IDLE_POSES.map((p) => p.id);
+export const IDLE = IDLES[0];
+/** Al tavolo: almeno una mano appoggiata sul piano. */
+export const TABLE_IDLES: readonly string[] = IDLES.slice(1);
+/** Clip di Meshy da cui si prendono altezza del sedile, bacino e gambe. */
+const SEAT_CLIP = "Chair_Sit_Idle_M";
 
 /** Dove sta la testa sul corpo in T-pose (metri) e gli accessori rispetto alla testa. */
 const HEAD = { position: [0, 1.54, 0.0], scale: 0.338 } as const;
-export const HAIRS = {
-  hair: { label: "Corti", position: [0, 0.14, -0.07], rotation: [0, 0, 0], scale: [0.92, 0.86, 1.07] },
-  hair_long: { label: "Lunghi", position: [0, -0.195, -0.07], rotation: [0, 0, 0], scale: [1.73, 1.77, 2.15], flatNape: true },
-} satisfies Record<string, Piece>;
+/** Espressioni del viso: si accendono e spengono sopra la testa. */
 /**
- * `covers`: sopra questa altezza (unità della testa) il cappello copre e i capelli non si disegnano;
- * "all" = niente capelli (cappucci).
+ * Le facce sono pezzi sopra la testa: palpebre 3D (dipingerle non basta, gli occhi del modello sono a frammenti e in
+ * rilievo), bocca e sopracciglia modellate. Bocca e sopracciglia sono separate: chi ha già qualcosa in bocca muove il resto.
  */
-export const HATS = {
-  hat: { label: "Cowboy", position: [0, 0.36, -0.02], rotation: [-0.08, 0, 0], scale: [1.5, 1.35, 1.5], covers: 0.18 },
-  hat_velo: { label: "Velo", position: [0, -0.235, -0.085], rotation: [0, 0, 0], scale: [1.7, 1.594, 1.4], covers: "all", flatNape: true },
-  hat_lupo: { label: "Lupo", position: [0, -0.1, -0.05], rotation: [0, 0, 0], scale: [1.85, 1.9, 1.85], covers: "all", flatNape: true },
-} satisfies Record<string, Piece & { covers: number | "all" }>;
-export const GLASSES = {
-  glasses_sun_black: { label: "Da sole", position: [0, 0.01, 0.12], rotation: [0, 0, 0], scale: [0.8, 0.8, 0.6] },
-} satisfies Record<string, Piece>;
-/** Decalcomanie dai livelli 2D (`avatar-pipeline/3d/decal.mjs`): costano 0 crediti. */
-export const DECALS = {
-  facial_beard_short: { label: "Barba" },
-  facial_mustache_big: { label: "Baffi" },
-  mouth_cigarette: { label: "Sigaretta" },
-  mouth_albania: { label: "Mascherina" },
-} satisfies Record<string, { label: string; hidesHair?: boolean }>;
-export type DecalId = keyof typeof DECALS;
-/** Espressioni del viso (`avatar-pipeline/3d/expression.mjs`): si accendono e spengono sopra la testa. */
 export const EXPRESSIONS = {
-  /** Palpebre 3D: dipingerle non basta, gli occhi del modello sono a frammenti e in rilievo. */
-  expr_occhi_chiusi: { label: "Occhi chiusi", lids: true },
-} satisfies Record<string, { label: string; lids?: boolean }>;
+  expr_felice: { label: "Contento", mouth: "mouth_sorrisone", brows: "espr_ciglia_su" },
+  expr_triste: { label: "Triste", mouth: "espr_bocca_giu", brows: "espr_ciglia_tristi" },
+  expr_rabbia: { label: "Arrabbiato", mouth: "espr_bocca_giu", brows: "espr_ciglia_rabbia" },
+  expr_urlo: { label: "Urlo", mouth: "espr_bocca_urlo", brows: "espr_ciglia_su" },
+  expr_urlo_rabbia: { label: "Urlo arrabbiato", mouth: "espr_bocca_urlo", brows: "espr_ciglia_rabbia" },
+  expr_sorpreso: { label: "Sopracciglia alzate", brows: "espr_ciglia_su" },
+  expr_serio: { label: "Serio", brows: "espr_ciglia_rabbia" },
+  expr_occhiolino: { label: "Occhiolino", eyes: "destro" },
+  expr_occhi_chiusi: { label: "Occhi chiusi", eyes: "tutti" },
+} satisfies Record<string, Expression>;
+interface Expression { label: string; mouth?: string; brows?: string; eyes?: "destro" | "tutti" }
 export type ExprId = keyof typeof EXPRESSIONS;
-const BLINK: ExprId = "expr_occhi_chiusi";
-/** Animazioni che cambiano la faccia, da un certo punto in poi (frazione della durata). */
-const CLIP_FACES: Record<string, { face: ExprId; from: number }> = {
-  Sit_and_Doze_Off: { face: "expr_occhi_chiusi", from: 0.3 },
+/** I pezzi delle facce: li usa ogni personaggio. */
+const FACE_PARTS = [...new Set(Object.values(EXPRESSIONS as Record<string, Expression>).flatMap((e) => [e.mouth, e.brows]))].filter((id): id is string => !!id);
+/** Gesti che cambiano la faccia: da quando a quando (secondi). */
+const CLIP_FACES: Record<string, { face: ExprId; from: number; to: number }[]> = {
+  Stand_Wave_and_Sit_Down: [{ face: "expr_felice", from: 0.35, to: 2.4 }],
+  Sit_Cheer_with_Left_Hand: [{ face: "expr_felice", from: 0.25, to: 2.5 }],
+  Sitting_Clap: [{ face: "expr_felice", from: 0.4, to: 2.7 }],
+  Seated_Fist_Pump: [{ face: "expr_urlo_rabbia", from: 0.4, to: 1.5 }, { face: "expr_felice", from: 1.5, to: 2.3 }],
+  Stand_Cheer_and_Sit_Down: [{ face: "expr_urlo", from: 0.45, to: 2.1 }, { face: "expr_felice", from: 2.1, to: 3.3 }],
+  Sit_Hands_on_Head_Lean_Back: [{ face: "expr_urlo", from: 0.4, to: 1.45 }, { face: "expr_triste", from: 1.45, to: 4 }],
+  Sit_Shout_Hands_on_Mouth: [{ face: "expr_urlo_rabbia", from: 0.45, to: 2.1 }],
+  Sit_Thumbs_Up_Right: [{ face: "expr_occhiolino", from: 0.7, to: 1.5 }],
+  Sit_Finger_Wag_No: [{ face: "expr_serio", from: 0.35, to: 2.4 }],
+  Sit_on_Chair_Arms_Crossed: [{ face: "expr_rabbia", from: 0.6, to: 4.4 }],
+  Sit_Dodge: [{ face: "expr_urlo", from: 0.2, to: 1.6 }],
+  Angry_To_Tantrum_Sit: [{ face: "expr_rabbia", from: 0.2, to: 0.7 }, { face: "expr_urlo_rabbia", from: 0.7, to: 2.7 }, { face: "expr_rabbia", from: 2.7, to: 3.4 }],
+  Sit_and_Doze_Off: [{ face: "expr_occhi_chiusi", from: 2.6, to: 7.1 }],
 };
-/** Capelli costruiti nel codice: rasati = guscio della testa sopra l'attaccatura; ricci = riccioli, kippah e boccoli. */
-export const PROC_HAIRS = {
-  hair_very_short: { label: "Rasati" },
-  hair_ricci: { label: "Ricci" },
-} satisfies Record<string, { label: string; flatNape?: boolean }>;
-export type HairId = keyof typeof HAIRS | keyof typeof PROC_HAIRS;
-export const ALL_HAIRS: Record<HairId, { label: string }> = { ...HAIRS, ...PROC_HAIRS };
-export type HatId = keyof typeof HATS | ProcHatId;
-/** Tutti i cappelli, quelli di Meshy e quelli costruiti nel codice. */
-export const ALL_HATS: Record<HatId, { label: string }> = { ...HATS, ...PROC_HATS };
-const coversOf = (hat: HatId): number | "all" =>
-  hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].covers : HATS[hat as keyof typeof HATS].covers;
-const slopeOf = (hat: HatId) => (hat in PROC_HATS ? PROC_HATS[hat as ProcHatId].coversSlope : 0);
-export type GlassesId = keyof typeof GLASSES | ProcGlassesId;
-/** Tutti gli occhiali, quelli di Meshy e quelli costruiti nel codice. */
-export const ALL_GLASSES: Record<GlassesId, { label: string }> = { ...GLASSES, ...PROC_GLASSES };
-interface Piece {
-  label: string;
-  position: readonly number[];
-  rotation: readonly number[];
-  scale: readonly number[];
-  /** Copre la nuca: il cranio si appiattisce per non spuntare da sotto. */
-  flatNape?: boolean;
-}
-const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T & string)[];
+/** Bocche e trucchi che hanno sopracciglia loro. */
+const OWN_BROWS = new Set<string>(["mouth_broncio", "mouth_vampiro"]);
+/** Maschera su tutto il viso: sotto si muovono solo gli occhi. */
+const FULL_MASK = "glasses_maschera_v";
+/** Cosa copre la testa: il cappello, o il costume che ne ha uno suo. */
+type Cap = ModelHat | ModelCostume;
+const capId = (cap: Cap) => cap.replace(/^body_/, "") as ModelId;
+const capSpec = (cap: Cap): Modelled => modelled(capId(cap));
+/** Come nel 2D: sotto questi copricapi il viso non si vede, quindi niente barba, bocca e occhiali. */
+const HIDES_FACE = new Set(catalog.items.filter((i) => i.hidesFace).map((i) => i.id));
 
 interface Assets {
-  faces: Map<ExprId, THREE.Texture>;
-  decals: Map<DecalId, THREE.Texture>;
-  /** Pezzi 3D che accompagnano una decalcomania (elastici della mascherina). */
-  decalExtras: Map<DecalId, THREE.Group>;
-  skins: Map<SkinId, THREE.Texture>;
+  /** Scarica i pezzi che servono a questo personaggio (una volta sola). Va aspettato prima di crearlo. */
+  ensure: (look: Look) => Promise<void>;
   bodies: Record<BodyId, THREE.Group>;
-  /** Animazioni adattate al corpo (calcolate la prima volta che servono). */
-  clips: (body: BodyId) => THREE.AnimationClip[];
+  /** Attesa o gesto adattato al corpo (calcolato la prima volta che serve); un gesto parte e torna all'attesa `idle`. */
+  motion: (body: BodyId, id: string, idle: string) => Motion | null;
   /** Testa e capelli, tagliati se il cappello li copre. */
-  head: (hat: HatId | null, hair: HairId | null) => THREE.Group;
-  hair: (id: HairId, hat: HatId | null) => THREE.Group | null;
-  piece: (id: HatId | GlassesId) => THREE.Group;
-  cards: Map<string, THREE.Texture>;
+  head: (cap: Cap | null, hair: ModelHair | null) => THREE.Group;
+  hair: (id: ModelHair, cap: Cap | null) => THREE.Group | null;
+  piece: (id: ModelHat | ModelGlasses | ModelFace) => THREE.Group;
+  /** Bocca o sopracciglia di una faccia (FACE_PARTS). */
+  facePart: (id: string) => THREE.Group;
+  /** Parti di barba e baffi com'è la loro forma con una bocca aperta (OPEN_LIP), nell'ordine in cui si incontrano. */
+  beardOver: (id: ModelFace, mouth: string) => THREE.BufferGeometry[];
 }
+
+/** Schiarita della testa, che è un po' più rosa delle braccia. */
+const HEAD_TINT = [1.05, 1.16, 1.12] as const;
 
 export async function loadAssets(): Promise<Assets> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const get = (n: string) => loader.loadAsync(`/prova3d/${n}.glb`);
-  const table: Record<string, Piece> = { ...HAIRS, ...HATS, ...GLASSES };
-  const [[clips, clips2, clips3, head], pieceFiles, bodyFiles] = await Promise.all([
-    Promise.all(["clips", "clips_2", "clips_3", "head"].map(get)),
-    Promise.all(keys(table).map(get)),
-    Promise.all(BODIES.map(get)),
-  ]);
-  const bodies = Object.fromEntries(BODIES.map((id, i) => [id, bodyFiles[i].scene])) as Record<BodyId, THREE.Group>;
-  const baseClips = [...clips.animations, ...clips2.animations, ...clips3.animations];
-  const perBody = new Map<BodyId, THREE.AnimationClip[]>([["body_base", baseClips]]);
-  const textures = new THREE.TextureLoader();
-  const procHats = new Map<string, THREE.Group>();
-  const cards = new Map<string, THREE.Texture>(
-    await Promise.all(
-      // Sfondi ed extra, e le sagome da cui i cappelli ritagliano i pezzi piatti (creste, pinne).
-      [...keys(CARDS), ...keys(PROC_HATS).filter((id) => "cardBox" in PROC_HATS[id])].map(async (id) => {
-        const t = await textures.loadAsync(`/prova3d/card_${id}.webp`);
-        t.colorSpace = THREE.SRGBColorSpace;
-        return [id, t] as const;
-      }),
-    ),
-  );
-  const procMaps = new Map<string, THREE.Texture>(
-    await Promise.all(
-      [...keys(PROC_HATS), ...keys(PROC_GLASSES)].map(async (id) => {
-        const t = await textures.loadAsync(`/prova3d/proc_${id}.webp`);
-        t.flipY = false;
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 4;
-        return [id, t] as const;
-      }),
-    ),
-  );
-  const decals = new Map(
-    await Promise.all(
-      keys(DECALS).map(async (id) => {
-        const t = await textures.loadAsync(`/prova3d/decal_${id}.webp`);
-        t.flipY = false;
-        t.colorSpace = THREE.SRGBColorSpace;
-        return [id, t] as const;
-      }),
-    ),
-  );
-  const faces = new Map(
-    await Promise.all(
-      keys(EXPRESSIONS)
-        .filter((id) => !("lids" in EXPRESSIONS[id]))
-        .map(async (id) => {
-        const t = await textures.loadAsync(`/prova3d/decal_${id}.webp`);
-        t.flipY = false;
-        t.colorSpace = THREE.SRGBColorSpace;
-        return [id, t] as const;
-      }),
-    ),
-  );
-  const skins = new Map(
-    await Promise.all(
-      SKINS.map(async ({ id }) => {
-        const t = await textures.loadAsync(`/prova3d/skin_${id}.webp`);
-        t.flipY = false;
-        t.colorSpace = THREE.SRGBColorSpace;
-        t.anisotropy = 4;
-        return [id, t] as const;
-      }),
-    ),
-  );
-  const pieces = new Map(keys(table).map((id, i) => [id, pieceFiles[i].scene]));
-  for (const [id, scene] of pieces) place(scene, table[id]);
-  (pieces as Map<string, THREE.Group>).set("hair_very_short", buzzCut(head.scene));
-  (pieces as Map<string, THREE.Group>).set("hair_ricci", curlyHair(head.scene));
-  const decalExtras = new Map<DecalId, THREE.Group>([["mouth_albania", maskLoops(head.scene)]]);
-  // Vertici della testa (unità della testa): il passamontagna li segue.
-  const headPoints: number[] = [];
-  head.scene.updateMatrixWorld(true);
-  head.scene.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const pos = (o.geometry as THREE.BufferGeometry).getAttribute("position");
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) headPoints.push(...v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).toArray());
-  });
-  const cuts = new Map<string, THREE.Group>();
-  let flatHead: THREE.Group | undefined;
-  const cut = (key: string, src: THREE.Group, y: number, slope = 0) => {
-    let g = cuts.get(key);
-    if (!g) cuts.set(key, (g = cutAbove(src, y, slope)));
-    return g;
+  const [clips, head, base] = await Promise.all(["clips", "head", "body_base"].map(get));
+  const bodies = { body_base: base.scene } as Record<BodyId, THREE.Group>;
+  const motions = new Map<string, Motion>();
+  const pieces = new Map<string, THREE.Group>();
+  const ready = new Map<string, Promise<void>>();
+  /** Il file diventa disponibile come vestito, pezzo della testa o pezzo del viso, a seconda dell'id. */
+  const fetchModel = async (name: string) => {
+    const { scene } = await get(name);
+    scene.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      o.frustumCulled = !(o instanceof THREE.SkinnedMesh);
+      const m = o.material as THREE.MeshStandardMaterial;
+      if (m.map) m.map.anisotropy = 8;
+      // Pelle aggiunta sul viso (bocche aperte…): stesso ritocco di colore della testa.
+      if (o.name.startsWith("pelle_viso")) m.color.setRGB(...HEAD_TINT);
+    });
+    if (name.startsWith("body_")) {
+      relaxHands(scene);
+      mergeParts(scene);
+      (bodies as Record<string, THREE.Group>)[name] = scene;
+    } else {
+      // I capelli restano divisi: si tagliano e si tingono.
+      if (!name.startsWith("hair_")) mergeParts(scene, (part) => part.startsWith("pelle"));
+      pieces.set(name, scene);
+    }
   };
-  for (const g of [...bodyFiles, ...pieceFiles, head])
+  let flatHead: THREE.Group | undefined;
+  /** Cose calcolate una volta sola: forma interna dei cappelli, teste e capelli sotto ogni cappello. */
+  const memo = <T,>(make: (key: string) => T) => {
+    const done = new Map<string, T>();
+    return (key: string) => {
+      let v = done.get(key);
+      if (v === undefined) done.set(key, (v = make(key)));
+      return v;
+    };
+  };
+  const inside = memo((cap) => hatInside(cap.startsWith("body_") ? bodies[cap as BodyId] : pieces.get(cap)!, cap.startsWith("body_"), capSpec(cap as Cap).covers === Infinity ? 4 : 0.6));
+  const headUnder = memo((key) => {
+    const [cap, flat] = key.split(" ") as [Cap, string];
+    const { covers, slope } = capSpec(cap);
+    const src = flat ? (flatHead ??= flattenNape(head.scene)) : head.scene;
+    return typeof covers === "number" ? pressUnder(cutAbove(src, covers + HIDDEN, slope), inside(cap), { skinFrom: covers - 0.06, slope }) : src;
+  });
+  const beards = memo((key) => {
+    const [id, mouth] = key.split(" "), out: THREE.BufferGeometry[] = [], src = pieces.get(id)!;
+    src.updateMatrixWorld(true);
+    src.traverse((o) => { if (o instanceof THREE.Mesh) out.push(lowerTuft(o, o.matrixWorld, OPEN_LIP[mouth])); });
+    return out;
+  });
+  const skull = memo((cap) => radiusMap(headUnder(`${cap} flat`), Math.max));
+  const hairUnder = memo((key) => {
+    const [id, cap] = key.split(" ") as [ModelHair, Cap];
+    const { covers, slope, rim } = capSpec(cap);
+    const src = pieces.get(id)!;
+    return typeof covers === "number" ? pressUnder(cutAbove(src, covers + HIDDEN, slope), inside(cap), { skull: skull(cap), overSkin: covers === Infinity, rim: rim ?? covers }) : src;
+  });
+  for (const g of [base, head])
     g.scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       const m = o.material as THREE.MeshStandardMaterial;
@@ -265,66 +177,78 @@ export async function loadAssets(): Promise<Assets> {
     });
   // La testa è un po' più rosa delle braccia: si schiarisce verso lo stesso tono.
   head.scene.traverse((o) => {
-    if (o instanceof THREE.Mesh) (o.material as THREE.MeshStandardMaterial).color.setRGB(1.05, 1.16, 1.12);
+    if (o instanceof THREE.Mesh) (o.material as THREE.MeshStandardMaterial).color.setRGB(...HEAD_TINT);
   });
-  const seatY = baseClips.find((c) => c.name === IDLE)!.tracks.find((t) => t.name === "Hips.position")!.values[1];
-  for (const c of baseClips) centerOnSeat(c, seatY);
+  const seat = clips.animations.find((c) => c.name === SEAT_CLIP)!;
+  centerOnSeat(seat);
+  relaxHands(base.scene);
+  const poser = createPoser(base.scene, seat);
   return {
-    cards,
-    faces,
-    decals,
-    decalExtras,
-    skins,
+    ensure: async (look) => {
+      const names = [look.body.replace(/^body_/, ""), look.hat, look.hair, look.glasses, ...(look.face ?? [])].filter((id): id is ModelId => !!id && isModel(id));
+      await Promise.all([...names, ...FACE_PARTS].map((id) => {
+        const name = /^(outfit|costume)_/.test(id) ? `body_${id}` : id;
+        let p = ready.get(name);
+        // Se il download fallisce si potrà riprovare.
+        if (!p) ready.set(name, (p = fetchModel(name).catch((e) => { ready.delete(name); throw e; })));
+        return p;
+      }));
+    },
     bodies,
-    clips: (body) => {
-      let list = perBody.get(body);
-      if (!list) perBody.set(body, (list = baseClips.map((c) => retarget(c, bodies.body_base, bodies[body]))));
-      return list;
-    },
-    head: (hat, hair) => {
-      const covers = hat && coversOf(hat);
-      const flat = !!((hat && table[hat]?.flatNape) || (hair && (hat || ({ ...table, ...PROC_HAIRS } as Record<string, { flatNape?: boolean }>)[hair]?.flatNape)));
-      const src = flat ? (flatHead ??= flattenNape(head.scene)) : head.scene;
-      return typeof covers === "number" ? cut(`head ${hat} ${flat}`, src, covers, slopeOf(hat!)) : src;
-    },
-    hair: (id, hat) => {
-      const covers = hat && coversOf(hat);
-      if (covers === "all") return null;
-      const src = (pieces as Map<string, THREE.Group>).get(id)!;
-      return typeof covers === "number" ? cut(`${id} ${hat}`, src, covers, slopeOf(hat!)) : src;
-    },
-    piece: (id) => {
-      const isHat = id in PROC_HATS, isGlasses = id in PROC_GLASSES;
-      if (!isHat && !isGlasses) return pieces.get(id as keyof typeof table)!;
-      let g = procHats.get(id);
-      if (!g) {
-        g = new THREE.Group();
-        const map = procMaps.get(id)!;
-        g.add(isHat ? hatMesh(PROC_HATS[id as ProcHatId], map, new Float32Array(headPoints), cards.get(id)) : glassesMesh(PROC_GLASSES[id as ProcGlassesId], map));
-        procHats.set(id, g);
+    motion: (body, id, idle) => {
+      const own = IDLE_POSES.find((p) => p.id === id), gesture = GESTURES.find((p) => p.id === id);
+      if (!own && !gesture) return null;
+      const name = own ? id : `${id} ${idle}`, key = `${body} ${name}`;
+      let m = motions.get(key);
+      if (!m) {
+        // Prima sul corpo base, poi su quello vestito.
+        const baseKey = `body_base ${name}`;
+        let onBase = motions.get(baseKey);
+        if (!onBase) motions.set(baseKey, (onBase = own ? poser.idle(own) : poser.gesture(gesture!, IDLE_POSES.find((p) => p.id === idle)!)));
+        motions.set(key, (m = body === "body_base" ? onBase : { ...onBase, clip: retarget(onBase.clip, bodies.body_base, bodies[body]) }));
       }
-      return g;
+      return m;
     },
+    // Capelli e cappello insieme: la nuca si appiattisce per non spuntare da sotto.
+    head: (cap, hair) => (cap ? headUnder(`${cap} ${hair ? "flat" : ""}`) : head.scene),
+    hair: (id, cap) => {
+      if (!cap) return pieces.get(id)!;
+      return capSpec(cap).covers === "all" ? null : hairUnder(`${id} ${cap}`);
+    },
+    piece: (id) => pieces.get(id)!,
+    facePart: (id) => pieces.get(id)!,
+    beardOver: (id, mouth) => beards(`${id} ${mouth}`),
   };
 }
 
-/** Ogni animazione di Meshy siede in un punto e a un'altezza diversi: il bacino parte sempre dallo stesso posto. */
-function centerOnSeat(clip: THREE.AnimationClip, seatY: number) {
+/** La clip di Meshy siede in un punto suo: il bacino parte dal centro dello sgabello. */
+function centerOnSeat(clip: THREE.AnimationClip) {
   const hips = clip.tracks.find((t) => t.name === "Hips.position");
   if (!hips) return;
-  const [x0, y0, z0] = hips.values;
-  const dy = clip.name === FLOOR ? 0 : seatY - y0;
+  const [x0, , z0] = hips.values;
   for (let i = 0; i < hips.values.length; i += 3) {
     hips.values[i] -= x0;
-    hips.values[i + 1] += dy;
     hips.values[i + 2] -= z0;
   }
 }
 
-function place(o: THREE.Object3D, t: Piece) {
-  o.position.fromArray(t.position as number[]);
-  o.rotation.set(t.rotation[0], t.rotation[1], t.rotation[2]);
-  o.scale.fromArray(t.scale as number[]);
+/** Bocche aperte: fin dove scende il labbro di sotto al centro (unità della testa). */
+const OPEN_LIP: Record<string, number> = { mouth_sorrisone: -0.345, espr_bocca_urlo: -0.402 };
+/** Il ciuffo sotto il labbro (barba, pizzetto) scende con la bocca aperta, se no le resta davanti. */
+function lowerTuft(mesh: THREE.Mesh, toHead: THREE.Matrix4, lip: number) {
+  const g = (mesh.geometry as THREE.BufferGeometry).clone(), from = mesh.geometry.getAttribute("position");
+  const pos = new Float32Array(from.count * 3), back = toHead.clone().invert(), v = new THREE.Vector3();
+  let moved = false;
+  for (let i = 0; i < from.count; i++) {
+    v.fromBufferAttribute(from, i).applyMatrix4(toHead);
+    if (v.z > 0 && Math.abs(v.x) < 0.07 && v.y < -0.27 && v.y > lip) {
+      v.y = lip;
+      moved = true;
+    }
+    v.applyMatrix4(back).toArray(pos, i * 3);
+  }
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  return moved ? g : mesh.geometry;
 }
 
 /** Copia della testa con la parte dietro (sopra il collo) schiacciata in avanti; viso e orecchie non cambiano. */
@@ -349,6 +273,105 @@ function flattenNape(src: THREE.Group) {
     o.geometry = g;
   });
   return out;
+}
+
+/** Quanto più su di `covers` si taglia davvero: l'orlo del taglio resta nascosto dentro il cappello. */
+const HIDDEN = 0.12;
+/** Raggio per direzione, visto da un punto dentro la testa: AZ spicchi per EL fasce dal basso in alto. */
+const AZ = 96, EL = 48, EL_FROM = -Math.PI / 3, EL_STEP = (Math.PI / 2 - EL_FROM) / EL;
+const CENTER = new THREE.Vector3(0, 0.1, -0.05);
+const cellOf = (d: THREE.Vector3, r: number) => {
+  const az = Math.floor(((Math.atan2(d.x, d.z) / Math.PI + 1) / 2) * AZ) % AZ;
+  const el = Math.floor((Math.asin(THREE.MathUtils.clamp(d.y / r, -1, 1)) - EL_FROM) / EL_STEP);
+  return el < 0 ? -1 : Math.min(el, EL - 1) * AZ + az;
+};
+
+/** Per ogni direzione il raggio più vicino (Math.min) o più lontano (Math.max) del modello; 0 = niente. */
+function radiusMap(src: THREE.Object3D, pick: (a: number, b: number) => number, onBody = false) {
+  const map = new Float32Array(AZ * EL);
+  src.updateMatrixWorld(true);
+  const [a, b, c, p] = [0, 1, 2, 3].map(() => new THREE.Vector3());
+  src.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const idx = (o.geometry as THREE.BufferGeometry).getIndex();
+    if (!idx) return;
+    const read = (i: number, to: THREE.Vector3) => {
+      o.getVertexPosition(idx.getX(i), to).applyMatrix4(o.matrixWorld);
+      // I costumi sono in metri, sul corpo in T-pose.
+      if (onBody) to.sub(p.fromArray(HEAD.position as unknown as number[])).divideScalar(HEAD.scale);
+      return to.sub(CENTER);
+    };
+    for (let i = 0; i < idx.count; i += 3) {
+      read(i, a); read(i + 1, b); read(i + 2, c);
+      if (onBody && Math.min(a.y, b.y, c.y) < -0.3) continue;
+      // Punti fitti quanto basta per non saltare una cella.
+      const n = Math.min(24, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.03));
+      for (let u = 0; u <= n; u++)
+        for (let w = 0; w <= n - u; w++) {
+          p.copy(a).multiplyScalar(n - u - w).addScaledVector(b, u).addScaledVector(c, w).divideScalar(n);
+          const r = p.length(), k = cellOf(p, r);
+          if (k >= 0 && r > 0.05) map[k] = map[k] ? pick(map[k], r) : r;
+        }
+    }
+  });
+  return map;
+}
+
+/** Fin dove possono arrivare i capelli: dentro il cappello la fodera, sotto l'orlo si riallargano poco a poco (`puff`: quanto in fretta). */
+function hatInside(hat: THREE.Object3D, onBody: boolean, puff: number) {
+  const raw = radiusMap(hat, Math.min, onBody);
+  const wall = new Float32Array(AZ * EL).fill(Infinity);
+  const at = (e: number, z: number) => e * AZ + ((z + AZ) % AZ);
+  // Una cella in più tutt'attorno, per i triangoli che attraversano l'orlo.
+  for (let e = 0; e < EL; e++) {
+    // Verso la cima gli spicchi si stringono: se ne guardano di più, fino a tutto il giro.
+    const side = Math.min(AZ / 2, Math.ceil(1 / Math.cos(EL_FROM + (e + 0.5) * EL_STEP)));
+    for (let z = 0; z < AZ; z++)
+      for (let de = -1; de <= 1; de++)
+        for (let dz = -side; dz <= side; dz++) {
+          const r = raw[at(THREE.MathUtils.clamp(e + de, 0, EL - 1), z + dz)];
+          if (r) wall[at(e, z)] = Math.min(wall[at(e, z)], r);
+        }
+  }
+  const soft = wall.slice();
+  for (let e = EL - 2; e >= 0; e--)
+    for (let z = 0; z < AZ; z++) {
+      const above = Math.min(soft[at(e + 1, z - 1)], soft[at(e + 1, z)], soft[at(e + 1, z + 1)]);
+      // Tesa e lacci stanno più in fuori: lì conta ancora l'orlo.
+      if (soft[at(e, z)] > above * 1.2) soft[at(e, z)] = Math.min(soft[at(e, z)], above * (1 + puff * EL_STEP));
+    }
+  return { wall, soft };
+}
+
+/**
+ * I punti che uscirebbero dal cappello tornano dentro. I capelli restano sopra la pelle: sotto un cerchietto o una conchiglia
+ * sempre (`overSkin`), sotto un cappello che calza stretto solo dove si vedono. Ben sotto il bordo (`rim`) cadono liberi:
+ * se no quelli lunghi si accorcerebbero.
+ */
+function pressUnder(src: THREE.Group, hat: ReturnType<typeof hatInside>, o: { skull?: Float32Array; overSkin?: boolean; rim?: number; skinFrom?: number; slope?: number }) {
+  src.updateMatrixWorld(true);
+  const v = new THREE.Vector3();
+  src.traverse((m) => {
+    if (!(m instanceof THREE.Mesh)) return;
+    const g = m.geometry as THREE.BufferGeometry;
+    const from = g.getAttribute("position");
+    const pos = new THREE.BufferAttribute(new Float32Array(from.count * 3), 3);
+    const inverse = m.matrixWorld.clone().invert();
+    for (let i = 0; i < from.count; i++) {
+      v.fromBufferAttribute(from, i).applyMatrix4(m.matrixWorld);
+      const free = o.skinFrom !== undefined && v.y < o.skinFrom + (o.slope ?? 0) * v.z;
+      const press = o.rim === undefined || o.rim === Infinity ? 1 : THREE.MathUtils.smoothstep(v.y, o.rim - 0.5, o.rim - 0.2);
+      v.sub(CENTER);
+      const r = v.length(), k = cellOf(v, r);
+      if (!free && k >= 0) {
+        const max = o.skull ? Math.max(hat.soft[k] - 0.012, Math.min(o.skull[k] + 0.012, o.overSkin ? Infinity : hat.wall[k] - 0.012)) : hat.wall[k] - 0.035;
+        if (r > max) v.multiplyScalar(1 + (max / r - 1) * press);
+      }
+      v.add(CENTER).applyMatrix4(inverse).toArray(pos.array, i * 3);
+    }
+    g.setAttribute("position", pos);
+  });
+  return src;
 }
 
 /** Copia del modello senza i triangoli sopra `y` (nello spazio del genitore). */
@@ -410,6 +433,8 @@ export function retarget(clip: THREE.AnimationClip, from: THREE.Object3D, to: TH
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
+/** Passaggio tra attesa e gesto. */
+const BLEND_SECONDS = 0.35;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 const q = new THREE.Quaternion(), pq = new THREE.Quaternion(), axisLocal = new THREE.Vector3();
@@ -428,16 +453,15 @@ const EYES = [
 ];
 const FOREHEAD_UV = [0.538, 0.3386] as const;
 
-/** Palpebre chiuse: due calotte con la pelle della fronte e la riga delle ciglia. */
-function lids(head: THREE.Object3D, owned: THREE.Material[]) {
-  const group = new THREE.Group();
+/** Palpebre chiuse, una per occhio (destro, sinistro): due calotte con la pelle della fronte e la riga delle ciglia. */
+function lids(head: THREE.Object3D, owned: Owned) {
   let skin: THREE.Material | undefined;
   head.traverse((o) => {
     if (!skin && o instanceof THREE.Mesh) skin = o.material as THREE.Material;
   });
   const lash = new THREE.MeshStandardMaterial({ color: "#2b1513", roughness: 0.9 });
   owned.push(lash);
-  for (const e of EYES) {
+  return EYES.map((e) => {
     const cap = new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI);
     const uv = cap.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) uv.setXY(i, FOREHEAD_UV[0], FOREHEAD_UV[1]);
@@ -451,213 +475,70 @@ function lids(head: THREE.Object3D, owned: THREE.Material[]) {
       return new THREE.Vector3(e.x + px * 0.105, e.y + py * 0.078, 0.258 + pz * 0.062 + 0.004);
     };
     const curve = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => onLid(i / 8)));
-    group.add(lid, new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.0075, 6), lash));
-  }
-  return group;
-}
-
-/** Rasati: la parte della testa sopra l'attaccatura (alta sulla fronte, bassa sulla nuca), un filo più grande. */
-function buzzCut(head: THREE.Group) {
-  const out = head.clone(true);
-  out.updateMatrixWorld(true);
-  const v = new THREE.Vector3();
-  // Distanza (con segno) dall'attaccatura: alta sulla fronte, bassa sulla nuca, e niente oltre le tempie.
-  const inside = (p: THREE.Vector3) => {
-    const theta = Math.atan2(p.x, p.z + 0.02);
-    return Math.min(p.y - (0.34 + (-0.22 - 0.34) * (1 - Math.cos(theta)) / 2), 0.34 - Math.abs(p.x));
-  };
-  out.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const g = (o.geometry as THREE.BufferGeometry).clone();
-    const pos = g.getAttribute("position"), idx = g.getIndex()!;
-    // La distanza va nella v della texture: col taglio alphaTest il bordo passa dentro i triangoli, liscio.
-    const uv = new Float32Array(pos.count * 2);
-    const d = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) {
-      d[i] = inside(v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
-      uv.set([0.5, Math.min(1, Math.max(0, 0.5 + d[i] * 10))], i * 2);
-    }
-    const keep: number[] = [];
-    for (let i = 0; i < idx.count; i += 3)
-      if (Math.max(d[idx.getX(i)], d[idx.getX(i + 1)], d[idx.getX(i + 2)]) > 0) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
-    g.setIndex(keep);
-    g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    o.geometry = g;
-    o.material = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(123 / 255, 75 / 255, 63 / 255).convertSRGBToLinear(),
-      roughness: 0.95,
-      alphaMap: HAIRLINE,
-      alphaTest: 0.5,
-    });
+    const line = new THREE.TubeGeometry(curve, 24, 0.0075, 6);
+    owned.push(cap, line);
+    const group = new THREE.Group();
+    group.add(lid, new THREE.Mesh(line, lash));
+    return group;
   });
-  const group = new THREE.Group();
-  group.add(out);
-  group.scale.setScalar(1.015);
-  return group;
 }
 
-/** Soglia per l'attaccatura dei rasati: trasparente nella metà bassa della v, pieno in quella alta. */
-const HAIRLINE = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255]), 1, 4);
-  t.magFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  return t;
-})();
-
-/**
- * Elastici della mascherina (la mascherina è una decalcomania: di lato sfumerebbe nella pelle). Per lato un cordino
- * dall'angolo alto della mascherina, attorno all'orecchio, all'angolo basso; segue la guancia a 1 cm dalla pelle.
- */
-function maskLoops(head: THREE.Group) {
-  const pts: THREE.Vector3[] = [];
-  head.updateMatrixWorld(true);
-  head.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const pos = (o.geometry as THREE.BufferGeometry).getAttribute("position");
-    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
-  });
-  // Il punto della pelle davanti più vicino a (x, y) (la faccia 3D è più corta del 2D: mento a −0,48), staccato di `lift`.
-  const front = pts.filter((p) => p.z > -0.05);
-  const skin = (x: number, y: number, lift: number) => {
-    const best = front.reduce((a, p) => ((p.x - x) ** 2 + (p.y - y) ** 2 < (a.x - x) ** 2 + (a.y - y) ** 2 ? p : a));
-    return best.clone().add(new THREE.Vector3(Math.sign(x) * lift, 0, lift));
-  };
-  const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: new THREE.Color(170 / 255, 28 / 255, 34 / 255).convertSRGBToLinear(), roughness: 0.7 });
-  for (const s of [-1, 1]) {
-    // Orecchio: il punto più in fuori a metà altezza (sta indietro, z ≈ −0,15).
-    const ear = pts.filter((p) => Math.abs(p.y) < 0.1).reduce((a, p) => (s * p.x > s * a.x ? p : a));
-    const path = [
-      skin(s * 0.3, -0.08, 0.008),
-      skin(s * 0.37, -0.02, 0.01),
-      new THREE.Vector3(ear.x - s * 0.02, ear.y + 0.06, ear.z + 0.05),
-      new THREE.Vector3(ear.x + s * 0.01, ear.y + 0.05, ear.z - 0.03),
-      new THREE.Vector3(ear.x, ear.y - 0.06, ear.z - 0.05),
-      new THREE.Vector3(ear.x - s * 0.03, ear.y - 0.12, ear.z + 0.03),
-      skin(s * 0.3, -0.22, 0.01),
-      skin(s * 0.22, -0.33, 0.008),
-    ];
-    group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 80, 0.007, 6), mat));
-  }
-  return group;
-}
-
-/** Generatore pseudo-casuale con seme: i riccioli escono sempre uguali. */
-function seeded(seed: number) {
-  return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-}
-
-/**
- * Ricci del 2D: calotta corta coperta di riccioli (anelli orientati a caso), kippah blu in cima e due boccoli a
- * spirale davanti alle orecchie. Kippah con `keepColor`: il colore dei capelli non la tocca.
- */
-function curlyHair(head: THREE.Group) {
-  const pts: THREE.Vector3[] = [];
-  head.updateMatrixWorld(true);
-  head.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const pos = (o.geometry as THREE.BufferGeometry).getAttribute("position");
-    for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
-  });
-  const top = Math.max(...pts.map((p) => p.y));
-  const centre = new THREE.Vector3(0, top - 0.3, pts.reduce((z, p) => z + p.z, 0) / pts.length);
-  // Attaccatura: alta sulla fronte, bassa sulla nuca (come i rasati, un po' più giù ai lati).
-  const line = (p: THREE.Vector3) => 0.36 + (-0.2 - 0.36) * (1 - Math.cos(Math.atan2(p.x, p.z - centre.z + 0.02))) / 2;
-  const scalp = pts.filter((p) => p.y > line(p) && Math.abs(p.x) < 0.36);
-  const rand = seeded(7);
-  const ring = new THREE.TorusGeometry(0.03, 0.013, 6, 12);
-  const curls: THREE.BufferGeometry[] = [];
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  // Kippah: calotta sferica sul guscio, inclinata indietro; sotto di lei niente riccioli.
-  const kippahAxis = new THREE.Vector3(0, Math.cos(0.25), -Math.sin(0.25));
-  const ringAt = (p: THREE.Vector3, k: number) => {
-    const out = p.clone().sub(centre).normalize();
-    if (out.angleTo(kippahAxis) < 0.62) return;
-    const at = p.clone().addScaledVector(out, 0.012 + rand() * 0.012);
-    q.setFromEuler(e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI));
-    curls.push(ring.clone().applyMatrix4(m.compose(at, q, new THREE.Vector3(k, k, k))));
-  };
-  for (let n = 0; n < 520; n++) ringAt(scalp[Math.floor(rand() * scalp.length)], 0.8 + rand() * 0.6);
-  // Una fila in più lungo l'attaccatura: il bordo del guscio non si vede.
-  const edge = scalp.filter((p) => p.y < line(p) + 0.05);
-  for (let n = 0; n < 220; n++) ringAt(edge[Math.floor(rand() * edge.length)], 0.7 + rand() * 0.4);
-  // Sotto i riccioli, un guscio scuro (la testa stessa, un po' gonfiata): niente pelle tra un anello e l'altro.
-  const shells: THREE.BufferGeometry[] = [];
-  head.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
-    const src = o.geometry as THREE.BufferGeometry;
-    const pos = src.getAttribute("position"), idx = src.getIndex()!;
-    const world = new Float32Array(pos.count * 3);
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).sub(centre).multiplyScalar(1.035).add(centre);
-      world.set([v.x, v.y, v.z], i * 3);
-    }
-    const keep: number[] = [];
-    const c = new THREE.Vector3();
-    for (let i = 0; i < idx.count; i += 3) {
-      c.set(0, 0, 0);
-      for (let k = 0; k < 3; k++) c.add(v.fromArray(world, idx.getX(i + k) * 3));
-      c.multiplyScalar(1 / 3);
-      if (c.y > line(c) + 0.02 && Math.abs(c.x) < 0.35) for (let k = 0; k < 3; k++) keep.push(idx.getX(i + k));
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(world, 3));
-    g.setIndex(keep);
-    g.computeVertexNormals();
-    shells.push(g);
-  });
-  // Boccoli: spirali dalle tempie fin sotto il mento, davanti alle orecchie.
-  for (const side of [-1, 1]) {
-    const ear = pts.filter((p) => p.y > -0.1 && p.y < 0).reduce((a, p) => (side * p.x > side * a.x ? p : a));
-    const x0 = ear.x - side * 0.03, z0 = ear.z + 0.07;
-    const path: THREE.Vector3[] = [];
-    for (let t = 0; t <= 1; t += 1 / 160) {
-      const a = t * Math.PI * 2 * 5;
-      const r = 0.012 + 0.026 * Math.min(1, t * 4);
-      path.push(new THREE.Vector3(x0 + Math.cos(a) * r * side, 0.05 - t * 0.5, z0 + Math.sin(a) * r));
-    }
-    curls.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 320, 0.021, 8));
-  }
-  const hairMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(78 / 255, 52 / 255, 44 / 255).convertSRGBToLinear(), roughness: 0.8 });
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(mergeGeometries(curls)!, hairMat));
-  for (const g of shells) group.add(new THREE.Mesh(g, hairMat));
-  const kippah = new THREE.Mesh(
-    new THREE.SphereGeometry(0.345, 40, 12, 0, Math.PI * 2, 0, 0.75),
-    new THREE.MeshStandardMaterial({ color: new THREE.Color(30 / 255, 38 / 255, 72 / 255).convertSRGBToLinear(), roughness: 0.9 }),
-  );
-  kippah.position.copy(centre);
-  kippah.rotation.x = -0.25;
-  kippah.userData.keepColor = true;
-  group.add(kippah);
-  return group;
-}
-
-/** Colora i capelli mantenendo luci e ombre della texture. */
-function tint(src: THREE.Material, hex: string) {
+/** Colora i capelli mantenendo luci e ombre. */
+function tint(src: THREE.Material, hex: string, geometry: THREE.BufferGeometry) {
   const m = (src as THREE.MeshStandardMaterial).clone();
-  // Senza disegno (capelli rasati): basta il colore.
-  if (!m.map) {
-    m.color.set(hex);
-    return m;
-  }
-  const color = { value: new THREE.Color(hex) };
+  // Ciocche chiare e scure sono nei vertici: si tiene il chiaroscuro rispetto alla media.
+  const painted = geometry.getAttribute("color");
+  let sum = 0;
+  for (let i = 0; i < painted.count; i++) sum += 0.3 * painted.getX(i) + 0.59 * painted.getY(i) + 0.11 * painted.getZ(i);
+  const uniforms = { hairTint: { value: new THREE.Color(hex) }, hairMean: { value: Math.max(0.005, sum / painted.count) } };
   m.onBeforeCompile = (s) => {
-    s.uniforms.hairTint = color;
+    Object.assign(s.uniforms, uniforms);
     s.fragmentShader = s.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 hairTint;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb = hairTint * clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) * 5.5, 0.15, 1.8);");
+      .replace("#include <common>", "#include <common>\nuniform vec3 hairTint;\nuniform float hairMean;")
+      .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = hairTint * clamp(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)) / hairMean, 0.15, 1.9);");
   };
+  m.customProgramCacheKey = () => "capelli-modellati";
   return m;
 }
+
+/** Bicchiere che compare in mano quando beve: sta nel pugno destro, in piedi lungo il pollice. */
+function tumbler(hand: THREE.Object3D, owned: Owned) {
+  const glass = new THREE.MeshStandardMaterial({ color: "#dfeef2", roughness: 0.08, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
+  const drink = new THREE.MeshStandardMaterial({ color: "#c9731c", roughness: 0.25 });
+  const cup = new THREE.LatheGeometry([[0, -0.065], [0.028, -0.065], [0.03, -0.06], [0.038, 0.08], [0.036, 0.08], [0.0285, -0.052]].map(([x, y]) => new THREE.Vector2(x, y)), 28);
+  const fill = new THREE.CylinderGeometry(0.0335, 0.028, 0.1, 28).translate(0, -0.002, 0);
+  owned.push(glass, drink, cup, fill);
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(fill, drink), new THREE.Mesh(cup, glass));
+  const at = hand.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.105, -0.038, 0.012));
+  const world = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(AXIS_X, Math.PI / 2), new THREE.Vector3(1, 1, 1));
+  hand.matrixWorld.clone().invert().multiply(world).decompose(group.position, group.quaternion, group.scale);
+  hand.add(group);
+  group.visible = false;
+  return { group, size: group.scale.clone() };
+}
+
+/** Cose fatte apposta per un personaggio, da buttare con lui. */
+type Owned = { dispose: () => void }[];
 
 export class Character3D {
   readonly root: THREE.Object3D;
   private readonly mixer: THREE.AnimationMixer;
-  private readonly actions = new Map<string, THREE.AnimationAction>();
-  private readonly owned: THREE.Material[] = [];
+  private readonly owned: Owned = [];
+  /**
+   * Ossa mosse: `raw` è quello che dà l'animazione, `shown` la posa mostrata (senza respiro e sguardo), `from` quella da
+   * cui si sfuma. Il mixer riscrive un osso solo se il suo valore cambia, quindi prima di ogni passo si rimette `raw`.
+   */
+  private readonly pose: { bone: THREE.Object3D; raw: THREE.Quaternion; shown: THREE.Quaternion; from: THREE.Quaternion }[];
+  private readonly hips: { bone: THREE.Object3D; raw: THREE.Vector3; shown: THREE.Vector3; from: THREE.Vector3 };
+  /** Mani e bicchiere (SHAPES), come sopra. */
+  private readonly shapes = { shown: SHAPES.map(() => 0), from: SHAPES.map(() => 0) };
+  private readonly hands: THREE.SkinnedMesh[] = [];
+  private readonly glass: { group: THREE.Group; size: THREE.Vector3 };
+  /** Passaggio tra un'animazione e l'altra, da 0 a 1. */
+  private blend = 1;
   private current?: THREE.AnimationAction;
+  private motion?: Motion;
   private readonly neck: THREE.Object3D;
   private readonly spine: THREE.Object3D;
   private time = Math.random() * 10;
@@ -666,24 +547,32 @@ export class Character3D {
   gaze: number | null = null;
   /** Espressione scelta; le animazioni possono cambiarla per un po' (es. occhi chiusi quando si appisola). */
   expression: ExprId | null = null;
-  private readonly faces = new Map<ExprId, THREE.Object3D>();
+  private readonly lids: THREE.Object3D[];
+  private readonly beard: { mesh: THREE.Mesh; still: THREE.BufferGeometry; open: Record<string, THREE.BufferGeometry> }[] = [];
+  private readonly faceParts = new Map<string, THREE.Object3D>();
+  /** Faccia che si vede adesso. */
+  private face: ExprId | null = null;
   private blinkIn = 1 + Math.random() * 4;
   private blinking = 0;
 
-  constructor(a: Assets, look: Look, private idle: string = IDLE) {
+  constructor(private readonly assets: Assets, private readonly look: Look, private idle: string = IDLE) {
+    const a = assets;
     this.root = cloneSkinned(a.bodies[look.body]);
-    const skin = look.skin && a.skins.get(look.skin);
-    if (skin)
-      this.root.traverse((o) => {
-        if (!(o instanceof THREE.SkinnedMesh)) return;
-        const m = (o.material as THREE.MeshStandardMaterial).clone();
-        m.map = skin;
-        o.material = m;
-        this.owned.push(m);
-      });
+    // La copia ha uno scheletro per parte, tutti uguali: ne basta uno.
+    let skeleton: THREE.Skeleton | undefined;
+    this.root.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.skeleton = skeleton ??= o.skeleton; });
     this.root.updateMatrixWorld(true);
     this.neck = this.root.getObjectByName("neck")!;
     this.spine = this.root.getObjectByName("Spine01")!;
+    const bones: THREE.Object3D[] = [];
+    this.root.traverse((o) => {
+      if ((o as THREE.Bone).isBone) bones.push(o);
+      if (o instanceof THREE.SkinnedMesh && o.morphTargetInfluences) this.hands.push(o);
+    });
+    this.pose = bones.map((bone) => ({ bone, raw: bone.quaternion.clone(), shown: bone.quaternion.clone(), from: bone.quaternion.clone() }));
+    const pelvis = this.root.getObjectByName("Hips")!;
+    this.hips = { bone: pelvis, raw: pelvis.position.clone(), shown: pelvis.position.clone(), from: pelvis.position.clone() };
+    this.glass = tumbler(this.root.getObjectByName("RightHand")!, this.owned);
     const bone = this.root.getObjectByName("Head")!;
     const frame = new THREE.Group();
     frame.name = "headFrame";
@@ -694,84 +583,81 @@ export class Character3D {
     );
     bone.matrixWorld.clone().invert().multiply(at).decompose(frame.position, frame.quaternion, frame.scale);
     bone.add(frame);
-    const head = a.head(look.hat, look.hair).clone(true);
+    const hat = isCostume(look.body) ? null : look.hat;
+    const cap = isCostume(look.body) ? look.body : hat;
+    const head = a.head(cap, look.hair).clone(true);
     frame.add(head);
-    // Copia della testa con sopra solo un disegno trasparente (barba, espressione…).
-    const overlay = (map: THREE.Texture, order: number) => {
-      const layer = head.clone(true);
-      layer.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        const m = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 - order, polygonOffsetUnits: -2 - order, roughness: 0.75 });
-        o.material = m;
-        o.renderOrder = order;
-        this.owned.push(m);
-      });
-      frame.add(layer);
-      return layer;
-    };
-    // Prima le espressioni (sotto), poi barba e sigaretta (sopra).
-    for (const id of keys(EXPRESSIONS)) {
-      const map = a.faces.get(id);
-      const layer = "lids" in EXPRESSIONS[id] ? lids(head, this.owned) : map && overlay(map, 1);
-      if (!layer) continue;
-      if (!layer.parent) frame.add(layer);
-      layer.visible = false;
-      this.faces.set(id, layer);
-    }
-    const decals = look.decals ?? [];
-    for (const id of decals) {
-      const map = a.decals.get(id);
-      if (map) overlay(map, 2);
-    }
-    const bald = decals.some((id) => "hidesHair" in DECALS[id] && DECALS[id].hidesHair);
-    const hair = !bald && look.hair && a.hair(look.hair, look.hat)?.clone(true);
+    this.lids = lids(head, this.owned);
+    frame.add(...this.lids);
+    const hair = look.hair && a.hair(look.hair, cap)?.clone(true);
     if (hair) {
       if (look.hairHex)
         hair.traverse((o) => {
-          if (o instanceof THREE.Mesh && !o.userData.keepColor) {
-            o.material = tint(o.material as THREE.Material, look.hairHex!);
-            this.owned.push(o.material as THREE.Material);
-          }
+          // La kippah dei ricci tiene il suo blu.
+          if (!(o instanceof THREE.Mesh) || o.name.startsWith("kippah")) return;
+          o.material = tint(o.material as THREE.Material, look.hairHex!, o.geometry);
+          this.owned.push(o.material as THREE.Material);
         });
       frame.add(hair);
     }
-    for (const id of [look.hat, look.glasses]) if (id) frame.add(a.piece(id).clone(true));
-    for (const id of decals) {
-      const extra = a.decalExtras.get(id);
-      if (extra) frame.add(extra.clone(true));
-    }
-    // Sagome agganciate al petto: si muovono con il busto.
-    const chest = this.root.getObjectByName("Spine")!;
-    for (const id of [look.back, look.extra]) {
+    const hidden = !!cap && HIDES_FACE.has(capId(cap));
+    const glasses = hidden || (cap && capSpec(cap).glasses) ? null : look.glasses;
+    for (const id of [hat, glasses, ...(hidden ? [] : look.face ?? [])]) {
       if (!id) continue;
-      const card = cardMesh(CARDS[id], a.cards.get(id)!);
-      this.owned.push(card.material as THREE.Material);
-      card.updateMatrix();
-      chest.matrixWorld.clone().invert().multiply(card.matrix).decompose(card.position, card.quaternion, card.scale);
-      chest.add(card);
+      const piece = a.piece(id).clone(true);
+      frame.add(piece);
+      if (!id.startsWith("facial_")) continue;
+      const open = Object.keys(OPEN_LIP).map((mouth) => [mouth, a.beardOver(id as ModelFace, mouth)] as const);
+      let i = 0;
+      piece.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const at = i++;
+        this.beard.push({ mesh: o, still: o.geometry, open: Object.fromEntries(open.map(([mouth, g]) => [mouth, g[at]])) });
+      });
+    }
+    // Le facce dei gesti: niente bocca a chi ne ha già una sua o ci tiene qualcosa.
+    const worn = look.face ?? [];
+    const busy = worn.some((id) => id.startsWith("mouth_")), ownBrows = worn.some((id) => OWN_BROWS.has(id));
+    for (const id of FACE_PARTS) {
+      if (hidden || glasses === FULL_MASK || (/ciglia/.test(id) ? ownBrows : busy)) continue;
+      const part = a.facePart(id).clone(true);
+      frame.add(part);
+      this.faceParts.set(id, part);
     }
 
     this.mixer = new THREE.AnimationMixer(this.root);
-    for (const c of a.clips(look.body)) this.actions.set(c.name, this.mixer.clipAction(c));
-    this.mixer.addEventListener("finished", () => this.play(this.idle));
+    // Finito il gesto si torna all'attesa.
+    this.mixer.addEventListener("finished", (e) => { if (e.action === this.current) this.play(this.idle); });
     this.play(this.idle);
   }
 
-  /** L'attesa si ripete; le altre si fanno una volta e poi si torna seduti. */
+  /** L'attesa si ripete; i gesti si fanno una volta e poi si torna seduti come prima. */
   play(id: string, offset = 0) {
-    const next = this.actions.get(id);
     const loops = IDLES.includes(id);
+    const next = this.assets.motion(this.look.body, id, this.idle);
     if (loops) this.idle = id;
-    if (!next || (next === this.current && loops)) return;
-    next.reset();
-    next.time = offset % next.getClip().duration;
-    if (!loops) {
-      next.setLoop(THREE.LoopOnce, 1);
-      next.clampWhenFinished = true;
+    if (!next || (next === this.motion && (loops || this.current!.time < next.clip.duration * 0.8))) return;
+    // Si sfuma dalla posa che si vede adesso, qualunque sia: così anche un gesto interrotto non fa scatti.
+    for (const p of this.pose) p.from.copy(p.shown);
+    this.hips.from.copy(this.hips.shown);
+    this.shapes.shown.forEach((x, i) => { this.shapes.from[i] = x; });
+    this.blend = this.current ? 0 : 1;
+    this.current?.stop();
+    const action = this.mixer.clipAction(next.clip);
+    action.reset();
+    action.time = offset % next.clip.duration;
+    action.setLoop(loops ? THREE.LoopRepeat : THREE.LoopOnce, loops ? Infinity : 1);
+    action.clampWhenFinished = !loops;
+    action.play();
+    // Cambiare clip rimette le ossa a T: fino al prossimo passo si continua a vedere la posa di adesso.
+    for (const p of this.pose) {
+      p.raw.copy(p.bone.quaternion);
+      p.bone.quaternion.copy(p.shown);
     }
-    if (this.current && this.current !== next) next.crossFadeFrom(this.current, 0.35, false);
-    next.play();
-    this.current = next;
+    this.hips.raw.copy(this.hips.bone.position);
+    this.hips.bone.position.copy(this.hips.shown);
+    this.current = action;
+    this.motion = next;
   }
 
   get playing() {
@@ -783,27 +669,65 @@ export class Character3D {
   }
 
   update(dt: number) {
+    const { hips } = this;
+    for (const p of this.pose) p.bone.quaternion.copy(p.raw);
+    hips.bone.position.copy(hips.raw);
     this.mixer.update(dt);
-    // Sopra l'animazione, senza crediti: respiro leggero e testa che si gira verso chi guarda.
+    this.blend = Math.min(1, this.blend + dt / BLEND_SECONDS);
+    const k = THREE.MathUtils.smoothstep(this.blend, 0, 1);
+    for (const p of this.pose) {
+      p.raw.copy(p.bone.quaternion);
+      p.shown.slerpQuaternions(p.from, p.raw, k);
+      p.bone.quaternion.copy(p.shown);
+    }
+    hips.raw.copy(hips.bone.position);
+    hips.bone.position.copy(hips.shown.lerpVectors(hips.from, hips.raw, k));
+    this.shapeHands(k);
+    // Sopra l'animazione: respiro leggero e testa che si gira verso chi guarda.
     this.time += dt;
     this.yaw += ((this.gaze ?? 0) - this.yaw) * Math.min(1, dt * 3);
     turn(this.root, this.spine, AXIS_X, Math.sin(this.time * 1.7) * 0.012);
     turn(this.root, this.neck, AXIS_Y, this.gaze === null && Math.abs(this.yaw) < 0.01 ? 0 : this.yaw);
     // Faccia: quella dell'animazione se c'è, se no quella scelta; ogni tanto un battito di ciglia.
-    const clip = this.current && CLIP_FACES[this.current.getClip().name];
-    const face = clip && this.current!.time >= clip.from * this.current!.getClip().duration ? clip.face : this.expression;
+    const now = this.current?.time ?? 0;
+    const id = CLIP_FACES[this.playing ?? ""]?.find((f) => now >= f.from && now < f.to)?.face ?? this.expression;
+    if (id !== this.face) {
+      // La faccia cambia dietro un battito di ciglia.
+      this.face = id;
+      this.blinking = 0.1;
+    }
+    const face: Expression | null = id && EXPRESSIONS[id];
     if ((this.blinkIn -= dt) <= 0) {
       this.blinkIn = 2.5 + Math.random() * 4;
       this.blinking = 0.14;
     }
     this.blinking = Math.max(0, this.blinking - dt);
-    for (const [id, layer] of this.faces) layer.visible = id === face || (id === BLINK && this.blinking > 0);
+    const shut = this.blinking > 0 || face?.eyes === "tutti";
+    this.lids.forEach((lid, i) => { lid.visible = shut || (i === 0 && face?.eyes === "destro"); });
+    for (const [part, layer] of this.faceParts) layer.visible = part === face?.mouth || part === face?.brows;
+    const mouth = face?.mouth && this.faceParts.has(face.mouth) ? face.mouth : "";
+    for (const b of this.beard) b.mesh.geometry = b.open[mouth] ?? b.still;
+  }
+
+  /** Pugno, indice, pollice e bicchiere al punto in cui è il gesto. */
+  private shapeHands(k: number) {
+    const { shown, from } = this.shapes, data = this.motion?.shapes, n = SHAPES.length;
+    const at = data ? Math.min(this.current!.time * MOTION_FPS, data.length / n - 1) : 0, f = Math.floor(at);
+    for (let i = 0; i < n; i++) {
+      const a = data ? data[f * n + i] : 0, b = data ? data[Math.min(f * n + n, data.length - n) + i] : 0;
+      shown[i] = THREE.MathUtils.lerp(from[i], THREE.MathUtils.lerp(a, b, at - f), k);
+    }
+    for (const mesh of this.hands) for (let i = 0; i < n - 1; i++) mesh.morphTargetInfluences![i] = shown[i];
+    const { group, size } = this.glass, full = shown[n - 1];
+    group.visible = full > 0.02;
+    group.scale.copy(size).multiplyScalar(Math.max(0.02, full));
   }
 
   dispose() {
     this.mixer.stopAllAction();
     this.root.removeFromParent();
     this.owned.forEach((m) => m.dispose());
+    this.root.traverse((o) => { if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose(); });
   }
 }
 export type { Assets };

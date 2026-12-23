@@ -22,12 +22,9 @@ const OUT = join(import.meta.dirname, "..", "..", "bestia-web", "public", "prova
 const NECK_CUT = 1.352;
 const NECK_TOP = 1.47;
 /** Raggio (m) del collo: un cilindro dritto, non un cono che si allarga verso la scollatura. */
-const NECK_RADIUS = { body_muscoli: 0.07 };
-const NECK_RADIUS_DEFAULT = 0.052;
+const NECK_RADIUS = 0.052;
 /** Alla base il collo si allarga appena, come verso le spalle (1 = cilindro). */
 const NECK_FLARE = 1.22;
-/** Corpi senza colletto: attorno al collo si taglia tutto, anche la pelle così chiara da sembrare stoffa. */
-const NO_COLLAR = new Set(["body_tunica"]);
 /** Sopra questa altezza non c'è più stoffa, solo testa. */
 const COLLAR_TOP = 1.42;
 
@@ -41,11 +38,10 @@ const prims = (doc) => doc.getRoot().listMeshes().flatMap((m) => m.listPrimitive
 /**
  * Toglie la testa del corpo e ci mette un collo nuovo: dal bordo della scollatura un raccordo quasi piano
  * fino al collo, poi un cilindro dritto fin dentro la testa unica (NECK_TOP), che segue l'osso della testa. Il tratto nuovo prende il colore dalla
- * pelle chiara della nuca della vecchia testa, sopra la zona che skin.mjs dipinge, con UV fisse: così i colletti delle skin
- * non salgono sul collo.
+ * pelle chiara della nuca della vecchia testa, con UV fisse.
  * La stoffa (colletti) resta fino a COLLAR_TOP: si riconosce dal colore. Va chiamata dopo padTextures.
  */
-async function swapNeck(doc, radius, noCollar = false) {
+async function swapNeck(doc, radius) {
   const joints = doc.getRoot().listSkins()[0].listJoints();
   const headJoint = joints.findIndex((j) => j.getName() === "Head");
   const neckJoint = joints.findIndex((j) => j.getName() === "neck");
@@ -75,14 +71,14 @@ async function swapNeck(doc, radius, noCollar = false) {
       // Sotto COLLAR_TOP si toglie solo la pelle vicina al collo: le spalle scoperte (tunica, muscoli) restano.
       const c = [0, 2].map((k) => (pos.getElement(t[0], [])[k] + pos.getElement(t[1], [])[k] + pos.getElement(t[2], [])[k]) / 3);
       const nearNeck = Math.hypot(c[0], c[1] + 0.02) < radius * 3.3;
-      if (h > COLLAR_TOP || (h > NECK_CUT && nearNeck && (noCollar || isSkin(t)))) removed.push(t);
+      if (h > COLLAR_TOP || (h > NECK_CUT && nearNeck && isSkin(t))) removed.push(t);
       else {
         keep.push(...t);
         for (let k = 0; k < 3; k++) keptEdges.add(edge(t[k], t[(k + 1) % 3]));
       }
     }
     // Lati tra ciò che resta e la pelle tolta, presi dal lato della pelle (così hanno le sue UV).
-    const rim = removed.filter((t) => noCollar || isSkin(t)).flatMap((t) => [0, 1, 2].map((k) => [t[k], t[(k + 1) % 3]])).filter(([a, b]) => keptEdges.has(edge(a, b)));
+    const rim = removed.filter(isSkin).flatMap((t) => [0, 1, 2].map((k) => [t[k], t[(k + 1) % 3]])).filter(([a, b]) => keptEdges.has(edge(a, b)));
     if (!rim.length) throw new Error("Collo non trovato");
     const verts = [...new Set(rim.flat())];
     // Centro del collo: sotto l'osso della testa. La media della scollatura sbaglia con le scollature asimmetriche (tunica).
@@ -98,7 +94,7 @@ async function swapNeck(doc, radius, noCollar = false) {
       const o = (Math.min(info.height - 1, Math.floor(q[1] * info.height)) * info.width + Math.min(info.width - 1, Math.floor(q[0] * info.width))) * 3;
       return data[o] + data[o + 1] + data[o + 2] > 420;
     };
-    // Solo sopra 1,44 m: lì skin.mjs non dipinge mai (i colletti delle skin non arrivano sul collo).
+    // Solo sopra 1,44 m: lì il colletto della maglietta non arriva.
     const unpainted = (t) => t.every((i) => y(i) > 1.44);
     const nape = removed.filter((t) => isSkin(t) && bright(t) && unpainted(t)).reduce((best, t) => {
       const d = (q) => Math.hypot(...q.map((i) => pos.getElement(i, [])).reduce((m, p) => m.map((x, k) => x + p[k] / 3), [0, 0, 0]).map((x, k) => x - [0, 1.47, -0.08][k]));
@@ -222,20 +218,21 @@ async function save(doc, name) {
   console.log(`${name.padEnd(12)} ${String(Math.round(statSync(file).size / 1024)).padStart(5)} KB  ${tris} triangoli`);
 }
 
-for (const name of ["body_base", "body_suit", "body_giubbotto", "body_muscoli", "body_tunica", "body_suora"]) {
+// Solo la base: scheletro, testa e animazioni. Vestiti e accessori si modellano in blender/.
+for (const name of ["body_base"]) {
   const doc = await io.read(join(SRC, `${name}.glb`));
   doc.getRoot().listAnimations().forEach((a) => a.dispose());
   await doc.transform(weld());
   await padTextures(doc, 1024);
-  await swapNeck(doc, NECK_RADIUS[name] ?? NECK_RADIUS_DEFAULT, NO_COLLAR.has(name));
+  await swapNeck(doc, NECK_RADIUS);
   await save(doc, name);
 }
-for (const [name, size] of [["head", 1024], ["hair", 512], ["hair_long", 512], ["hat", 512], ["hat_velo", 512], ["hat_lupo", 1024], ["glasses_sun_black", 256]]) {
+for (const [name, size] of [["head", 1024]]) {
   const doc = await io.read(join(SRC, `${name}.glb`));
   await padTextures(doc, size);
   await save(doc, name);
 }
-for (const [file, name] of [["clips_base", "clips"], ["clips_base_2", "clips_2"], ["clips_base_3", "clips_3"]]) {
+for (const [file, name] of [["clips_base", "clips"]]) {
   const doc = await io.read(join(SRC, `${file}.glb`));
   for (const a of doc.getRoot().listAnimations())
     for (const ch of a.listChannels()) {
