@@ -10,6 +10,12 @@ export interface EventDescription {
 
 const SHARE: Record<number, string> = { 1: "1/3", 2: "2/3", 3: "tutto" };
 
+/** Chi ha dato le carte nella mano di questa voce; null se la voce non è una mano. */
+export function dealerOf({ event, outcome }: HistoryEntry, state: GameState): string | null {
+  if (event.type !== "hand_played" && event.type !== "hand_passed" && event.type !== "misdeal") return null;
+  return state.players.find((p) => p.id === outcome.dealerBefore)?.name ?? null;
+}
+
 /** Testo leggibile per una voce della cronologia. */
 export function describeEntry(entry: HistoryEntry, state: GameState): EventDescription {
   const name = (id: PlayerId | null) => (id ? (state.players.find((p) => p.id === id)?.name ?? "?") : "—");
@@ -53,8 +59,8 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
         kind: "loss",
         title: `${name(outcome.dealerBefore)} sbaglia a dare le carte: va in bestia`,
         detail: nextPot
-          ? `Paga ${formatCents(outcome.potBefore)}, va nel ${nextPot} · ${name(outcome.dealerAfter)} fa le carte, mano da ${formatCents(outcome.potAfter)}`
-          : `Paga ${formatCents(outcome.potBefore)} · ${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
+          ? `Paga ${formatCents(outcome.potBefore)}, va nel ${nextPot} · poi fa le carte ${name(outcome.dealerAfter)}, mano da ${formatCents(outcome.potAfter)}`
+          : `Paga ${formatCents(outcome.potBefore)} · poi fa le carte ${name(outcome.dealerAfter)} · piatto ${formatCents(outcome.potAfter)}`,
       };
     case "bet_changed":
       return { kind: "info", title: `Messa a ${formatCents(event.baseBetCents)}` };
@@ -63,8 +69,8 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
         kind: "pass",
         title: "Mano passata",
         detail: nextPot
-          ? `${name(outcome.dealerAfter)} fa le carte · si rigioca la ${handOf!.toLowerCase()}, ora da ${formatCents(outcome.potAfter)}`
-          : `${name(outcome.dealerAfter)} fa le carte · piatto ${formatCents(outcome.potAfter)}`,
+          ? `Poi fa le carte ${name(outcome.dealerAfter)} · si rigioca la ${handOf!.toLowerCase()}, ora da ${formatCents(outcome.potAfter)}`
+          : `Poi fa le carte ${name(outcome.dealerAfter)} · piatto ${formatCents(outcome.potAfter)}`,
       };
     case "pot_split": {
       const hands = outcome.splitAfter?.hands ?? [];

@@ -20,6 +20,7 @@ import { tvFacts, STREAK_MIN } from "@/lib/tvFacts";
 import { money } from "@/lib/report";
 import { useGameUnlocks } from "@/lib/unlocks";
 import { debtsOf, nameOf, nicknamesFor, rankingOf } from "@/lib/gameView";
+import { TvPlayShare } from "@/components/TvPlayShare";
 
 /** Vista da proiettare: sola lettura, si aggiorna da sola. */
 export default function TvPage() {
@@ -53,20 +54,25 @@ export default function TvPage() {
   const times = game.events.map((e) => e.at);
   const live = tvFacts(state, game.history, times);
   const debts = ended ? debtsOf(state) : [];
+  // con tanti giocatori la classifica si stringe e il pannello sotto mostra meno righe
+  const crowded = ranking.length >= 8;
+  const lastHands = crowded ? 2 : ranking.length >= 6 ? 3 : 4;
+  const debtRows = debts.length > 4 ? Math.ceil(debts.length / 2) : debts.length;
   const slides: Slide[] = ended
     ? [
         {
           key: "saldi",
+          heightEm: 2.6 + debtRows * 2,
           node: (
             <>
               <h2 className="mb-[0.6em] text-[1.2em] font-bold">Saldi da pareggiare</h2>
-              <ul className="space-y-[0.5em]">
+              <ul className={`grid gap-x-[2em] gap-y-[0.5em] ${debts.length > 4 ? "grid-cols-2 text-[0.85em]" : ""}`}>
                 {debts.map((t, i) => (
-                  <li key={i} className="flex items-center gap-[0.5em]">
-                    <span className="font-semibold">{name(t.from)}</span>
-                    <ArrowRight className="h-[1em] w-[1em] text-white/40" />
-                    <span className="flex-1 font-semibold">{name(t.to)}</span>
-                    <span className="tabular font-black text-gold-400">{formatCents(t.amountCents)}</span>
+                  <li key={i} className="flex min-w-0 items-center gap-[0.4em]">
+                    <span className="truncate font-semibold">{name(t.from)}</span>
+                    <ArrowRight className="shrink-0 h-[1em] w-[1em] text-white/40" />
+                    <span className="min-w-0 flex-1 truncate font-semibold">{name(t.to)}</span>
+                    <span className="tabular shrink-0 whitespace-nowrap font-black text-gold-400">{formatCents(t.amountCents)}</span>
                   </li>
                 ))}
               </ul>
@@ -93,11 +99,12 @@ export default function TvPage() {
     : [
         {
           key: "mani",
+          heightEm: 2.2 + lastHands * 2.9,
           node: (
             <>
               <h2 className="mb-[0.3em] text-[1.1em] font-bold">Ultime mani</h2>
               <div className="text-[0.75em]">
-                <HistoryList state={state} history={game.history} times={times} limit={4} large />
+                <HistoryList state={state} history={game.history} times={times} limit={lastHands} large />
               </div>
             </>
           ),
@@ -138,7 +145,7 @@ export default function TvPage() {
               {ranking.map((p, i) => (
                 <li
                   key={p.id}
-                  className={`flex items-center gap-[0.6em] border-b border-white/5 px-[0.8em] py-[0.35em] last:border-0 ${p.active ? "" : "opacity-45"}`}
+                  className={`flex items-center gap-[0.6em] border-b border-white/5 px-[0.8em] last:border-0 ${crowded ? "py-[0.12em] leading-tight" : "py-[0.35em]"} ${p.active ? "" : "opacity-45"}`}
                 >
                   <span className="tabular w-[1.2em] text-center text-[0.85em] font-black text-white/40">{i + 1}</span>
                   <Avatar name={p.name} seat={p.joinOrder} size="sm" />
@@ -158,6 +165,7 @@ export default function TvPage() {
                       </span>
                     )}
                   </span>
+                  <TvPlayShare hands={live.hands[p.id]} />
                   <Sparkline history={game.history} playerId={p.id} />
                   <span
                     className={`tabular w-[4.6em] text-right text-[1.1em] font-black ${

@@ -113,6 +113,9 @@ function Board({ stats: s, group }: { stats: GroupStats; group: GroupDetail }) {
           />
         ))}
       </ol>
+      <p className="mt-2 text-xs text-white/40">
+        Le mani contano da quando uno è seduto al tavolo: giocate se ha preso qualcosa o è andato in bestia, lasciate tutte le altre. Le vinte sono sul totale delle giocate. Le mani passate da tutti non contano.
+      </p>
 
       {s.sponsors.length > 0 && (
         <>
@@ -208,8 +211,15 @@ function PersonRow({
           )}
         </span>
         <span className="block text-xs text-white/45">
-          {p.nights} {p.nights === 1 ? "serata" : "serate"} · {pct(p.handsWon, p.handsPresent)} mani vinte · {p.bestie} {p.bestie === 1 ? "bestia" : "bestie"}
+          {p.nights} {p.nights === 1 ? "serata" : "serate"} · {p.bestie} {p.bestie === 1 ? "bestia" : "bestie"}
         </span>
+        {p.handsPresent > 0 && (
+          <span className="tabular mt-0.5 block text-xs text-white/65">
+            <HandsLine label="Giocate" n={p.handsPlayed} of={p.handsPresent} />
+            <HandsLine label="Lasciate" n={p.handsPresent - p.handsPlayed} of={p.handsPresent} />
+            <HandsLine label="Vinte" n={p.handsWon} of={p.handsPlayed} />
+          </span>
+        )}
         {note && <span className="mt-0.5 block text-xs italic text-white/55">{note}</span>}
       </span>
       <span className={`tabular shrink-0 font-black ${tone(p.totalCents)}`}>{fmt(p.totalCents, true)}</span>
@@ -226,6 +236,15 @@ function PersonRow({
         <div className="flex items-center gap-3 px-3 py-3">{body}</div>
       )}
     </li>
+  );
+}
+
+/** "Giocate 40 su 100 · 40%" */
+function HandsLine({ label, n, of }: { label: string; n: number; of: number }) {
+  return (
+    <span className="block">
+      {label} {n} su {of} · <b className="text-white/90">{pct(n, of)}</b>
+    </span>
   );
 }
 

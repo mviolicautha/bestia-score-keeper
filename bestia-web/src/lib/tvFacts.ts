@@ -27,15 +27,26 @@ export interface LiveForm {
   dry: number;
 }
 
+/** Quanto gioca e quanto lascia un giocatore stasera. */
+export interface PlayedHands {
+  /** Mani giocate al tavolo mentre era seduto. */
+  present: number;
+  /** Quelle in cui è entrato in gioco. */
+  played: number;
+}
+
 export interface TvFactsResult {
   facts: TvFact[];
   form: Record<PlayerId, LiveForm>;
+  hands: Record<PlayerId, PlayedHands>;
   /** Chi è più a secco di tutti (almeno DRY_MIN mani), per il badge in classifica. */
   driest: PlayerId | null;
 }
 
 export const STREAK_MIN = 2;
 export const DRY_MIN = 6;
+/** Mani da seduto prima di dire che uno lascia sempre o gioca sempre. */
+export const STYLE_MIN = 8;
 
 /** Prezzi di riferimento (molto) indicativi per le conversioni. */
 const STUFF = [
@@ -219,6 +230,25 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
     facts.push({ id: "cecchino", emoji: "🎯", title: "Il Cecchino", headline: sniper.name, detail: `${sniper.handsWon} mani vinte su ${sniper.handsPresent} (${pct}%)`, tone: "gold" });
   }
 
+  // 🐢 chi lascia quasi sempre e 🎲 chi entra quasi sempre, con quanto gli sta costando o rendendo
+  const played = (p: (typeof players)[number]) => p.handsPlayed / p.handsPresent;
+  const soFar = (cents: number) => (cents === 0 ? "ed è in pari" : `ed è a ${money(cents, true)}`);
+  const careful = unique(
+    players.filter((p) => p.handsPresent >= STYLE_MIN && played(p) <= 0.25),
+    (p) => -played(p),
+  );
+  if (careful) {
+    const left = careful.handsPresent - careful.handsPlayed;
+    facts.push({ id: "prudente", emoji: "🐢", title: "Non gioca mai", headline: careful.name, detail: `ha lasciato ${left} mani su ${careful.handsPresent}, ${soFar(careful.balanceCents)}`, tone: "plain" });
+  }
+  const bold = unique(
+    players.filter((p) => p.handsPresent >= STYLE_MIN && played(p) >= 0.6),
+    played,
+  );
+  if (bold) {
+    facts.push({ id: "spericolato", emoji: "🎲", title: "Gioca sempre", headline: bold.name, detail: `ha giocato ${bold.handsPlayed} mani su ${bold.handsPresent}, ${soFar(bold.balanceCents)}`, tone: "gold" });
+  }
+
   // 🤝 coppia d'oro
   const pair = unique([...pairs.entries()].filter(([, n]) => n >= 2), ([, n]) => n);
   if (pair) {
@@ -279,5 +309,6 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
   }
 
   const driest = dryOne?.id ?? null;
-  return { facts, form, driest };
+  const hands = Object.fromEntries(night.players.map((p) => [p.id, { present: p.handsPresent, played: p.handsPlayed }]));
+  return { facts, form, hands, driest };
 }

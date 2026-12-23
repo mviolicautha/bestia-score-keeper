@@ -24,6 +24,14 @@ describe("analisi della serata", () => {
     expect(by("p3").bestie).toBe(1);
     expect(by("p3").minCents).toBeLessThan(0);
   });
+
+  it("distingue le mani giocate da quelle lasciate", () => {
+    const both: GameEvent = { type: "hand_played", winners: [{ playerIds: ["p0", "p1"], tricks: 3 }], losers: [["p1"], ["p2", "p3"]] };
+    const { state, history } = night([win("p0", [["p3"]]), both, { type: "hand_passed" }, { type: "misdeal" }]);
+    const played = Object.fromEntries(analyzeNight(state, history).players.map((p) => [p.id, [p.handsPlayed, p.handsPresent]]));
+    // Bruno vince in società ed è anche in bestia: una mano sola; passate e carte date male non contano
+    expect(played).toEqual({ p0: [2, 2], p1: [1, 2], p2: [1, 2], p3: [2, 2], p4: [0, 2], p5: [0, 2] });
+  });
 });
 
 describe("soprannomi", () => {
