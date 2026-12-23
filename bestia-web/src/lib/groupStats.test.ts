@@ -39,6 +39,14 @@ describe("statistiche della compagnia", () => {
     expect(s.movedCents).toBe(60);
   });
 
+  it("somma le mani giocate di tutte le serate", () => {
+    const s = groupStatsOf([dario(), annaBestia(), night([win("p0")])], members, fmt);
+    const by = (name: string) => s.people.find((p) => p.name === name);
+    expect(by("Anna")).toMatchObject({ handsPresent: 3, handsPlayed: 3, handsWon: 2 });
+    expect(by("Dario")).toMatchObject({ handsPresent: 3, handsPlayed: 2, handsWon: 1 });
+    expect(by("Elena")).toMatchObject({ handsPresent: 3, handsPlayed: 0, handsWon: 0 });
+  });
+
   it("chi non è legato a un membro si unisce al membro con lo stesso nome", () => {
     const s = groupStatsOf([dario(), night([win("p3", [["p0"]])], { names: ["anna ", ...NAMES.slice(1)], linked: false })], members, fmt);
     expect(s.people.find((p) => p.key === "m:m0")).toMatchObject({ nights: 2, totalCents: -120 });

@@ -45,6 +45,12 @@ describe("statistiche della compagnia", () => {
     expect(screen.getByText("Il Padrone del tavolo")).toBeInTheDocument();
     expect(screen.getByText("Classifica di sempre")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Dario: vetrina degli obiettivi" })).toHaveAttribute("href", "/compagnie/c1/vetrina/m3");
+    const dario = screen.getByRole("link", { name: "Dario: vetrina degli obiettivi" });
+    expect(dario).toHaveTextContent("Giocate 2 su 2 · 100%");
+    expect(dario).toHaveTextContent("Vinte 2 su 2 · 100%");
+    const elena = screen.getByRole("link", { name: "Elena: vetrina degli obiettivi" });
+    expect(elena).toHaveTextContent("Lasciate 2 su 2 · 100%");
+    expect(elena).toHaveTextContent("Vinte 0 su 0 · —");
     expect(screen.getAllByText("ha mantenuto").length).toBeGreaterThan(0);
     expect(screen.getByText("Serata migliore")).toBeInTheDocument();
     expect(screen.getByText("Gli amici del giovedì")).toBeInTheDocument();

@@ -30,6 +30,8 @@ export interface GroupPerson {
   nightsDown: number;
   totalCents: number;
   handsPresent: number;
+  /** Mani in cui è entrato in gioco (le altre, fino a `handsPresent`, le ha lasciate). */
+  handsPlayed: number;
   handsWon: number;
   bestie: number;
   /** Serate lasciate prima della fine. */
@@ -158,6 +160,7 @@ export function groupStatsOf(nights: GroupNight[], members: { id: string; name: 
         nightsDown: 0,
         totalCents: 0,
         handsPresent: 0,
+        handsPlayed: 0,
         handsWon: 0,
         bestie: 0,
         leftEarly: 0,
@@ -175,6 +178,7 @@ export function groupStatsOf(nights: GroupNight[], members: { id: string; name: 
       if (p.balanceCents > 0) s.nightsUp++;
       if (p.balanceCents < 0) s.nightsDown++;
       s.handsPresent += p.handsPresent;
+      s.handsPlayed += p.handsPlayed;
       s.handsWon += p.handsWon;
       s.bestie += p.bestie;
       if (!p.stayed) s.leftEarly++;
