@@ -1,15 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { BarChart3, ChevronLeft, KeyRound, LogOut, PackageOpen, Pencil, Trash2, UserRound } from "lucide-react";
+import { useEffect, useState } from "react";
+import { BarChart3, ChevronRight, Gift, KeyRound, LogOut, Pencil, Trash2, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { AccountError, MIN_PASSWORD, passwordProblem, usernameProblem, type Account, type AccountService } from "@/lib/account";
 import { restartApp, useAccount } from "@/lib/useAccount";
-import { isEmpty } from "@/lib/avatar/catalog";
+import { hasLook, isEmpty } from "@/lib/avatar/catalog";
+import { withSpecial } from "@/lib/avatar/special";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
-import { editorAccess, useCollection } from "@/lib/avatar/collection";
-import { progressOf } from "@/lib/avatar/packs";
+import { editorAccess, getCollections, refreshCollection, useCollection } from "@/lib/avatar/collection";
+import { GIFTS } from "@/lib/gifts";
+import { getHistory } from "@/lib/history";
+import { formatCents } from "@/engine";
 import { Button, Sheet } from "@/components/Sheet";
 import { Character, CROPS } from "@/components/Character";
 import { CharacterEditor } from "@/components/CharacterEditor";
@@ -27,10 +30,7 @@ export default function AccountPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href="/" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Partite
-      </Link>
-      <h1 className="mb-6 text-3xl font-black">Il tuo account</h1>
+      <h1 className="mb-6 text-3xl font-black">Profilo</h1>
 
       {!accounts ? (
         <p className="text-white/60">Gli account funzionano solo con il backend online (Supabase). Ora le partite sono salvate su questo dispositivo.</p>
@@ -217,7 +217,6 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
   const router = useRouter();
   const collection = useCollection();
   const access = editorAccess(collection, true);
-  const album = collection.status === "ready" ? progressOf(collection.collection.owned) : null;
   const show = (text: string, kind: ToastMessage["kind"]) => setToast({ text, kind, id: Date.now() });
 
   function openCharacter() {
@@ -234,8 +233,8 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
           className="relative w-20 shrink-0 overflow-hidden rounded-2xl bg-gradient-to-b from-night-600 to-night-900 ring-1 ring-white/10"
           aria-label="Modifica il tuo personaggio"
         >
-          {account.character && !isEmpty(account.character) ? (
-            <Character config={account.character} crop={CROPS.bust} label={`Personaggio di ${name}`} />
+          {hasLook(withSpecial(name, account.character)) ? (
+            <Character config={withSpecial(name, account.character)} crop={CROPS.bust} label={`Personaggio di ${name}`} />
           ) : (
             <span className="flex aspect-square items-center justify-center text-white/40">
               <UserRound size={36} />
@@ -248,18 +247,18 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
         </div>
       </section>
 
+      <CareerStrip />
+
       <ul className="mt-5 divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
-        <Row icon={<Pencil size={18} />} label="Nome al tavolo" detail={name} onClick={() => setEditingName(true)} />
         <Row icon={<UserRound size={18} />} label="Personaggio" onClick={openCharacter} />
         <Row icon={<BarChart3 size={18} />} label="Statistiche e rivalità" onClick={() => router.push("/statistiche")} />
-        {collection.status !== "off" && (
-          <Row
-            icon={<PackageOpen size={18} />}
-            label="Bustine e album"
-            detail={album ? `${album.owned}/${album.total}` : undefined}
-            onClick={() => router.push("/bustine")}
-          />
-        )}
+      </ul>
+
+      <GiftKeys ask={setConfirm} show={show} />
+
+      <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Impostazioni</h2>
+      <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
+        <Row icon={<Pencil size={18} />} label="Nome al tavolo" detail={name} onClick={() => setEditingName(true)} />
         <Row icon={<KeyRound size={18} />} label="Cambia password" onClick={() => setChangingPassword(true)} />
         <Row
           icon={<LogOut size={18} />}
@@ -342,6 +341,112 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
       <Toast toast={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/**
+ * I regali chiusi che tocca a me sbloccare (0020_regalo_natale.sql): li vede solo il custode.
+ * Sbloccati, arrivano a tutti e i telefoni aperti mostrano subito il popup.
+ */
+function GiftKeys({ ask, show }: { ask: (r: ConfirmRequest) => void; show: (text: string, kind: ToastMessage["kind"]) => void }) {
+  const [keys, setKeys] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    getCollections()
+      ?.giftKeys()
+      .then((k) => alive && setKeys(k))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const known = keys.filter((id) => GIFTS[id]);
+  if (known.length === 0) return null;
+  return (
+    <ul className="mt-5 divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-gold-400/40">
+      {known.map((id) => {
+        const gift = GIFTS[id];
+        return (
+          <Row
+            key={id}
+            icon={<Gift size={18} className="text-gold-400" />}
+            label="Regalo da sbloccare"
+            detail={`${gift.emoji} ${gift.quantity}× ${gift.pack === "oro" ? "oro" : "classica"}`}
+            onClick={() =>
+              ask({
+                title: "Sbloccare il regalo per tutti?",
+                message: (
+                  <>
+                    «{gift.title}» arriva subito a tutti gli account: chi ha l&apos;app aperta vede il popup in questo momento.{" "}
+                    <strong className="text-white">Non si può richiudere.</strong>
+                  </>
+                ),
+                confirmLabel: "Sblocca",
+                onConfirm: async () => {
+                  try {
+                    await getCollections()!.unlockGift(id);
+                    setKeys((k) => k.filter((x) => x !== id));
+                    void refreshCollection();
+                  } catch (e) {
+                    show(messageOf(e), "error");
+                  }
+                },
+              })
+            }
+          />
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Partite giocate, in attivo e saldo totale (dallo storico): un tocco porta all'elenco. */
+function CareerStrip() {
+  const [totals, setTotals] = useState<{ played: number; won: number; total: number } | null>(null);
+  useEffect(() => {
+    const history = getHistory();
+    if (!history) return;
+    let alive = true;
+    history.myHistory().then(
+      (list) => {
+        if (!alive) return;
+        const played = list.filter((g) => g.myBalanceCents !== null);
+        setTotals({
+          played: played.length,
+          won: played.filter((g) => (g.myBalanceCents ?? 0) > 0).length,
+          total: played.reduce((sum, g) => sum + (g.myBalanceCents ?? 0), 0),
+        });
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!totals || totals.played === 0) return null;
+  const tone = totals.total > 0 ? "text-gain" : totals.total < 0 ? "text-loss" : "";
+  return (
+    <Link
+      href="/storico"
+      className="mt-3 flex items-center gap-2 rounded-2xl bg-night-800 p-2 pr-3 ring-1 ring-white/5 hover:bg-night-700"
+      aria-label={`Le tue partite: ${totals.played} giocate, ${totals.won} in attivo, saldo ${formatCents(totals.total, { signed: true })}`}
+    >
+      <span className="grid flex-1 grid-cols-3 gap-2 text-center">
+        <Stat label="Giocate" value={String(totals.played)} />
+        <Stat label="In attivo" value={String(totals.won)} />
+        <Stat label="Saldo" value={formatCents(totals.total, { signed: true })} tone={tone} />
+      </span>
+      <ChevronRight size={18} className="shrink-0 text-white/30" />
+    </Link>
+  );
+}
+
+function Stat({ label, value, tone = "" }: { label: string; value: string; tone?: string }) {
+  return (
+    <span className="rounded-xl bg-night-900/60 px-1 py-2">
+      <span className={`tabular block text-lg font-black ${tone}`}>{value}</span>
+      <span className="block text-[11px] uppercase tracking-wider text-white/45">{label}</span>
+    </span>
   );
 }
 

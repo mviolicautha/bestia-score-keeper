@@ -81,7 +81,7 @@ describe("master con giocatori dal telefono", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Richieste di sedersi" })).toBeNull());
   });
 
-  it("'Vista TV' propone l'indirizzo corto con il codice della partita, ben grande", async () => {
+  it("'Condividi' → 'Vista TV' propone l'indirizzo corto con il codice della partita, ben grande", async () => {
     const id = await getRepository().createGame("Venerdì", 30);
     // le partite online hanno il codice di 5 caratteri nei metadati
     const stored = JSON.parse(window.localStorage.getItem("bestia:games")!) as { id: string; code?: string }[];
@@ -90,7 +90,10 @@ describe("master con giocatori dal telefono", () => {
     setOnlineForTests(fakeOnline({ id, code: "KX7P2", title: "Venerdì", masterId: "u-io" }).service);
     const user = userEvent.setup();
     render(<GamePage />);
-    await user.click(await screen.findByRole("button", { name: "Vista TV" }));
+    await user.click(await screen.findByRole("button", { name: "Condividi" }));
+    const share = screen.getByRole("dialog", { name: "Condividi" });
+    expect(within(share).getByRole("button", { name: /Invita giocatori/ })).toBeTruthy();
+    await user.click(within(share).getByRole("button", { name: /Vista TV/ }));
     const dialog = screen.getByRole("dialog", { name: "Vista TV" });
     expect(within(dialog).getByLabelText("Indirizzo per la TV")).toHaveTextContent(/^localhost(:\d+)?\/KX7P2$/);
     expect(within(dialog).getByLabelText("Codice della partita")).toHaveTextContent("KX7P2");

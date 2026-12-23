@@ -116,13 +116,27 @@ const CHIN_Y = Math.round(h * 0.561);
 const JAW_Y = Math.round(h * 0.488);
 
 // ---------------------------------------------------------------- extraction
+// A back generated without the character ("senza personaggio"): the scene continues behind
+// the body, so the whole image is kept and scenes can move the character without a hole.
+// Detected on the face: there it's magenta or scenery, never the base's face.
+function isFullBack(img) {
+  let s = 0, c = 0;
+  for (let y = Math.round(h * 0.3); y < CHIN_Y; y += 4) for (let x = Math.round(w * 0.4); x < Math.round(w * 0.6); x += 4) {
+    const o = (y * w + x) * 3;
+    s += Math.max(Math.abs(img.data[o] - base.data[o]), Math.abs(img.data[o + 1] - base.data[o + 1]), Math.abs(img.data[o + 2] - base.data[o + 2])); c++;
+  }
+  return s / c > 60;
+}
+
 function extractBack(img) {
-  // Behind the body: only pixels outside the base silhouette, soft alpha with colour un-mixing
-  // so translucent things (wings) keep their transparency without a magenta tint.
+  // Behind the body: only pixels outside the base silhouette (all of them for a full back),
+  // soft alpha with colour un-mixing so translucent things (wings) keep their transparency
+  // without a magenta tint.
+  const full = isFullBack(img);
   const B = bgColor(img); const bgM = Math.min(B[0], B[2]) - B[1];
   const a0 = new Float32Array(N);
   for (let i = 0; i < N; i++) {
-    if (baseBg[i] < 0.5) continue;
+    if (!full && baseBg[i] < 0.5) continue;
     const r = img.data[i * 3], g = img.data[i * 3 + 1], b = img.data[i * 3 + 2];
     let a = 1 - (Math.min(r, b) - g - 8) / (bgM - 8); a = a < 0 ? 0 : a > 1 ? 1 : a;
     a0[i] = a < 0.1 ? 0 : a;
@@ -134,7 +148,7 @@ function extractBack(img) {
     const px = [0, 1, 2].map(k => clamp255((img.data[i * 3 + k] - (1 - a) * B[k]) / a));
     rgba.set([...despill(...px), Math.round(a * 255)], i * 4);
   }
-  return { rgba, stats: {} };
+  return { rgba, stats: full ? { senzaPersonaggio: true } : {} };
 }
 
 function extract(img, cat, { thr = 40, holeMax = 30000, minPx = 1500, grow = 0, shirtShadow = true, close = 4, largest = false, translucent = false } = {}) {

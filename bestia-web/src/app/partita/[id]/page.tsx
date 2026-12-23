@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Armchair,
-  ArrowLeft,
   ArrowLeftRight,
   ChevronLeft,
   Pencil,
@@ -26,6 +25,7 @@ import {
   UserPlus,
   X,
   Share2,
+  Scissors,
 } from "lucide-react";
 import {
   activePlayers,
@@ -34,16 +34,20 @@ import {
   canPlay,
   colorIndex,
   formatCents,
-  handPayouts,
   isSettingUp,
+  maxSplitHands,
   nextActiveAfter,
+  potOnTable,
+  previewEvent,
+  splitEvenly,
+  splitHandsLeft,
   type GameState,
   type HistoryEntry as EngineHistoryEntry,
   type PlayerId,
   type PlayerState,
-  type WinnerGroup,
 } from "@/engine";
 import { useGame } from "@/lib/useGame";
+import * as hand from "@/lib/handEntry";
 import { describeEntry } from "@/lib/describe";
 import { newId as newPlayerId } from "@/lib/repository";
 import { HistoryList } from "@/components/HistoryList";
@@ -53,6 +57,7 @@ import { Results } from "@/components/Results";
 import { ReportSheet } from "@/components/ReportSheet";
 import { Avatar, ConfirmDialog, haptic, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { CharacterEditor } from "@/components/CharacterEditor";
+import { isEmpty } from "@/lib/avatar/catalog";
 import { CharacterOverrides, useCharacterFor } from "@/lib/avatar/overrides";
 import { getOnline, type JoinRequest } from "@/lib/online";
 import { useOnline, useRemoteCharacters, useShareCharacters } from "@/lib/useOnline";
@@ -67,13 +72,9 @@ import { usePref } from "@/lib/prefs";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { displayHost, shortTvPath } from "@/lib/tvLink";
 import { Table } from "@/components/Table";
+import { BackLink } from "@/components/nav";
 import { defaultSeatAfter, SeatPicker } from "@/components/SeatPicker";
 import { DisplayNames, useAliases, useDisplayName, type Aliases } from "@/lib/aliases";
-
-type HandPhase =
-  | { kind: "idle" }
-  | { kind: "winners"; groups: PlayerId[][]; major: number | null }
-  | { kind: "losers"; winners: WinnerGroup[]; groups: PlayerId[][] };
 
 type SheetKind =
   | "add"
@@ -81,9 +82,11 @@ type SheetKind =
   | "history"
   | "end"
   | "tv"
+  | "share"
   | "menu"
   | "invite"
   | "report"
+  | "split"
   | { player: PlayerId }
   | { character: PlayerId }
   | { approve: string }
@@ -101,32 +104,10 @@ const LOSS = [
   { ring: "ring-pink-400", dot: "bg-pink-400" },
   { ring: "ring-rose-300", dot: "bg-rose-300" },
 ];
-const SHARE_LABEL: Record<number, string> = { 1: "1/3", 2: "2/3", 3: "3/3" };
-
-/** Aggiunge/toglie un giocatore dai gruppi selezionati. Con `linking` lo unisce all'ultimo gruppo (società). */
-function toggleIn(groups: PlayerId[][], id: PlayerId, linking: boolean, maxGroups: number): PlayerId[][] | null {
-  if (groups.some((g) => g.includes(id))) {
-    return groups.map((g) => g.filter((x) => x !== id)).filter((g) => g.length > 0);
-  }
-  if (linking && groups.length > 0) return [...groups.slice(0, -1), [...groups[groups.length - 1], id]];
-  if (groups.length >= maxGroups) return null;
-  return [...groups, [id]];
-}
-
-function winnersFrom(groups: PlayerId[][], major: number | null): WinnerGroup[] | null {
-  if (groups.length === 1) return [{ playerIds: groups[0], tricks: 3 }];
-  if (groups.length === 3) return groups.map((g) => ({ playerIds: g, tricks: 1 }));
-  if (groups.length === 2 && major !== null) {
-    return groups.map((g, i) => ({ playerIds: g, tricks: i === major ? 2 : 1 }));
-  }
-  return null;
-}
-
 export default function GamePage() {
   const { id } = useParams<{ id: string }>();
   const game = useGame(id);
-  const [phase, setPhase] = useState<HandPhase>({ kind: "idle" });
-  const [linking, setLinking] = useState(false);
+  const [phase, setPhase] = useState<hand.HandEntry>(hand.IDLE);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -208,20 +189,35 @@ export default function GamePage() {
   const groupNames = (g: PlayerId[]) => g.map(name).join(" & ");
   const settingUp = isSettingUp(state);
   const canMisdeal = canPlay(state) && state.potCents > 0 && !!state.dealerId;
+  // piatto alto: il master può dividerlo in più mani (suggerito da 10 messe in su)
+  const splitMax = maxSplitHands(state);
+  const suggestSplit = splitMax >= 2 && state.potCents >= 10 * state.baseBetCents;
 
   /** Il mazziere ha sbagliato a dare le carte: va in bestia e il mazzo passa. */
   function askMisdeal() {
     if (!state.dealerId) return;
     const dealer = name(state.dealerId);
     const next = nextActiveAfter(state, state.dealerId);
+    // i piatti dopo la bestia del mazziere, calcolati dal motore
+    const after = previewEvent(state, { type: "misdeal" })?.state;
     setSheet(null);
     setConfirm({
       title: "Carte date male?",
       message: (
         <>
-          <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, il piatto sale a{" "}
-          <strong>{formatCents(state.potCents * 2 + state.baseBetCents)}</strong> e il mazzo passa a {next ? name(next) : "?"}, che versa la
-          messa.
+          {state.split ? (
+            <>
+              <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, che va nel prossimo piatto (
+              <strong>{formatCents(after?.split?.nextPotCents ?? 0)}</strong>). Il mazzo passa a {next ? name(next) : "?"}, che
+              versa la messa, e si rigioca la mano, che sale a {formatCents(after?.potCents ?? 0)}.
+            </>
+          ) : (
+            <>
+              <strong>{dealer}</strong> va in bestia: paga {formatCents(state.potCents)}, il piatto sale a{" "}
+              <strong>{formatCents(after?.potCents ?? 0)}</strong> e il mazzo passa a {next ? name(next) : "?"}, che versa
+              la messa.
+            </>
+          )}
         </>
       ),
       confirmLabel: "Sì, va in bestia",
@@ -245,66 +241,47 @@ export default function GamePage() {
     return true;
   }
 
-  // Anteprima di quanto vince/paga ciascuno con la selezione attuale.
-  let preview: Record<PlayerId, number> = {};
-  let nextPot: number | null = null;
-  if (phase.kind === "winners") {
-    const w = winnersFrom(phase.groups, phase.major);
-    if (w) preview = handPayouts(state, w, []).payouts;
-  } else if (phase.kind === "losers") {
-    const res = handPayouts(state, phase.winners, phase.groups);
-    preview = res.payouts;
-    nextPot = res.collected + state.baseBetCents;
-  }
+  // Cosa mostrare mentre il master inserisce la mano: segni sui posti, anteprima, piatti dopo la mano.
+  const handView = hand.view(phase, state);
+  const { preview, nextPot, nextSplitHandPot } = handView;
+  const linking = phase.step !== "idle" && phase.linking;
 
   function onPlayerTap(p: PlayerState) {
     haptic();
-    if (phase.kind === "idle") {
+    if (phase.step === "idle") {
       setSheet({ player: p.id });
       return;
     }
-    if (phase.kind === "winners") {
-      const next = toggleIn(phase.groups, p.id, linking, 3);
-      if (!next) return notify("Al massimo 3 vincitori (o società): una presa a testa.", "error");
-      setPhase({ ...phase, groups: next, major: next.length === phase.groups.length ? phase.major : null });
-      return;
-    }
-    const current = phase;
-    const toggle = () => setPhase({ ...current, groups: toggleIn(current.groups, p.id, linking, Infinity)! });
-    const isWinner = current.winners.some((g) => g.playerIds.includes(p.id));
-    const alreadyLoser = current.groups.some((g) => g.includes(p.id));
-    if (isWinner && !alreadyLoser) {
+    const res = hand.tap(phase, p.id);
+    if (res.kind === "rejected") return notify(res.message, "error");
+    if (res.kind === "confirm") {
+      const current = phase;
       setConfirm({
         title: "Vincitore anche in bestia?",
         message: `${label(p)} ha vinto una parte del piatto in questa mano. Confermi che è andato anche in bestia?`,
         confirmLabel: "Sì, va in bestia",
         danger: true,
-        onConfirm: toggle,
+        onConfirm: () => {
+          const confirmed = hand.tap(current, p.id, { confirmed: true });
+          if (confirmed.kind === "ok") setPhase(confirmed.entry);
+        },
       });
       return;
     }
-    toggle();
+    setPhase(res.entry);
   }
 
   function badgeFor(pid: PlayerId): { label: string; ring: string; dot: string } | null {
-    if (phase.kind === "winners") {
-      const gi = phase.groups.findIndex((g) => g.includes(pid));
-      if (gi === -1) return null;
-      const w = winnersFrom(phase.groups, phase.major);
-      return { label: w ? SHARE_LABEL[w[gi].tricks] : String(gi + 1), ...WIN[gi] };
-    }
-    if (phase.kind === "losers") {
-      const gi = phase.groups.findIndex((g) => g.includes(pid));
-      if (gi === -1) return null;
-      return { label: "B", ...LOSS[gi % LOSS.length] };
-    }
-    return null;
+    const mark = handView.marks[pid];
+    if (!mark) return null;
+    const colors = mark.side === "win" ? WIN[mark.group] : LOSS[mark.group % LOSS.length];
+    return { label: mark.label, ...colors };
   }
 
   const cardLabel = (p: PlayerState) =>
     `${label(p)}${p.id === state.dealerId ? ", mazziere" : ""}, saldo ${formatCents(p.balanceCents, { signed: true })}${badgeFor(p.id) ? ", selezionato" : ""}`;
 
-  const lastGroup = phase.kind !== "idle" && phase.groups.length > 0 ? phase.groups[phase.groups.length - 1] : null;
+  const lastGroup = handView.linkTarget;
 
   return (
     <CharacterOverrides value={overrides}>
@@ -312,11 +289,9 @@ export default function GamePage() {
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
       {/* Barra in alto */}
       <header className="flex items-center gap-1 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Link href="/" className="rounded-full p-2.5 text-white/70 hover:bg-white/10" aria-label="Torna alle partite">
-          <ArrowLeft size={22} />
-        </Link>
+        <BackLink fallback="/" variant="icon" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white/70">{game.meta?.title ?? "Partita"}</h1>
-        <IconButton label="Annulla ultima azione" disabled={!game.canUndo || phase.kind !== "idle"} onClick={undo}>
+        <IconButton label="Annulla ultima azione" disabled={!game.canUndo || phase.step !== "idle"} onClick={undo}>
           <Undo2 size={21} className="text-amber-300" />
         </IconButton>
         <IconButton
@@ -325,18 +300,13 @@ export default function GamePage() {
         >
           {view === "table" ? <LayoutGrid size={21} /> : <Armchair size={21} />}
         </IconButton>
-        {game.meta?.code && (
-          <IconButton label="Invita giocatori" onClick={() => setSheet("invite")}>
-            <QrCode size={21} />
-          </IconButton>
-        )}
         <IconButton label="Cronologia" onClick={() => setSheet("history")}>
           <History size={21} />
         </IconButton>
-        <IconButton label="Vista TV" onClick={() => setSheet("tv")}>
-          <Tv size={21} />
+        <IconButton label="Condividi" onClick={() => setSheet("share")}>
+          <Share2 size={21} />
         </IconButton>
-        <IconButton label="Altre opzioni" onClick={() => setSheet("menu")} disabled={phase.kind !== "idle"}>
+        <IconButton label="Altre opzioni" onClick={() => setSheet("menu")} disabled={phase.step !== "idle"}>
           <MoreHorizontal size={21} />
         </IconButton>
       </header>
@@ -348,7 +318,24 @@ export default function GamePage() {
             <span className="pointer-events-none absolute -right-3 -top-6 select-none text-[7rem] leading-none text-black/10" aria-hidden>
               ♠
             </span>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-white/60">Piatto</p>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-white/60">
+                Piatto
+                {state.split && (
+                  <span className="ml-2 rounded-full bg-gold-400/20 px-2 py-0.5 tracking-normal text-gold-300">
+                    Mano {state.split.current + 1} di {state.split.hands.length}
+                  </span>
+                )}
+              </p>
+              {splitMax >= 2 && phase.step === "idle" && (
+                <button
+                  onClick={() => setSheet("split")}
+                  className="relative -mr-1 -mt-1 flex items-center gap-1 rounded-full bg-black/25 px-2.5 py-1 text-xs font-bold text-white/85 ring-1 ring-white/15 hover:bg-black/35"
+                >
+                  <Scissors size={13} /> Dividi
+                </button>
+              )}
+            </div>
             <p className="tabular text-5xl font-black leading-tight text-gold-400 drop-shadow">{formatCents(state.potCents)}</p>
             <p className="mt-0.5 text-xs text-white/70">
               Messa {formatCents(state.baseBetCents)} · Mano {state.handsPlayed + 1}
@@ -359,10 +346,11 @@ export default function GamePage() {
                 </>
               )}
             </p>
+            {state.split && <SplitLine state={state} className="mt-1 text-xs text-white/80" />}
           </div>
         </div>
-        {phase.kind !== "idle" && <Stepper step={phase.kind === "winners" ? 1 : 2} />}
-        {phase.kind === "idle" && onlineInfo?.isMaster && onlineInfo.pending.length > 0 && (
+        {phase.step !== "idle" && <Stepper step={phase.step === "winners" ? 1 : 2} />}
+        {phase.step === "idle" && onlineInfo?.isMaster && onlineInfo.pending.length > 0 && (
           <ul className="mt-3 space-y-2" aria-label="Richieste di sedersi">
             {onlineInfo.pending.map((r) => (
               <li key={r.id} className="flex items-center gap-2 rounded-2xl bg-sky-500/15 px-3 py-2 text-sm ring-1 ring-sky-400/30">
@@ -402,7 +390,7 @@ export default function GamePage() {
             onSeatTap={onPlayerTap}
             badgeFor={badgeFor}
             preview={preview}
-            selecting={phase.kind !== "idle"}
+            selecting={phase.step !== "idle"}
             seatLabel={cardLabel}
           />
         )}
@@ -417,7 +405,7 @@ export default function GamePage() {
                   <button
                     onClick={() => onPlayerTap(p)}
                     aria-label={cardLabel(p)}
-                    aria-pressed={phase.kind !== "idle" ? !!badge : undefined}
+                    aria-pressed={phase.step !== "idle" ? !!badge : undefined}
                     className={`relative flex h-full w-full items-center gap-3 rounded-2xl p-3 text-left ring-2 transition active:scale-[0.97] ${
                       badge ? `${badge.ring} bg-night-700` : "bg-night-800 ring-white/5"
                     }`}
@@ -481,10 +469,22 @@ export default function GamePage() {
       {/* Comandi in basso */}
       <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-night-950/95 backdrop-blur">
         <div className="mx-auto max-w-2xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
-          {phase.kind === "idle" && (
+          {phase.step === "idle" && (
             <>
               <Hint>
-                {canPlay(state) ? (
+                {canPlay(state) && state.split ? (
+                  <>
+                    Piatto diviso: si gioca la mano {state.split.current + 1} di {state.split.hands.length} da{" "}
+                    <strong className="text-gold-400">{formatCents(state.potCents)}</strong>
+                  </>
+                ) : canPlay(state) && suggestSplit ? (
+                  <>
+                    Piatto alto?{" "}
+                    <button onClick={() => setSheet("split")} className="font-bold text-gold-400 underline underline-offset-2">
+                      Dividilo in più mani
+                    </button>
+                  </>
+                ) : canPlay(state) ? (
                   "Passa se la mano non si gioca, altrimenti Gioca mano."
                 ) : (
                   <span className="text-amber-300">
@@ -509,7 +509,8 @@ export default function GamePage() {
                   disabled={!canPlay(state)}
                   onClick={async () => {
                     haptic();
-                    if (await run({ type: "hand_passed" })) notify("Mano passata: il mazzo gira e il piatto sale");
+                    if (await run({ type: "hand_passed" }))
+                      notify(state.split ? "Mano passata: il mazzo gira e la mano sale" : "Mano passata: il mazzo gira e il piatto sale");
                   }}
                 >
                   Passa <span className="text-xs font-semibold tracking-normal text-white/60">+{formatCents(state.baseBetCents)}</span>
@@ -519,8 +520,7 @@ export default function GamePage() {
                   disabled={!canPlay(state) || state.potCents <= 0}
                   onClick={() => {
                     haptic();
-                    setLinking(false);
-                    setPhase({ kind: "winners", groups: [], major: null });
+                    setPhase(hand.start());
                   }}
                 >
                   Gioca mano
@@ -529,7 +529,7 @@ export default function GamePage() {
             </>
           )}
 
-          {phase.kind === "winners" && (
+          {phase.step === "winners" && (
             <>
               {phase.groups.length === 2 ? (
                 <div className="mb-2">
@@ -538,7 +538,7 @@ export default function GamePage() {
                     {phase.groups.map((g, i) => (
                       <button
                         key={i}
-                        onClick={() => setPhase({ ...phase, major: i })}
+                        onClick={() => setPhase(hand.pickMajor(phase, i))}
                         aria-pressed={phase.major === i}
                         className={`flex-1 truncate rounded-xl px-3 py-2 text-sm font-bold ring-2 transition ${
                           phase.major === i ? `${WIN[i].ring} bg-night-700` : "ring-white/10 text-white/70"
@@ -561,22 +561,21 @@ export default function GamePage() {
               <PhaseControls
                 linking={linking}
                 linkDisabled={phase.groups.length === 0}
-                onLink={() => setLinking(!linking)}
-                onBack={() => setPhase({ kind: "idle" })}
+                onLink={() => setPhase(hand.toggleLink(phase))}
+                onBack={() => setPhase(hand.back(phase))}
                 backLabel="Annulla la mano"
                 confirmLabel="Avanti"
                 confirmVariant="success"
-                confirmDisabled={!winnersFrom(phase.groups, phase.major)}
+                confirmDisabled={!handView.canNext}
                 onConfirm={() => {
                   haptic();
-                  setLinking(false);
-                  setPhase({ kind: "losers", winners: winnersFrom(phase.groups, phase.major)!, groups: [] });
+                  setPhase(hand.next(phase));
                 }}
               />
             </>
           )}
 
-          {phase.kind === "losers" && (
+          {phase.step === "losers" && (
             <>
               <Hint>
                 {linking && lastGroup ? (
@@ -586,28 +585,33 @@ export default function GamePage() {
                 ) : (
                   <>
                     {phase.groups.length === 1 ? "La bestia paga" : `${phase.groups.length} bestie: ognuna paga`}{" "}
-                    {formatCents(state.potCents)} · nuovo piatto <strong className="text-gold-400">{formatCents(nextPot!)}</strong>
+                    {formatCents(state.potCents)} · {splitHandsLeft(state) > 0 ? "prossimo piatto" : "nuovo piatto"}{" "}
+                    <strong className="text-gold-400">{formatCents(nextPot ?? 0)}</strong>
                   </>
                 )}
               </Hint>
               <PhaseControls
                 linking={linking}
                 linkDisabled={phase.groups.length === 0}
-                onLink={() => setLinking(!linking)}
-                onBack={() => {
-                  const major = phase.winners.findIndex((w) => w.tricks === 2);
-                  setPhase({ kind: "winners", groups: phase.winners.map((w) => w.playerIds), major: major >= 0 ? major : null });
-                }}
+                onLink={() => setPhase(hand.toggleLink(phase))}
+                onBack={() => setPhase(hand.back(phase))}
                 backLabel="Torna ai vincitori"
                 confirmLabel={phase.groups.length === 0 ? "Nessuna bestia" : "Fine mano"}
                 confirmVariant="danger"
                 onConfirm={async () => {
                   haptic(20);
-                  const ok = await run({ type: "hand_played", winners: phase.winners, losers: phase.groups });
+                  // con il piatto diviso si gioca la prossima mano: il piatto che si forma arriva dopo
+                  const splitHand = nextSplitHandPot;
+                  const pot = nextPot;
+                  const ok = await run(handView.event!);
                   if (ok) {
-                    setPhase({ kind: "idle" });
-                    setLinking(false);
-                    notify(`Mano registrata · nuovo piatto ${formatCents(nextPot!)}`, "success");
+                    setPhase(hand.IDLE);
+                    notify(
+                      splitHand !== null
+                        ? `Mano registrata · ora la mano da ${formatCents(splitHand)}, prossimo piatto ${formatCents(pot ?? 0)}`
+                        : `Mano registrata · nuovo piatto ${formatCents(pot ?? 0)}`,
+                      "success",
+                    );
                   }
                 }}
               />
@@ -630,7 +634,16 @@ export default function GamePage() {
         />
       )}
       {sheet === "bet" && <BetSheet onClose={() => setSheet(null)} state={state} run={run} />}
+      {sheet === "split" && (
+        <SplitSheet
+          onClose={() => setSheet(null)}
+          state={state}
+          run={run}
+          onDone={(n, each) => notify(`Piatto diviso: ${n} mani da ${formatCents(each)}`, "success")}
+        />
+      )}
       {sheet === "tv" && <TvSheet onClose={() => setSheet(null)} gameId={id} code={game.meta?.code} />}
+      {sheet === "share" && <ShareSheet onClose={() => setSheet(null)} onPick={setSheet} canInvite={!!game.meta?.code} />}
       <EndSheet open={sheet === "end"} onClose={() => setSheet(null)} state={state} run={run} />
       <MenuSheet
         open={sheet === "menu"}
@@ -640,6 +653,7 @@ export default function GamePage() {
         dealerName={state.dealerId ? name(state.dealerId) : null}
         canMisdeal={canMisdeal}
         onMisdeal={askMisdeal}
+        splitMax={splitMax}
       />
       <Sheet open={sheet === "history"} onClose={() => setSheet(null)} title="Cronologia">
         <HistoryList state={shownState} history={game.history} times={game.events.map((e) => e.at)} />
@@ -839,6 +853,7 @@ function MenuSheet({
   dealerName,
   canMisdeal,
   onMisdeal,
+  splitMax,
 }: {
   open: boolean;
   onClose: () => void;
@@ -847,6 +862,7 @@ function MenuSheet({
   dealerName: string | null;
   canMisdeal: boolean;
   onMisdeal: () => void;
+  splitMax: number;
 }) {
   const item = (
     icon: React.ReactNode,
@@ -892,6 +908,18 @@ function MenuSheet({
           onMisdeal,
           true,
           !canMisdeal,
+        )}
+        {item(
+          <Scissors size={19} />,
+          "Dividi il piatto",
+          state.split
+            ? `Già diviso: mano ${state.split.current + 1} di ${state.split.hands.length}`
+            : splitMax >= 2
+              ? `${formatCents(state.potCents)} in più mani più piccole`
+              : "Quando il piatto vale almeno due messe",
+          "split",
+          false,
+          splitMax < 2,
         )}
         {item(<Coins size={19} />, "Messa del mazziere", `Attuale ${formatCents(state.baseBetCents)}`, "bet")}
         {item(<Tv size={19} />, "Vista TV", "Classifica da proiettare", "tv")}
@@ -1062,6 +1090,78 @@ function AddPlayerSheet({
   );
 }
 
+/** Con il piatto diviso: cosa resta da giocare e quanto c'è già per il piatto successivo. */
+function SplitLine({ state, className }: { state: GameState; className?: string }) {
+  if (!state.split) return null;
+  const later = state.split.hands.slice(state.split.current + 1);
+  return (
+    <p className={className}>
+      {later.length > 0 ? (
+        <>
+          Poi {later.length === 1 ? "1 mano" : `${later.length} mani`} da {formatCents(later[0])} ·{" "}
+        </>
+      ) : (
+        "Ultima mano del piatto diviso · "
+      )}
+      prossimo piatto <strong className="tabular">{formatCents(state.split.nextPotCents)}</strong>
+    </p>
+  );
+}
+
+function SplitSheet({
+  onClose,
+  state,
+  run,
+  onDone,
+}: {
+  onClose: () => void;
+  state: GameState;
+  run: Run;
+  onDone: (hands: number, each: number) => void;
+}) {
+  const max = maxSplitHands(state);
+  const options = Array.from({ length: Math.max(0, max - 1) }, (_, i) => i + 2);
+  return (
+    <Sheet open onClose={onClose} title="Dividi il piatto">
+      <p className="text-sm text-white/70">
+        Invece di una sola mano da <strong className="text-gold-400">{formatCents(state.potCents)}</strong>, se ne giocano più
+        piccole, una dopo l&apos;altra: la bestia fa meno paura. Le bestie e le messe di queste mani formano il prossimo piatto, che
+        potrai dividere di nuovo.
+      </p>
+      {options.length === 0 ? (
+        <p className="mt-4 rounded-xl bg-amber-500/15 p-3 text-sm text-amber-200">
+          {state.split ? "Il piatto è già diviso: prima si giocano tutte le sue mani." : "Il piatto è troppo basso per dividerlo."}
+        </p>
+      ) : (
+        <ul className="mt-4 grid grid-cols-2 gap-2.5">
+          {options.map((n) => {
+            const parts = splitEvenly(state.potCents, n);
+            return (
+              <li key={n}>
+                <button
+                  onClick={async () => {
+                    haptic();
+                    if (await run({ type: "pot_split", hands: n })) {
+                      onClose();
+                      onDone(n, parts[0]);
+                    }
+                  }}
+                  className="w-full rounded-2xl bg-night-700 px-3 py-3 text-left ring-1 ring-white/10 transition hover:bg-night-600 active:scale-[0.97]"
+                >
+                  <span className="block text-xs font-semibold uppercase tracking-widest text-white/50">{n} mani</span>
+                  <span className="tabular block text-2xl font-black text-gold-400">
+                    {n} × {formatCents(parts[0])}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
 function BetSheet({ onClose, state, run }: { onClose: () => void; state: GameState; run: Run }) {
   const [bet, setBet] = useState(state.baseBetCents);
   const allowed = canChangeTable(state);
@@ -1115,10 +1215,38 @@ function EndSheet({ open, onClose, state, run }: { open: boolean; onClose: () =>
         </>
       ) : (
         <p className="text-sm text-white/70">
-          Il piatto contiene ancora {formatCents(state.potCents)}. Bisogna giocare finché non torna alla sola messa (
-          {formatCents(state.baseBetCents)}).
+          {state.split
+            ? `Il piatto è diviso in ${state.split.hands.length} mani e sul tavolo ci sono ancora ${formatCents(potOnTable(state))}.`
+            : `Il piatto contiene ancora ${formatCents(state.potCents)}.`}{" "}
+          Bisogna giocare finché non torna alla sola messa ({formatCents(state.baseBetCents)}).
         </p>
       )}
+    </Sheet>
+  );
+}
+
+/** Condividi: invito al tavolo (QR e codice), vista TV e resoconto, dietro un solo tasto. */
+function ShareSheet({ onClose, onPick, canInvite }: { onClose: () => void; onPick: (s: SheetKind) => void; canInvite: boolean }) {
+  const items: { icon: React.ReactNode; label: string; detail: string; target: SheetKind }[] = [
+    ...(canInvite ? [{ icon: <QrCode size={19} />, label: "Invita giocatori", detail: "QR e codice per seguire dal telefono", target: "invite" as const }] : []),
+    { icon: <Tv size={19} />, label: "Vista TV", detail: "Classifica da proiettare", target: "tv" },
+    { icon: <Share2 size={19} />, label: "Resoconto", detail: "Da mandare nel gruppo WhatsApp", target: "report" },
+  ];
+  return (
+    <Sheet open onClose={onClose} title="Condividi">
+      <ul className="-mx-2">
+        {items.map((it) => (
+          <li key={it.label}>
+            <button onClick={() => onPick(it.target)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-white/5">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-night-700 text-white/80">{it.icon}</span>
+              <span>
+                <span className="block font-semibold">{it.label}</span>
+                <span className="text-xs text-white/50">{it.detail}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </Sheet>
   );
 }
@@ -1192,7 +1320,7 @@ function PlayerSheet({
   onMisdeal?: () => void;
 }) {
   const canLeave = canChangeTable(state);
-  const hasCharacter = useCharacterFor(player.name) !== null;
+  const hasCharacter = !isEmpty(useCharacterFor(player.name));
   const alias = aliases.aliasOf(player.name);
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(alias ?? "");

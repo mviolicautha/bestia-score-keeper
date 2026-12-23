@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import { colorIndex, formatCents, type GameState, type PlayerId, type PlayerState } from "@/engine";
 import { useCharacterFor } from "@/lib/avatar/overrides";
+import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useDisplayName } from "@/lib/aliases";
 import { Character, CROPS } from "./Character";
 import { SEAT_COLORS } from "./ui";
 
 /**
  * Il tavolo visto dall'alto: i giocatori attivi seduti attorno nell'ordine del giro
- * (senso orario, il primo in alto), il piatto al centro e la fiche del mazziere
+ * (senso antiorario, il primo in alto), il piatto al centro e la fiche del mazziere
  * davanti a chi fa le carte. Usato dal master (toccando i posti si selezionano
  * vincitori e bestie) e dalla vista TV (solo lettura).
  *
@@ -19,7 +20,9 @@ import { SEAT_COLORS } from "./ui";
 /**
  * Angoli dei posti attorno a un'ellisse (semiassi a, b nella stessa unità), a distanze uguali
  * lungo il bordo e non ad angoli uguali: su un tavolo largo e basso (la TV) ad angoli uguali
- * i posti sui lati corti finirebbero uno sopra l'altro. Il primo posto è in alto, poi in senso orario.
+ * i posti sui lati corti finirebbero uno sopra l'altro. Il primo posto è in alto, poi si va in senso
+ * antiorario sullo schermo: è solo il disegno (l'ordine del giro non cambia), così la fiche del
+ * mazziere passa al prossimo girando in senso antiorario.
  */
 export function seatAngles(n: number, a: number, b: number): number[] {
   if (n <= 0) return [];
@@ -38,7 +41,8 @@ export function seatAngles(n: number, a: number, b: number): number[] {
     const target = (i * total) / n;
     while (k < steps && cum[k + 1] < target) k++;
     const f = cum[k + 1] === cum[k] ? 0 : (target - cum[k]) / (cum[k + 1] - cum[k]);
-    out.push(-Math.PI / 2 + ((k + f) / steps) * 2 * Math.PI);
+    // angolo decrescente = senso antiorario sullo schermo (l'ellisse è simmetrica: stesse distanze)
+    out.push(-Math.PI / 2 - ((k + f) / steps) * 2 * Math.PI);
   }
   return out;
 }
@@ -113,13 +117,18 @@ export function Table({
       {/* piatto */}
       <div
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-center"
-        aria-label={`Piatto ${formatCents(state.potCents)}`}
+        aria-label={`Piatto ${formatCents(state.potCents)}${state.split ? `, mano ${state.split.current + 1} di ${state.split.hands.length} del piatto diviso` : ""}`}
       >
         <p className="text-[2.2cqw] font-semibold uppercase tracking-[0.3em] text-white/60">Piatto</p>
         <p className="tabular text-[9cqw] font-black leading-none text-gold-400 drop-shadow">{formatCents(pot)}</p>
         <p className="mt-[0.8cqw] text-[2.4cqw] text-white/70">
           Messa {formatCents(state.baseBetCents)} · Mano {state.handsPlayed + 1}
         </p>
+        {state.split && (
+          <p className="mt-[0.6cqw] whitespace-nowrap text-[2.2cqw] font-semibold text-gold-300">
+            ✂ Mano {state.split.current + 1}/{state.split.hands.length} · dopo {formatCents(state.split.nextPotCents)}
+          </p>
+        )}
       </div>
       {/* fiche del mazziere: scivola verso il posto di chi fa le carte */}
       {chip && (
@@ -129,7 +138,7 @@ export function Table({
           style={{ left: `${50 + (chip.x - 50) * 0.62}%`, top: `${50 + (chip.y - 50) * 0.62}%` }}
           title="Mazziere"
         >
-          D
+          {dealerBadgeOf(players[dealerIdx]?.name)}
         </span>
       )}
       {players.map((p, i) => {

@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "../supabase";
-import type { PackCard, PackKind, Rarity } from "./packs";
+import type { Duplicate, PackCard, PackKind, Rarity } from "./packs";
 
 /**
  * Album e gettoni dell'account, letti e scritti solo con le funzioni del database
@@ -31,6 +31,12 @@ export interface Collection {
   goalsReady?: number;
   /** Caselle del calendario dell'avvento da aprire (0011_calendario.sql). */
   adventReady?: number;
+  /** Doppioni nell'armadietto (0015_doppioni.sql; senza, i doppioni diventano subito gettoni). */
+  duplicates?: Duplicate[];
+  /** Scambi fatti sui miei annunci da vedere (0016_scambi.sql). */
+  tradesNews?: number;
+  /** Regali da riscattare (id, vedi src/lib/gifts.ts; 0017_regalo_scambi.sql). */
+  gifts?: string[];
 }
 
 export interface BonusPacks {
@@ -42,6 +48,14 @@ export interface PackResult {
   cards: PackCard[];
   coins: number;
   packs?: BonusPacks;
+}
+
+export interface DiscardResult {
+  /** Gettoni presi scartando. */
+  gained: number;
+  discarded: number;
+  /** Nuovo saldo. */
+  coins: number;
 }
 
 export class CollectionError extends Error {
@@ -59,7 +73,14 @@ const MESSAGES: Record<string, string> = {
   daily_used: "La bustina di oggi l'hai già aperta: torna domani!",
   already_opened: "La bustina di benvenuto l'hai già aperta.",
   invalid_pack: "Bustina sconosciuta.",
+  gift_claimed: "Questo regalo l'hai già riscattato.",
+  no_gift: "Questo regalo non è per te.",
+  not_keeper: "Questo regalo non tocca a te sbloccarlo (o è già sbloccato).",
 };
+
+/** Canale su cui il custode avvisa tutti i telefoni che un regalo è stato sbloccato (0020_regalo_natale.sql). */
+const GIFT_CHANNEL = "regali";
+const GIFT_EVENT = "sbloccato";
 
 function friendly(error: { code?: string; message: string }): CollectionError {
   for (const [code, text] of Object.entries(MESSAGES)) if (error.message.includes(code)) return new CollectionError(text, code);
@@ -78,6 +99,9 @@ interface RawCollection {
   packs?: BonusPacks;
   goals_ready?: number;
   advent_ready?: number;
+  duplicates?: { id: number; item: string; offer?: number | null }[];
+  trades_news?: number;
+  gifts?: string[];
 }
 
 export class CollectionService {
@@ -103,6 +127,9 @@ export class CollectionService {
       packs: raw.packs,
       goalsReady: raw.goals_ready,
       adventReady: raw.advent_ready,
+      duplicates: raw.duplicates?.map((d) => ({ id: Number(d.id), itemId: d.item, offerId: d.offer == null ? null : Number(d.offer) })),
+      tradesNews: raw.trades_news,
+      gifts: raw.gifts,
     };
   }
 
@@ -110,8 +137,69 @@ export class CollectionService {
     await this.user();
     const { data, error } = await this.sb.rpc("open_pack", { p_kind: kind });
     if (error) throw friendly(error);
-    const raw = data as { coins: number; packs?: BonusPacks; cards: { id: string; rarity: Rarity; new: boolean; coins: number }[] };
-    return { coins: raw.coins, packs: raw.packs, cards: raw.cards.map((c) => ({ id: c.id, rarity: c.rarity, isNew: c.new, coins: c.coins })) };
+    const raw = data as {
+      coins: number;
+      packs?: BonusPacks;
+      cards: { id: string; rarity: Rarity; new: boolean; coins: number; dup?: number | null; value?: number }[];
+    };
+    return {
+      coins: raw.coins,
+      packs: raw.packs,
+      cards: raw.cards.map((c) => ({
+        id: c.id,
+        rarity: c.rarity,
+        isNew: c.new,
+        coins: c.coins,
+        ...(c.dup != null ? { dupId: Number(c.dup), value: c.value ?? 0 } : {}),
+      })),
+    };
+  }
+
+  /** Riscatta un regalo: la bustina va tra quelle vinte. */
+  async claimGift(id: string): Promise<{ coins: number; packs: BonusPacks }> {
+    await this.user();
+    const { data, error } = await this.sb.rpc("claim_gift", { p_gift: id });
+    if (error) throw friendly(error);
+    return data as { coins: number; packs: BonusPacks };
+  }
+
+  /** I regali chiusi che tocca a me sbloccare (vuoto per tutti tranne il custode, o senza 0020). */
+  async giftKeys(): Promise<string[]> {
+    await this.user();
+    const { data, error } = await this.sb.rpc("my_gift_keys");
+    if (error) {
+      const e = friendly(error);
+      if (e.code === "migration_missing") return [];
+      throw e;
+    }
+    return (data as string[] | null) ?? [];
+  }
+
+  /** Il custode sblocca un regalo: da ora arriva a tutti, e i telefoni aperti lo vedono subito. */
+  async unlockGift(id: string): Promise<void> {
+    await this.user();
+    const { error } = await this.sb.rpc("unlock_gift", { p_gift: id });
+    if (error) throw friendly(error);
+    // l'avviso è solo una spinta a ricaricare: chi lo perde vede il regalo al prossimo caricamento.
+    // channel() restituisce quello di watchGifts se c'è già: si manda senza toccarlo (via HTTP).
+    await this.sb
+      .channel(GIFT_CHANNEL)
+      .httpSend(GIFT_EVENT, { id }, { timeout: 5000 })
+      .catch(() => undefined);
+  }
+
+  /** Avvisa quando il custode sblocca un regalo (per far comparire il popup senza ricaricare). */
+  watchGifts(onUnlock: () => void): () => void {
+    const channel = this.sb.channel(GIFT_CHANNEL).on("broadcast", { event: GIFT_EVENT }, onUnlock).subscribe();
+    return () => void this.sb.removeChannel(channel);
+  }
+
+  /** Scarta dei doppioni dell'armadietto in cambio di gettoni. */
+  async discard(ids: number[]): Promise<DiscardResult> {
+    await this.user();
+    const { data, error } = await this.sb.rpc("discard_duplicates", { p_ids: ids });
+    if (error) throw friendly(error);
+    return data as DiscardResult;
   }
 }
 
@@ -180,6 +268,7 @@ export function applyPackResult(kind: PackKind, result: PackResult) {
   const c = state.collection;
   const owned = new Set(c.owned);
   for (const card of result.cards) owned.add(card.id);
+  const fresh = result.cards.filter((card) => card.dupId !== undefined).map((card) => ({ id: card.dupId!, itemId: card.id }));
   set({
     status: "ready",
     collection: {
@@ -187,10 +276,19 @@ export function applyPackResult(kind: PackKind, result: PackResult) {
       coins: result.coins,
       packs: result.packs ?? c.packs,
       owned,
+      duplicates: c.duplicates || fresh.length ? [...(c.duplicates ?? []), ...fresh] : undefined,
       welcome: kind === "benvenuto" ? false : c.welcome,
       daily: kind === "giornaliera" ? false : c.daily,
     },
   });
+}
+
+/** Dopo aver scartato dei doppioni: spariscono dall'armadietto, arrivano i gettoni. */
+export function applyDiscard(ids: readonly number[], result: DiscardResult) {
+  if (state.status !== "ready") return;
+  const c = state.collection;
+  const gone = new Set(ids);
+  set({ status: "ready", collection: { ...c, coins: result.coins, duplicates: c.duplicates?.filter((d) => !gone.has(d.id)) } });
 }
 
 /** Dopo aver riscosso premi degli obiettivi: nuovi gettoni, bustine vinte e premi rimasti. */
@@ -205,6 +303,13 @@ export function applyAdventOpen(coins: number, packs: BonusPacks, itemId: string
   const c = state.collection;
   const owned = itemId ? new Set([...c.owned, itemId]) : c.owned;
   set({ status: "ready", collection: { ...c, coins, packs, owned, adventReady: Math.max(0, (c.adventReady ?? 1) - 1) } });
+}
+
+/** Dopo aver riscattato un regalo: la bustina in più e il regalo che sparisce. */
+export function applyGiftClaim(id: string, result: { coins: number; packs: BonusPacks }) {
+  if (state.status !== "ready") return;
+  const c = state.collection;
+  set({ status: "ready", collection: { ...c, coins: result.coins, packs: result.packs, gifts: c.gifts?.filter((g) => g !== id) } });
 }
 
 /** I premi delle partite sono stati festeggiati: non mostrarli di nuovo. */

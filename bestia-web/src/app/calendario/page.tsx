@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, Gift, Lock, PackageOpen, Star } from "lucide-react";
+import { Gift, Lock, PackageOpen, Star } from "lucide-react";
 import { catalog } from "@/lib/avatar/catalog";
 import { applyAdventOpen, refreshCollection, useCollection } from "@/lib/avatar/collection";
 import { RARITY_INFO } from "@/lib/avatar/packs";
@@ -10,6 +10,7 @@ import { ADVENT_DAYS, adventKind, AdventError, daysToAdvent, getAdvent, type Adv
 import { play, unlock } from "@/lib/sounds";
 import { Character, cropAround } from "@/components/Character";
 import { FestiveLights, Snowfall } from "@/components/Festive";
+import { BackLink } from "@/components/nav";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { Toast, type ToastMessage } from "@/components/ui";
 
@@ -45,9 +46,7 @@ export default function AdventPage() {
     <main className="relative mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <Snowfall />
       <FestiveLights />
-      <Link href="/bustine" className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Bustine
-      </Link>
+      <BackLink fallback="/bustine" />
       <h1 className="text-3xl font-black">Calendario dell&apos;avvento</h1>
 
       {collection.status === "guest" ? (

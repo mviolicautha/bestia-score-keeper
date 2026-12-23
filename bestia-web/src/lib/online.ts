@@ -43,6 +43,17 @@ export interface SeatClaim {
   character: CharacterConfig | null;
 }
 
+/** Una partita in corso in cui sono seduto come giocatore (non come master). */
+export interface PlayingGame {
+  id: string;
+  code: string;
+  title: string;
+  updatedAt: string;
+  groupName: string | null;
+  /** Il mio posto al tavolo. */
+  playerId: string;
+}
+
 export type RequestStatus = "pending" | "approved" | "rejected";
 
 export interface JoinRequest {
@@ -146,6 +157,53 @@ export class OnlineService {
     ) as { id: string; character: CharacterConfig | null }[];
     const byId = new Map(profiles.map((p) => [p.id, p.character]));
     return seats.map((s) => ({ playerId: s.player_id, profileId: s.profile_id, character: byId.get(s.profile_id) ?? null }));
+  }
+
+  /**
+   * Partite in corso in cui ho un posto (preso con "Sono io" o come membro della compagnia) e
+   * che non conduco io: quelle da master sono già nell'elenco del repository. Solo quelle mosse
+   * negli ultimi giorni, così una serata mai chiusa non resta in cima per sempre.
+   */
+  async playingGames(days = 7): Promise<PlayingGame[]> {
+    const uid = await this.user();
+    // gli ultimi posti presi bastano: una partita in corso ha un posto recente, e l'elenco resta corto
+    const seats = check(
+      await this.sb.from("game_seats").select("game_id, player_id").eq("profile_id", uid).order("claimed_at", { ascending: false }).limit(50),
+      "Posti",
+    ) as {
+      game_id: string;
+      player_id: string;
+    }[];
+    if (seats.length === 0) return [];
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const rows = check(
+      await this.sb
+        .from("games")
+        .select("id, code, title, status, updated_at, group_id, master_id")
+        .in("id", seats.map((s) => s.game_id))
+        .neq("status", "ended")
+        .gte("updated_at", since)
+        .order("updated_at", { ascending: false }),
+      "Partite",
+    ) as { id: string; code: string; title: string; updated_at: string; group_id: string | null; master_id: string | null }[];
+    const mine = rows.filter((r) => r.master_id !== uid);
+    if (mine.length === 0) return [];
+    // il nome della compagnia è un di più: se non si legge, la partita si mostra lo stesso
+    const groupIds = [...new Set(mine.map((r) => r.group_id).filter((g): g is string => !!g))];
+    const names = new Map<string, string>();
+    if (groupIds.length > 0) {
+      const { data } = await this.sb.from("groups").select("id, name").in("id", groupIds);
+      for (const g of (data ?? []) as { id: string; name: string }[]) names.set(g.id, g.name);
+    }
+    const seatOf = new Map(seats.map((s) => [s.game_id, s.player_id]));
+    return mine.map((r) => ({
+      id: r.id,
+      code: r.code,
+      title: r.title,
+      updatedAt: r.updated_at,
+      groupName: r.group_id ? (names.get(r.group_id) ?? null) : null,
+      playerId: seatOf.get(r.id)!,
+    }));
   }
 
   /** "Sono io": prendo il posto. Se è già preso da un altro, errore con code "23505". */

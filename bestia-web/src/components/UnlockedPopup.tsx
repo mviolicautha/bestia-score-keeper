@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Coins, Gift, PackageOpen } from "lucide-react";
 import { rewardLabel } from "@/lib/achievements";
 import { refreshCollection } from "@/lib/avatar/collection";
+import { getGoals, type GoalsService } from "@/lib/goals";
 import { play } from "@/lib/sounds";
 import { useGameUnlocks, type UnlocksService } from "@/lib/unlocks";
 
@@ -28,15 +29,51 @@ function markSeen(gameId: string) {
 
 /**
  * A fine partita, a chi ha un account: «Hai sbloccato…» con gli obiettivi presi proprio
- * stasera e il tasto per riscuoterli. Si vede una volta sola per partita su questo telefono.
+ * stasera e il tasto per riscuoterli. Si vede una volta sola per partita su questo telefono,
+ * e solo con obiettivi ancora da riscuotere: riaprendo una partita vecchia (o da un altro
+ * telefono) quelli già riscossi non si festeggiano di nuovo.
  */
-export function UnlockedPopup({ gameId, ended, svc }: { gameId: string; ended: boolean; svc?: UnlocksService | null }) {
+export function UnlockedPopup({
+  gameId,
+  ended,
+  svc,
+  goals = getGoals(),
+}: {
+  gameId: string;
+  ended: boolean;
+  svc?: UnlocksService | null;
+  goals?: Pick<GoalsService, "load"> | null;
+}) {
   const unlocks = useGameUnlocks(gameId, ended, svc);
-  const mine = unlocks?.players.find((p) => p.mine);
+  const unlockedHere = unlocks?.players.find((p) => p.mine);
   const [closed, setClosed] = useState<string | null>(null);
   // si segna come visto solo quando lo si chiude: chi esce dalla pagina prima lo ritrova
-  const show = !!mine && closed !== gameId && !wasSeen(gameId);
+  const candidate = !!unlockedHere && closed !== gameId && !wasSeen(gameId);
+  const [claimed, setClaimed] = useState<{ gameId: string; ids: Set<string> } | null>(null);
+
+  useEffect(() => {
+    if (!candidate || !goals) return;
+    let alive = true;
+    goals.load().then(
+      (g) => alive && setClaimed({ gameId, ids: new Set(g.achievements.filter((a) => a.claimed).map((a) => a.id)) }),
+      // senza sapere cosa è già stato riscosso meglio tacere che invitare a riscuotere il nulla
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [candidate, goals, gameId]);
+
+  const known = claimed?.gameId === gameId ? claimed.ids : null;
+  const pending = unlockedHere && known ? unlockedHere.achievements.filter((a) => !known.has(a.id)) : [];
+  const mine = unlockedHere && pending.length > 0 ? { ...unlockedHere, achievements: pending } : null;
+  const show = candidate && !!mine;
   const celebrated = useRef<string | null>(null);
+
+  // tutto già riscosso: non serve chiederlo di nuovo la prossima volta
+  useEffect(() => {
+    if (candidate && known && pending.length === 0) markSeen(gameId);
+  }, [candidate, known, pending.length, gameId]);
 
   useEffect(() => {
     if (!show || celebrated.current === gameId) return;

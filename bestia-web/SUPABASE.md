@@ -54,6 +54,24 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   in un popup sul telefono di chi li ha presi. Finché non lo esegui, a fine partita non compare niente in più.
 - `0013_vetrina.sql`: vetrina degli obiettivi di ogni membro della compagnia, con i più rari in alto e quanti nella
   compagnia li hanno. Si apre toccando un membro nella pagina della compagnia.
+- `0015_doppioni.sql`: i doppioni delle bustine non diventano più subito gettoni: finiscono nell'armadietto, dove
+  si tengono per gli scambi o si scartano (durante lo sbusto o quando vuoi) per gli stessi gettoni di prima. Va
+  eseguito **dopo** che il sito pubblicato ha la versione dell'app che lo conosce. Finché non lo esegui, i doppioni
+  diventano gettoni come prima.
+- `0016_scambi.sql`: scambi di doppioni nella compagnia. Un annuncio dice quale pezzo cerchi e mette da 1 a 3 tuoi
+  doppioni tra cui scegliere (100 gettoni, al massimo 3 annunci aperti); chi ha il pezzo cercato come doppione ne
+  sceglie uno e lo scambio è immediato. Finché non lo esegui, nell'armadietto la scheda Scambi non compare.
+- `0017_regalo_scambi.sql`: un annuncio di scambio costa 60 gettoni invece di 100, e chi ha già un account trova al
+  prossimo accesso un popup che spiega gli scambi e gli regala una bustina d'oro (per i doppioni scartati in
+  automatico fino a 0015). Va eseguito **prima** di pubblicare l'app che lo conosce: senza, l'app mostrerebbe
+  60 gettoni ma il database ne chiederebbe ancora 100. I regali stanno nella tabella `gifts` (il testo del popup
+  in `src/lib/gifts.ts`): li riceve chi aveva l'account prima che il regalo fosse creato.
+- `0018_regalo_gettoni.sql`: il regalo degli scambi dà anche 60 gettoni per il primo annuncio; chi aveva già
+  riscattato la sola bustina li riceve quando esegui il file (una volta sola, si può rieseguire).
+- `0020_regalo_natale.sql`: il regalo di Natale, 10 bustine d'oro per **tutti** gli account (anche chi si iscrive
+  dopo). Resta chiuso e invisibile finché il custode non lo sblocca dalla pagina Profilo: da quel momento i telefoni
+  con l'app aperta mostrano subito il popup. Il custode è l'account `vio`: se non esiste, il file si ferma con un
+  errore e non cambia niente.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

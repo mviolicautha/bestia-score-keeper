@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCharacter, resetCharacterCache, saveCharacter } from "@/lib/avatar/store";
+import { catalog } from "@/lib/avatar/catalog";
 import { CharacterEditor } from "./CharacterEditor";
 
 vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
@@ -24,7 +25,7 @@ describe("editor del personaggio con le bustine", () => {
     expect(within(editor).getByRole("option", { name: "Corti" })).toHaveAttribute("aria-selected", "true");
 
     const tab = within(editor).getByRole("tab", { name: /Occhiali/ });
-    expect(tab).toHaveTextContent("1/4");
+    expect(tab).toHaveTextContent(`1/${catalog.items.filter((i) => i.category === "glasses").length}`);
     await user.click(tab);
     // bloccato: non si indossa, compare il suggerimento con il link alle bustine
     await user.click(within(editor).getByRole("option", { name: "Specchiati (da trovare nelle bustine)" }));
@@ -59,5 +60,24 @@ describe("editor del personaggio con le bustine", () => {
     await user.click(within(editor).getByRole("tab", { name: "Occhiali" }));
     await user.click(within(editor).getByRole("option", { name: "Specchiati" }));
     expect(within(editor).getByRole("option", { name: "Specchiati" })).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+describe("editor del personaggio di un giocatore speciale", () => {
+  it("iaco vede la sua faccia e non ha i pezzi che la coprirebbero", async () => {
+    const user = userEvent.setup();
+    saveCharacter("iaco", { glasses: "glasses_sun_black", hair: catalog.items.find((i) => i.category === "hair")!.id });
+    const { container } = render(<CharacterEditor name="iaco" onClose={() => {}} />);
+    const editor = screen.getByRole("dialog", { name: "Personaggio di iaco" });
+    for (const tab of [/Barba/, /Occhiali/, /Bocca/]) expect(within(editor).queryByRole("tab", { name: tab })).toBeNull();
+    expect(within(editor).getByRole("tab", { name: /Cappello/ })).toBeInTheDocument();
+    const preview = within(editor).getByRole("img", { name: "Anteprima del personaggio di iaco" });
+    expect(preview.querySelector('[data-layer="face"]')).toHaveAttribute("src", "/speciali/iaco_face.webp");
+    expect(container.ownerDocument.querySelector('[data-layer="glasses_sun_black"]')).toBeNull();
+
+    // gli occhiali salvati prima spariscono al salvataggio; il resto resta
+    await user.click(within(editor).getByRole("button", { name: "Salva" }));
+    expect(getCharacter("iaco")?.glasses).toBeUndefined();
+    expect(getCharacter("iaco")?.hair).toBeTruthy();
   });
 });

@@ -2,6 +2,8 @@ import { splitCents, splitEvenly } from "./money";
 import {
   DEFAULT_RULES,
   EngineError,
+  MAX_SPLIT_HANDS,
+  type PotSplit,
   type EventOutcome,
   type GameEvent,
   type GameState,
@@ -17,6 +19,7 @@ export function initialState(): GameState {
     rules: { ...DEFAULT_RULES },
     baseBetCents: 0,
     potCents: 0,
+    split: null,
     dealerId: null,
     players: [],
     handsPlayed: 0,
@@ -30,8 +33,8 @@ export function initialState(): GameState {
 
 export const activePlayers = (s: GameState) => s.players.filter((p) => p.active);
 
-/** Piatto "pulito": vuoto o con la sola messa del mazziere. */
-export const isPotClean = (s: GameState) => s.potCents === 0 || s.potCents === s.baseBetCents;
+/** Piatto "pulito": vuoto o con la sola messa del mazziere (e non diviso in più mani). */
+export const isPotClean = (s: GameState) => !s.split && (s.potCents === 0 || s.potCents === s.baseBetCents);
 
 export const canChangeTable = (s: GameState) => s.status === "in_progress" && isPotClean(s);
 
@@ -63,9 +66,30 @@ export function nextActiveAfter(s: GameState, id: PlayerId | null): PlayerId | n
   return null;
 }
 
-/** I soldi non si creano né si distruggono: somma dei saldi + piatto deve fare sempre 0. */
+/** Mani del piatto diviso ancora da giocare dopo quella in corso (0 se non è diviso). */
+export const splitHandsLeft = (s: GameState) => (s.split ? s.split.hands.length - s.split.current - 1 : 0);
+
+/** Tutti i soldi sul tavolo: la mano in corso, le altre mani del piatto diviso e il piatto che si forma per dopo. */
+export function potOnTable(s: GameState): number {
+  if (!s.split) return s.potCents;
+  const later = s.split.hands.slice(s.split.current + 1).reduce((a, b) => a + b, 0);
+  return s.potCents + later + s.split.nextPotCents;
+}
+
+/**
+ * In quante mani si può dividere il piatto adesso (0 se non si può): almeno 2, al massimo
+ * `MAX_SPLIT_HANDS`, e ogni mano deve valere almeno la messa. Un piatto già diviso si può
+ * dividere di nuovo solo dopo averne giocato tutte le mani.
+ */
+export function maxSplitHands(s: GameState): number {
+  if (!canPlay(s) || s.split || s.baseBetCents <= 0 || isPotClean(s)) return 0;
+  const max = Math.min(MAX_SPLIT_HANDS, Math.floor(s.potCents / s.baseBetCents));
+  return max >= 2 ? max : 0;
+}
+
+/** I soldi non si creano né si distruggono: somma dei saldi + soldi sul tavolo deve fare sempre 0. */
 export function moneyInvariant(s: GameState): number {
-  return s.players.reduce((a, p) => a + p.balanceCents, 0) + s.potCents;
+  return s.players.reduce((a, p) => a + p.balanceCents, 0) + potOnTable(s);
 }
 
 // --- Applicazione degli eventi ---------------------------------------------
@@ -73,6 +97,8 @@ export function moneyInvariant(s: GameState): number {
 interface Draft {
   state: GameState;
   deltas: Record<PlayerId, number>;
+  /** La parte di `deltas` che è messa (versata o restituita). */
+  ante: Record<PlayerId, number>;
 }
 
 function move(d: Draft, playerId: PlayerId, cents: number) {
@@ -81,15 +107,44 @@ function move(d: Draft, playerId: PlayerId, cents: number) {
   d.deltas[playerId] = (d.deltas[playerId] ?? 0) + cents;
 }
 
-/** Il mazzo passa al prossimo attivo, che versa la messa. */
+/** Un movimento di messa: come `move`, ma resta segnato a parte per calcolare il netto. */
+function moveAnte(d: Draft, playerId: PlayerId, cents: number) {
+  move(d, playerId, cents);
+  d.ante[playerId] = (d.ante[playerId] ?? 0) + cents;
+}
+
+/** Una bestia va nel piatto: in quello della mano o, se il piatto è diviso, in quello che si forma per dopo. */
+function addBestiaToPot(s: GameState, cents: number) {
+  if (s.split) s.split.nextPotCents += cents;
+  else s.potCents += cents;
+}
+
+/**
+ * Il mazzo passa al prossimo attivo, che versa la messa nel piatto della mano che si gioca
+ * (anche con il piatto diviso: la mano in corso sale come un piatto normale).
+ */
 function rotateDealerAndAnte(d: Draft) {
   const s = d.state;
   s.dealerId = nextActiveAfter(s, s.dealerId);
   if (s.dealerId) {
-    move(d, s.dealerId, -s.baseBetCents);
+    moveAnte(d, s.dealerId, -s.baseBetCents);
     s.potCents += s.baseBetCents;
   }
 }
+
+/** Finita una mano del piatto diviso si gioca la prossima; finite tutte, il piatto che si è formato. */
+function nextSplitHand(s: GameState) {
+  const sp = s.split!;
+  sp.current += 1;
+  if (sp.current < sp.hands.length) {
+    s.potCents = sp.hands[sp.current];
+  } else {
+    s.potCents = sp.nextPotCents;
+    s.split = null;
+  }
+}
+
+const copySplit = (sp: PotSplit | null | undefined): PotSplit | null => (sp ? { ...sp, hands: [...sp.hands] } : null);
 
 function requireInProgress(s: GameState) {
   if (s.status === "not_started") throw new EngineError("NOT_STARTED", "La partita non è iniziata.");
@@ -192,6 +247,7 @@ function cloneState(s: GameState): GameState {
   return {
     ...s,
     rules: { ...s.rules },
+    split: copySplit(s.split),
     players: s.players.map((p) => ({ ...p, stats: { ...p.stats } })),
   };
 }
@@ -201,7 +257,7 @@ function cloneState(s: GameState): GameState {
  * Lancia `EngineError` se l'evento non è valido.
  */
 export function applyEvent(prev: GameState, event: GameEvent): { state: GameState; outcome: EventOutcome } {
-  const d: Draft = { state: cloneState(prev), deltas: {} };
+  const d: Draft = { state: cloneState(prev), deltas: {}, ante: {} };
   const s = d.state;
   const potBefore = prev.potCents;
   const dealerBefore = prev.dealerId;
@@ -262,7 +318,7 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       // Il primo giocatore al tavolo fa il mazziere e versa la messa.
       if (s.dealerId === null) {
         s.dealerId = event.playerId;
-        move(d, event.playerId, -s.baseBetCents);
+        moveAnte(d, event.playerId, -s.baseBetCents);
         s.potCents += s.baseBetCents;
       }
       break;
@@ -277,7 +333,7 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
         // Il mazziere esce prima di giocare: gli si restituisce la messa
         // e il mazzo passa al prossimo, che versa la sua.
         if (s.potCents >= s.baseBetCents) {
-          move(d, p.id, s.baseBetCents);
+          moveAnte(d, p.id, s.baseBetCents);
           s.potCents -= s.baseBetCents;
         }
         rotateDealerAndAnte(d);
@@ -298,7 +354,7 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       const wasDealer = s.dealerId === p.id;
       if (wasDealer && s.potCents >= s.baseBetCents) {
         // il mazziere riprende la sua messa
-        move(d, p.id, s.baseBetCents);
+        moveAnte(d, p.id, s.baseBetCents);
         s.potCents -= s.baseBetCents;
       }
       if (p.balanceCents !== 0) {
@@ -308,10 +364,11 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       const next = wasDealer ? nextActiveAfter(s, p.id) : s.dealerId;
       s.players.splice(s.players.indexOf(p), 1);
       delete d.deltas[p.id];
+      delete d.ante[p.id];
       if (wasDealer) {
         s.dealerId = next;
         if (next) {
-          move(d, next, -s.baseBetCents);
+          moveAnte(d, next, -s.baseBetCents);
           s.potCents += s.baseBetCents;
         }
       }
@@ -335,7 +392,7 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       validateBet(event.baseBetCents);
       const diff = event.baseBetCents - s.baseBetCents;
       if (s.potCents === s.baseBetCents && s.dealerId && s.potCents > 0) {
-        move(d, s.dealerId, -diff);
+        moveAnte(d, s.dealerId, -diff);
         s.potCents = event.baseBetCents;
       }
       s.baseBetCents = event.baseBetCents;
@@ -359,9 +416,10 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       }
       if (s.potCents <= 0 || !s.dealerId) throw new EngineError("EMPTY_POT", "Il piatto è vuoto.");
       // il mazziere va in bestia: paga quanto c'è nel piatto, che resta lì e raddoppia
+      // (con il piatto diviso la sua bestia va nel piatto che si forma per dopo)
       const dealer = findPlayer(s, s.dealerId)!;
       move(d, dealer.id, -s.potCents);
-      s.potCents *= 2;
+      addBestiaToPot(s, s.potCents);
       dealer.stats.bestie += 1;
       s.misdeals = (s.misdeals ?? 0) + 1;
       rotateDealerAndAnte(d);
@@ -388,9 +446,33 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       }
       for (const g of event.losers) for (const id of g) findPlayer(s, id)!.stats.bestie += 1;
 
-      s.potCents = collected;
+      // il piatto della mano è andato ai vincitori; le bestie formano il prossimo
+      s.potCents = 0;
+      addBestiaToPot(s, collected);
       s.handsPlayed += 1;
+      if (s.split) nextSplitHand(s);
       rotateDealerAndAnte(d);
+      break;
+    }
+
+    case "pot_split": {
+      requireInProgress(s);
+      if (!canPlay(s)) {
+        throw new EngineError("NOT_ENOUGH_PLAYERS", `Servono almeno ${s.rules.minPlayers} giocatori.`);
+      }
+      if (s.split) {
+        throw new EngineError("INVALID_SPLIT", "Il piatto è già diviso: prima si giocano tutte le sue mani.");
+      }
+      const max = maxSplitHands(s);
+      if (max === 0) {
+        throw new EngineError("INVALID_SPLIT", "Il piatto è troppo basso per dividerlo: ogni mano deve valere almeno la messa.");
+      }
+      if (!Number.isInteger(event.hands) || event.hands < 2 || event.hands > max) {
+        throw new EngineError("INVALID_SPLIT", `Il piatto si può dividere in 2–${max} mani.`);
+      }
+      const hands = splitEvenly(s.potCents, event.hands);
+      s.split = { hands, current: 0, nextPotCents: 0 };
+      s.potCents = hands[0];
       break;
     }
 
@@ -399,7 +481,7 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       requireCleanPot(s, "terminare la partita");
       // La messa del mazziere torna a lui.
       if (s.potCents > 0 && s.dealerId) {
-        move(d, s.dealerId, s.potCents);
+        moveAnte(d, s.dealerId, s.potCents);
         s.potCents = 0;
       }
       s.status = "ended";
@@ -411,8 +493,32 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
 
   return {
     state: s,
-    outcome: { deltas: d.deltas, potBefore, potAfter: s.potCents, dealerBefore, dealerAfter: s.dealerId },
+    outcome: {
+      deltas: d.deltas,
+      ante: d.ante,
+      net: Object.fromEntries(Object.entries(d.deltas).map(([id, c]) => [id, c - (d.ante[id] ?? 0)])),
+      betCents: s.baseBetCents,
+      potBefore,
+      potAfter: s.potCents,
+      dealerBefore,
+      dealerAfter: s.dealerId,
+      splitBefore: copySplit(prev.split),
+      splitAfter: copySplit(s.split),
+    },
   };
+}
+
+/**
+ * Come `applyEvent`, ma non lancia: restituisce null se l'evento non è valido.
+ * Serve per le anteprime ("il piatto sale a…") senza rifare i conti fuori dal motore.
+ */
+export function previewEvent(state: GameState, event: GameEvent): { state: GameState; outcome: EventOutcome } | null {
+  try {
+    return applyEvent(state, event);
+  } catch (e) {
+    if (e instanceof EngineError) return null;
+    throw e;
+  }
 }
 
 /** Rigioca una sequenza di eventi. Lancia l'errore del primo evento non valido. */

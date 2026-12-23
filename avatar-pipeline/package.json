@@ -7,7 +7,8 @@
     "build": "node build.mjs",
     "rebuild": "node build.mjs --force",
     "preview": "node preview.mjs",
-    "export": "node export.mjs"
+    "export": "node export.mjs",
+    "special": "node special.mjs"
   },
   "dependencies": {
     "sharp": "0.33.5"

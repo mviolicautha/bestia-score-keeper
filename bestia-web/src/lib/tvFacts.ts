@@ -1,4 +1,4 @@
-import type { GameState, HistoryEntry, PlayerId } from "@/engine";
+import { potOnTable, type GameState, type HistoryEntry, type PlayerId } from "@/engine";
 import { money } from "@/lib/report";
 import { analyzeNight } from "@/lib/stats";
 
@@ -75,7 +75,6 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
 
   const form: Record<PlayerId, LiveForm> = {};
   const seated = new Set<PlayerId>();
-  let curBet = 0;
   let hand = 0;
   let richest: { pot: number; hand: number; winners: PlayerId[] } | null = null;
   let turnover = 0;
@@ -90,7 +89,6 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
     const e = h.event;
     const at = Date.parse(times[h.index] ?? "");
     if (Number.isFinite(at)) lastAt = at;
-    if (e.type === "game_started" || e.type === "bet_changed") curBet = e.baseBetCents;
     if (e.type === "player_added") {
       seated.add(e.playerId);
       form[e.playerId] ??= { streak: 0, dry: 0 };
@@ -103,9 +101,9 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
 
     hand++;
     if (firstHandAt === null && Number.isFinite(at)) firstHandAt = at;
-    // senza la messa del nuovo mazziere: conta solo quello che ha vinto o pagato nella mano
-    const net = (id: PlayerId) => (h.outcome.deltas[id] ?? 0) + (id === h.outcome.dealerAfter ? curBet : 0);
-    const winners = Object.keys(h.outcome.deltas).filter((id) => net(id) > 0);
+    // il netto, senza la messa del nuovo mazziere: conta solo quello che ha vinto o pagato nella mano
+    const net = (id: PlayerId) => h.outcome.net[id] ?? 0;
+    const winners = Object.keys(h.outcome.net).filter((id) => net(id) > 0);
     turnover += h.outcome.potBefore;
     if (!richest || h.outcome.potBefore > richest.pot) richest = { pot: h.outcome.potBefore, hand, winners };
 
@@ -244,9 +242,10 @@ export function tvFacts(state: GameState, history: HistoryEntry[], times: string
     facts.push({ id: "passate", emoji: "🙈", title: "Coraggio, eh", headline: plural(state.handsPassed, "mano passata", "mani passate"), detail: "nessuno se l'è sentita di giocare", tone: "plain" });
   }
 
-  // 🍹 il piatto adesso, in spritz
-  if (state.status !== "ended" && state.potCents >= 300) {
-    facts.push({ id: "piatto", emoji: "🍹", title: "Nel piatto adesso", headline: money(state.potCents), detail: `cioè circa ${inStuff(state.potCents)}`, tone: "gold" });
+  // 🍹 il piatto adesso, in spritz (con il piatto diviso: tutti i soldi sul tavolo)
+  const onTable = potOnTable(state);
+  if (state.status !== "ended" && onTable >= 300) {
+    facts.push({ id: "piatto", emoji: "🍹", title: "Nel piatto adesso", headline: money(onTable), detail: `cioè circa ${inStuff(onTable)}`, tone: "gold" });
   }
 
   // 💸 giro d'affari

@@ -59,6 +59,13 @@ export type GameEvent =
    * va in bestia e paga l'intero piatto, diviso tra i suoi membri.
    */
   | { type: "hand_played"; winners: WinnerGroup[]; losers: PlayerId[][] }
+  /**
+   * Il master divide un piatto alto in più mani uguali (es. 70 € in due mani da 35 €), così
+   * la bestia fa meno paura e gioca più gente. Le mani si giocano una dopo l'altra e ognuna
+   * sale con le messe come un piatto normale (mano passata compresa); le bestie versate nel
+   * frattempo formano il piatto successivo, che a sua volta si potrà dividere.
+   */
+  | { type: "pot_split"; hands: number }
   | { type: "game_ended" };
 
 export type GameEventType = GameEvent["type"];
@@ -84,11 +91,27 @@ export interface PlayerState {
 
 export type GameStatus = "not_started" | "in_progress" | "ended";
 
+/** Massimo numero di mani in cui si può dividere un piatto. */
+export const MAX_SPLIT_HANDS = 5;
+
+/** Un piatto diviso in più mani (vedi l'evento `pot_split`). */
+export interface PotSplit {
+  /** Importi delle mani in cui è stato diviso il piatto, in ordine di gioco (prima delle messe). */
+  hands: number[];
+  /** Indice della mano che si sta giocando (0 = la prima). */
+  current: number;
+  /** Il piatto che si forma per dopo: le bestie (anche per carte date male) delle mani divise. */
+  nextPotCents: number;
+}
+
 export interface GameState {
   status: GameStatus;
   rules: GameRules;
   baseBetCents: number;
+  /** Il piatto della mano che si gioca (con il piatto diviso: solo la mano in corso). */
   potCents: number;
+  /** Piatto diviso in più mani, o null se si gioca un piatto unico. */
+  split: PotSplit | null;
   dealerId: PlayerId | null;
   /** Ordine dei posti al tavolo (anche chi è uscito resta, con active=false). */
   players: PlayerState[];
@@ -101,12 +124,24 @@ export interface GameState {
 
 /** Effetto di un evento: utile per cronologia, grafici e vista TV. */
 export interface EventOutcome {
-  /** Variazione del saldo per ogni giocatore toccato dall'evento. */
+  /** Variazione del saldo per ogni giocatore toccato dall'evento (messa compresa). */
   deltas: Record<PlayerId, number>;
+  /**
+   * La parte di `deltas` che è messa: negativa per chi la versa (il nuovo mazziere),
+   * positiva per chi se la riprende (il mazziere che esce, o a fine partita).
+   */
+  ante: Record<PlayerId, number>;
+  /** Netto dell'evento: `deltas` senza la messa. È quanto si è vinto o pagato nella mano. */
+  net: Record<PlayerId, number>;
+  /** La messa in vigore dopo l'evento (con `bet_changed`: quella nuova). */
+  betCents: number;
   potBefore: number;
   potAfter: number;
   dealerBefore: PlayerId | null;
   dealerAfter: PlayerId | null;
+  /** Il piatto diviso prima e dopo l'evento (null se non era diviso). */
+  splitBefore?: PotSplit | null;
+  splitAfter?: PotSplit | null;
 }
 
 export interface HistoryEntry {
@@ -134,7 +169,8 @@ export type EngineErrorCode =
   | "NOT_ENOUGH_PLAYERS"
   | "EMPTY_POT"
   | "INVALID_WINNERS"
-  | "INVALID_LOSERS";
+  | "INVALID_LOSERS"
+  | "INVALID_SPLIT";
 
 export class EngineError extends Error {
   constructor(

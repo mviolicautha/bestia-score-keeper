@@ -4,10 +4,11 @@
  */
 import type { AnchorHTMLAttributes, ImgHTMLAttributes } from "react";
 
-export const route = { id: "", code: "", pushed: [] as string[] };
+export const route = { id: "", code: "", path: "/", pushed: [] as string[] };
 
 export const navigationMock = {
   useParams: () => ({ id: route.id, code: route.code }),
+  usePathname: () => route.path,
   useRouter: () => ({ push: (href: string) => route.pushed.push(href), replace: (href: string) => route.pushed.push(href) }),
 };
 

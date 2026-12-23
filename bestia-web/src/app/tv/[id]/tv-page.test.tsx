@@ -84,6 +84,19 @@ describe("vista TV", () => {
     expect(await screen.findByText(/non trovata/)).toBeInTheDocument();
   });
 
+  it("chi vince e diventa mazziere: sopra il posto la vincita netta, come nella scenetta", async () => {
+    const { id, repo } = await seed();
+    render(<TvPage />);
+    await screen.findByText("Fa le carte Anna", { exact: false });
+    // vince Bruno, che è anche il prossimo mazziere: +0,30 di vincita, -0,30 di messa
+    await act(() =>
+      repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p1"], tricks: 3 }], losers: [["p3"]] }, "in_progress"),
+    );
+    const flashes = [...document.querySelectorAll(".animate-seat-flash")].map((el) => norm(el.textContent));
+    expect(flashes).toContain("+0,30 €");
+    expect(flashes).toContain("-0,30 €");
+  });
+
   it("una bestia appena giocata compare a tutto schermo; all'apertura le mani vecchie no", async () => {
     const { id, repo } = await seed();
     await repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p2"], tricks: 3 }], losers: [] }, "in_progress");
@@ -93,7 +106,32 @@ describe("vista TV", () => {
     await act(() => repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p0"], tricks: 3 }], losers: [["p3"]] }, "in_progress"));
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("BESTIA!");
-    expect(norm(status.textContent)).toContain("Dario paga 0,30 €");
+    // niente conti a schermo: chi ci è andato e la presa in giro
+    expect(norm(status.textContent)).toContain("Dario");
+    expect(norm(status.textContent)).not.toContain("paga");
+    expect(status.textContent).toMatch(/“.*Dario.*”/);
+  });
+
+  it("piatto diviso: annuncio a tutto schermo e mano in corso sul tavolo", async () => {
+    const { id, repo } = await seed();
+    // due bestie: piatto 0,90 €, poi diviso in due mani da 0,45 €
+    await repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p0"], tricks: 3 }], losers: [["p1"], ["p2"]] }, "in_progress");
+    render(<TvPage />);
+    await screen.findByText("Fa le carte", { exact: false });
+    await act(() => repo.appendEvent(id, { type: "pot_split", hands: 2 }, "in_progress"));
+    const status = await screen.findByRole("status");
+    expect(norm(status.textContent)).toContain("Piatto diviso: 2 mani da 0,45 €");
+    expect(norm(document.body.textContent)).toContain("Mano 1/2 · dopo 0,00 €");
+    expect(screen.getByLabelText(/mano 1 di 2 del piatto diviso/)).toBeInTheDocument();
+
+    // prima mano: Dario va in bestia; la seconda sale con la messa di Carla
+    await act(() => repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p4"], tricks: 3 }], losers: [["p3"]] }, "in_progress"));
+    expect(norm(document.body.textContent)).toContain("Mano 2/2 · dopo 0,45 €");
+    expect(screen.getByText(/Mano 1 di 2 da 0,45/)).toBeInTheDocument();
+
+    // seconda mano: la divisione finisce e il tavolo torna al piatto unico
+    await act(() => repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p4"], tricks: 3 }], losers: [] }, "in_progress"));
+    expect(norm(document.body.textContent)).not.toContain("Mano 2/2");
   });
 
   it("i suoni partono spenti, con il pulsante per attivarli", async () => {

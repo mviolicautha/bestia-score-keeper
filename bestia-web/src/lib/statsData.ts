@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { replay, type GameEvent, type PlayerId } from "@/engine";
 import { HistoryService } from "./history";
 import type { CareerGame } from "./stats";
+import type { GroupNight } from "./groupStats";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "./supabase";
 
 /**
@@ -101,6 +102,34 @@ export class StatsService {
       games.push({ gameId: h.gameId, title: h.title, endedAt: h.endedAt, state, history: hist, me, keyOf });
     }
     return games;
+  }
+
+  /** Le serate terminate di una compagnia, rigiocate (quelle con eventi rovinati si saltano). */
+  async groupNights(games: { id: string; title: string; updatedAt: string }[]): Promise<GroupNight[]> {
+    await this.user();
+    if (games.length === 0) return [];
+    const ids = games.map((g) => g.id);
+    const memberOf: Record<string, Record<PlayerId, string>> = {};
+    const [events] = await Promise.all([
+      this.events(ids),
+      ...chunks(ids).map(async (part) => {
+        const { data } = await this.sb.from("game_players").select("game_id, player_id, member_id").in("game_id", part);
+        for (const r of (data ?? []) as { game_id: string; player_id: string; member_id: string | null }[])
+          if (r.member_id) (memberOf[r.game_id] ??= {})[r.player_id] = r.member_id;
+      }),
+    ]);
+    const out: GroupNight[] = [];
+    for (const g of games) {
+      const list = events[g.id];
+      if (!list?.length) continue;
+      try {
+        const { state, history } = replay(list);
+        out.push({ gameId: g.id, title: g.title, endedAt: g.updatedAt, state, history, memberOf: memberOf[g.id] ?? {} });
+      } catch {
+        // partita con eventi rovinati: la si salta
+      }
+    }
+    return out;
   }
 
   /** Giocatori di una partita (player_id → member_id) e la partita rigiocata, per i soprannomi in compagnia. */

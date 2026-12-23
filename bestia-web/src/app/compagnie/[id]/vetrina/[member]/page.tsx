@@ -1,14 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronLeft, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { BackLink } from "@/components/nav";
 import { GROUPS } from "@/lib/achievements";
 import { getGroups, type GroupMember } from "@/lib/groups";
 import { getShowcase, rarityLabel, type Showcase } from "@/lib/showcase";
 import { useAccount } from "@/lib/useAccount";
 import { AccountRequired, MemberFace, messageOf } from "@/components/groupUi";
+import { Character, CROPS } from "@/components/Character";
+import { hasLook } from "@/lib/avatar/catalog";
+import { withSpecial } from "@/lib/avatar/special";
 
 /** Vetrina degli obiettivi di un membro: i più rari in alto, con quanti nella compagnia li hanno. */
 export default function ShowcasePage() {
@@ -35,9 +38,7 @@ export default function ShowcasePage() {
   }, [registered, load]);
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Link href={`/compagnie/${id}`} className="-ml-2 mb-4 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm text-white/60 hover:bg-white/10">
-        <ChevronLeft size={18} /> Compagnia
-      </Link>
+      <BackLink fallback={`/compagnie/${id}`} />
       {account !== undefined && !registered ? (
         <AccountRequired next={`/compagnie/${id}/vetrina/${member}`} />
       ) : error ? (
@@ -55,16 +56,30 @@ function Board({ showcase: s, member }: { showcase: Showcase; member: GroupMembe
   const isMe = !!member?.isMe;
   const top = s.achievements.slice(0, 3);
   const label = (owners: number) => rarityLabel(owners, s.members, s.name, isMe);
+  const look = withSpecial(s.name, member?.character);
+  const character = hasLook(look) ? look : null;
+  const subtitle = member?.username ? `@${member.username}` : s.hasAccount ? "" : "Ospite, senza account";
 
   return (
     <>
-      <header className="flex items-center gap-4">
-        <MemberFace name={s.name} character={member?.character ?? null} size="lg" />
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-3xl font-black">{s.name}</h1>
-          <p className="text-sm text-white/50">{member?.username ? `@${member.username}` : s.hasAccount ? "" : "Ospite, senza account"}</p>
-        </div>
-      </header>
+      {character ? (
+        <header className="flex flex-col items-center text-center">
+          {/* In grande e senza tagli (cappelli e sfondi compresi): così l'outfit si vede tutto. */}
+          <div className="w-full max-w-xs overflow-hidden rounded-[2rem] bg-gradient-to-b from-night-600 to-night-900 ring-1 ring-white/10">
+            <Character config={character} crop={CROPS.full} label={`Personaggio di ${s.name}`} />
+          </div>
+          <h1 className="mt-4 max-w-full truncate text-3xl font-black">{s.name}</h1>
+          {subtitle && <p className="text-sm text-white/50">{subtitle}</p>}
+        </header>
+      ) : (
+        <header className="flex items-center gap-4">
+          <MemberFace name={s.name} character={null} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-3xl font-black">{s.name}</h1>
+            {subtitle && <p className="text-sm text-white/50">{subtitle}</p>}
+          </div>
+        </header>
+      )}
 
       {!s.hasAccount ? (
         <p className="mt-6 rounded-2xl bg-night-800 p-4 text-sm text-white/60 ring-1 ring-white/5">Gli obiettivi si collezionano con un account: gli ospiti non hanno la vetrina.</p>

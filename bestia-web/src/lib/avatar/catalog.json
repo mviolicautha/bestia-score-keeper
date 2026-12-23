@@ -111,6 +111,42 @@
   ],
   "items": [
     {
+      "id": "back_67",
+      "category": "back",
+      "label": "6 7",
+      "src": "/avatars/back/back_67.webp",
+      "box": [
+        0.047,
+        0.201,
+        0.949,
+        0.719
+      ]
+    },
+    {
+      "id": "back_albero_secco",
+      "category": "back",
+      "label": "Albero spoglio",
+      "src": "/avatars/back/back_albero_secco.webp",
+      "box": [
+        0,
+        0.061,
+        0.926,
+        1
+      ]
+    },
+    {
+      "id": "back_angeli",
+      "category": "back",
+      "label": "Coro di angeli",
+      "src": "/avatars/back/back_angeli.webp",
+      "box": [
+        0,
+        0.078,
+        1,
+        1
+      ]
+    },
+    {
       "id": "back_angry_girls",
       "category": "back",
       "label": "Ragazze arrabbiate",
@@ -132,6 +168,66 @@
         0.012,
         0.975,
         0.998
+      ]
+    },
+    {
+      "id": "back_banca_del_seme",
+      "category": "back",
+      "label": "Banca del Seme",
+      "src": "/avatars/back/back_banca_del_seme.webp",
+      "box": [
+        0,
+        0.08,
+        0.807,
+        0.996
+      ]
+    },
+    {
+      "id": "back_bara",
+      "category": "back",
+      "label": "Bara aperta",
+      "src": "/avatars/back/back_bara.webp",
+      "box": [
+        0.059,
+        0.039,
+        0.965,
+        1
+      ]
+    },
+    {
+      "id": "back_bilancia",
+      "category": "back",
+      "label": "Bilancia",
+      "src": "/avatars/back/back_bilancia.webp",
+      "box": [
+        0.023,
+        0.027,
+        0.977,
+        0.967
+      ]
+    },
+    {
+      "id": "back_casa_fuoco",
+      "category": "back",
+      "label": "Casa in fiamme",
+      "src": "/avatars/back/back_casa_fuoco.webp",
+      "box": [
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "back_cinghiale",
+      "category": "back",
+      "label": "Cinghiale gigante",
+      "src": "/avatars/back/back_cinghiale.webp",
+      "box": [
+        0,
+        0,
+        1,
+        1
       ]
     },
     {
@@ -171,6 +267,30 @@
       ]
     },
     {
+      "id": "back_elfi",
+      "category": "back",
+      "label": "Elfi",
+      "src": "/avatars/back/back_elfi.webp",
+      "box": [
+        0,
+        0.111,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "back_esattori",
+      "category": "back",
+      "label": "Esattori delle tasse",
+      "src": "/avatars/back/back_esattori.webp",
+      "box": [
+        0,
+        0.113,
+        1,
+        1
+      ]
+    },
+    {
       "id": "back_fairy_wings",
       "category": "back",
       "label": "Ali di fata",
@@ -183,6 +303,30 @@
       ]
     },
     {
+      "id": "back_fenice",
+      "category": "back",
+      "label": "Ali di fenice",
+      "src": "/avatars/back/back_fenice.webp",
+      "box": [
+        0.031,
+        0.064,
+        0.967,
+        1
+      ]
+    },
+    {
+      "id": "back_flebo",
+      "category": "back",
+      "label": "Flebo di Ludopatina",
+      "src": "/avatars/back/back_flebo.webp",
+      "box": [
+        0,
+        0.123,
+        0.809,
+        1
+      ]
+    },
+    {
       "id": "back_gabrosa",
       "category": "back",
       "label": "Gabrosa",
@@ -191,6 +335,30 @@
         0.199,
         0.162,
         0.941,
+        1
+      ]
+    },
+    {
+      "id": "back_generale",
+      "category": "back",
+      "label": "Il Generale",
+      "src": "/avatars/back/back_generale.webp",
+      "box": [
+        0.021,
+        0.104,
+        0.809,
+        1
+      ]
+    },
+    {
+      "id": "back_ghigliottina",
+      "category": "back",
+      "label": "Ghigliottina",
+      "src": "/avatars/back/back_ghigliottina.webp",
+      "box": [
+        0.193,
+        0.035,
+        0.809,
         1
       ]
     },
@@ -231,6 +399,102 @@
       ]
     },
     {
+      "id": "back_meteorite",
+      "category": "back",
+      "label": "Meteorite",
+      "src": "/avatars/back/back_meteorite.webp",
+      "box": [
+        0.195,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "back_miniera",
+      "category": "back",
+      "label": "Miniera",
+      "src": "/avatars/back/back_miniera.webp",
+      "box": [
+        0,
+        0.041,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "back_nave_pirata",
+      "category": "back",
+      "label": "Nave pirata",
+      "src": "/avatars/back/back_nave_pirata.webp",
+      "box": [
+        0,
+        0,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "back_nuvola_speedy",
+      "category": "back",
+      "label": "Nuvola Speedy",
+      "src": "/avatars/back/back_nuvola_speedy.webp",
+      "box": [
+        0.043,
+        0.164,
+        0.963,
+        0.682
+      ]
+    },
+    {
+      "id": "back_plotone",
+      "category": "back",
+      "label": "Plotone d'esecuzione",
+      "src": "/avatars/back/back_plotone.webp",
+      "box": [
+        0,
+        0.23,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "back_presidente",
+      "category": "back",
+      "label": "Il Presidente",
+      "src": "/avatars/back/back_presidente.webp",
+      "box": [
+        0.193,
+        0.156,
+        0.979,
+        1
+      ]
+    },
+    {
+      "id": "back_ragazza",
+      "category": "back",
+      "label": "La ragazza che fissa",
+      "src": "/avatars/back/back_ragazza.webp",
+      "box": [
+        0.436,
+        0.217,
+        0.924,
+        1
+      ]
+    },
+    {
+      "id": "back_slender",
+      "category": "back",
+      "label": "Uomo alto",
+      "src": "/avatars/back/back_slender.webp",
+      "box": [
+        0.193,
+        0.104,
+        0.863,
+        1
+      ]
+    },
+    {
       "id": "back_smooth",
       "category": "back",
       "label": "Liscio",
@@ -239,6 +503,30 @@
         0.041,
         0.014,
         0.959,
+        1
+      ]
+    },
+    {
+      "id": "back_squalo",
+      "category": "back",
+      "label": "Attacco di squalo",
+      "src": "/avatars/back/back_squalo.webp",
+      "box": [
+        0,
+        0,
+        1,
+        0.998
+      ]
+    },
+    {
+      "id": "back_vulcano",
+      "category": "back",
+      "label": "Vulcano",
+      "src": "/avatars/back/back_vulcano.webp",
+      "box": [
+        0,
+        0,
+        1,
         1
       ]
     },
@@ -255,6 +543,30 @@
       ]
     },
     {
+      "id": "outfit_67",
+      "category": "outfit",
+      "label": "Maglia 67",
+      "src": "/avatars/outfit/outfit_67.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.805,
+        1
+      ]
+    },
+    {
+      "id": "outfit_albero_natale",
+      "category": "outfit",
+      "label": "Albero di Natale",
+      "src": "/avatars/outfit/outfit_albero_natale.webp",
+      "box": [
+        0.107,
+        0.479,
+        0.889,
+        1
+      ]
+    },
+    {
       "id": "outfit_apron_abs",
       "category": "outfit",
       "label": "Grembiule addominali",
@@ -263,6 +575,30 @@
         0.195,
         0.479,
         0.805,
+        1
+      ]
+    },
+    {
+      "id": "outfit_arcobaleno",
+      "category": "outfit",
+      "label": "Maglia arcobaleno",
+      "src": "/avatars/outfit/outfit_arcobaleno.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_bancomat",
+      "category": "outfit",
+      "label": "Maglia Il Bancomat",
+      "src": "/avatars/outfit/outfit_bancomat.webp",
+      "box": [
+        0.193,
+        0.479,
+        0.807,
         1
       ]
     },
@@ -291,6 +627,18 @@
       ]
     },
     {
+      "id": "outfit_boia",
+      "category": "outfit",
+      "label": "Casacca del boia",
+      "src": "/avatars/outfit/outfit_boia.webp",
+      "box": [
+        0.166,
+        0.479,
+        0.828,
+        1
+      ]
+    },
+    {
       "id": "outfit_bomber",
       "category": "outfit",
       "label": "Bomber",
@@ -299,6 +647,54 @@
         0.16,
         0.479,
         0.84,
+        1
+      ]
+    },
+    {
+      "id": "outfit_bretelle",
+      "category": "outfit",
+      "label": "Bretelle e papillon",
+      "src": "/avatars/outfit/outfit_bretelle.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.805,
+        1
+      ]
+    },
+    {
+      "id": "outfit_cameriere",
+      "category": "outfit",
+      "label": "Cameriere",
+      "src": "/avatars/outfit/outfit_cameriere.webp",
+      "box": [
+        0.184,
+        0.479,
+        0.816,
+        1
+      ]
+    },
+    {
+      "id": "outfit_camice",
+      "category": "outfit",
+      "label": "Camice da scienziato",
+      "src": "/avatars/outfit/outfit_camice.webp",
+      "box": [
+        0.184,
+        0.479,
+        0.818,
+        1
+      ]
+    },
+    {
+      "id": "outfit_camicia_paisley",
+      "category": "outfit",
+      "label": "Camicia paisley",
+      "src": "/avatars/outfit/outfit_camicia_paisley.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
         1
       ]
     },
@@ -327,6 +723,18 @@
       ]
     },
     {
+      "id": "outfit_divisa",
+      "category": "outfit",
+      "label": "Divisa militare",
+      "src": "/avatars/outfit/outfit_divisa.webp",
+      "box": [
+        0.182,
+        0.479,
+        0.82,
+        1
+      ]
+    },
+    {
       "id": "outfit_esqueleto",
       "category": "outfit",
       "label": "Giacca scheletro",
@@ -335,6 +743,66 @@
         0.178,
         0.479,
         0.822,
+        1
+      ]
+    },
+    {
+      "id": "outfit_faccia",
+      "category": "outfit",
+      "label": "Maglia con la faccia",
+      "src": "/avatars/outfit/outfit_faccia.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_felpa_porcobrado",
+      "category": "outfit",
+      "label": "Felpa Porcobrado",
+      "src": "/avatars/outfit/outfit_felpa_porcobrado.webp",
+      "box": [
+        0.162,
+        0.479,
+        0.838,
+        1
+      ]
+    },
+    {
+      "id": "outfit_fiacopo_potter",
+      "category": "outfit",
+      "label": "Maglia Fiacopo Potter",
+      "src": "/avatars/outfit/outfit_fiacopo_potter.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.805,
+        1
+      ]
+    },
+    {
+      "id": "outfit_giudice",
+      "category": "outfit",
+      "label": "Giudice",
+      "src": "/avatars/outfit/outfit_giudice.webp",
+      "box": [
+        0.096,
+        0.479,
+        0.912,
+        1
+      ]
+    },
+    {
+      "id": "outfit_gob",
+      "category": "outfit",
+      "label": "Maglia G.O.B",
+      "src": "/avatars/outfit/outfit_gob.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
         1
       ]
     },
@@ -351,6 +819,30 @@
       ]
     },
     {
+      "id": "outfit_grembiule_kpmg",
+      "category": "outfit",
+      "label": "Grembiule KPMG",
+      "src": "/avatars/outfit/outfit_grembiule_kpmg.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_guardie",
+      "category": "outfit",
+      "label": "Maglia Guardie",
+      "src": "/avatars/outfit/outfit_guardie.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
       "id": "outfit_homeless",
       "category": "outfit",
       "label": "Maglia strappata",
@@ -363,6 +855,66 @@
       ]
     },
     {
+      "id": "outfit_lingua_di_dio",
+      "category": "outfit",
+      "label": "Maglia Lingua di Dio",
+      "src": "/avatars/outfit/outfit_lingua_di_dio.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.805,
+        1
+      ]
+    },
+    {
+      "id": "outfit_maglia_facce",
+      "category": "outfit",
+      "label": "Maglia con le facce",
+      "src": "/avatars/outfit/outfit_maglia_facce.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.805,
+        1
+      ]
+    },
+    {
+      "id": "outfit_maglione_elfo",
+      "category": "outfit",
+      "label": "Maglione di Natale blu",
+      "src": "/avatars/outfit/outfit_maglione_elfo.webp",
+      "box": [
+        0.18,
+        0.479,
+        0.82,
+        1
+      ]
+    },
+    {
+      "id": "outfit_maglione_rosso",
+      "category": "outfit",
+      "label": "Maglione di Natale rosso",
+      "src": "/avatars/outfit/outfit_maglione_rosso.webp",
+      "box": [
+        0.148,
+        0.479,
+        0.852,
+        1
+      ]
+    },
+    {
+      "id": "outfit_merendopoli",
+      "category": "outfit",
+      "label": "Maglia Merendopoli",
+      "src": "/avatars/outfit/outfit_merendopoli.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
       "id": "outfit_milo",
       "category": "outfit",
       "label": "Gilet patchwork",
@@ -371,6 +923,18 @@
         0.195,
         0.479,
         0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_misericordia",
+      "category": "outfit",
+      "label": "Divisa della Misericordia",
+      "src": "/avatars/outfit/outfit_misericordia.webp",
+      "box": [
+        0.168,
+        0.479,
+        0.834,
         1
       ]
     },
@@ -411,6 +975,18 @@
       ]
     },
     {
+      "id": "outfit_pippo_sowlo",
+      "category": "outfit",
+      "label": "Maglia Pippo Sowlo",
+      "src": "/avatars/outfit/outfit_pippo_sowlo.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
       "id": "outfit_polo_white",
       "category": "outfit",
       "label": "Polo",
@@ -423,6 +999,30 @@
       ]
     },
     {
+      "id": "outfit_posse",
+      "category": "outfit",
+      "label": "Maglia con foto",
+      "src": "/avatars/outfit/outfit_posse.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_psichedelica",
+      "category": "outfit",
+      "label": "Maglia psichedelica",
+      "src": "/avatars/outfit/outfit_psichedelica.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
       "id": "outfit_random",
       "category": "outfit",
       "label": "Camicia aperta",
@@ -431,6 +1031,42 @@
         0.172,
         0.479,
         0.828,
+        1
+      ]
+    },
+    {
+      "id": "outfit_salopette",
+      "category": "outfit",
+      "label": "Salopette",
+      "src": "/avatars/outfit/outfit_salopette.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_sindaco",
+      "category": "outfit",
+      "label": "Fascia da sindaco",
+      "src": "/avatars/outfit/outfit_sindaco.webp",
+      "box": [
+        0.186,
+        0.479,
+        0.816,
+        1
+      ]
+    },
+    {
+      "id": "outfit_sperm_donor",
+      "category": "outfit",
+      "label": "Top Sperm Donor",
+      "src": "/avatars/outfit/outfit_sperm_donor.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
         1
       ]
     },
@@ -471,6 +1107,30 @@
       ]
     },
     {
+      "id": "outfit_trap_jihad",
+      "category": "outfit",
+      "label": "Maglia Trap Jihad",
+      "src": "/avatars/outfit/outfit_trap_jihad.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_trony",
+      "category": "outfit",
+      "label": "Polo Trony",
+      "src": "/avatars/outfit/outfit_trony.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
       "id": "outfit_tshirt",
       "category": "outfit",
       "label": "Tutto sotto controllo",
@@ -507,6 +1167,18 @@
       ]
     },
     {
+      "id": "outfit_tuta_napoli",
+      "category": "outfit",
+      "label": "Tuta del Napoli",
+      "src": "/avatars/outfit/outfit_tuta_napoli.webp",
+      "box": [
+        0.178,
+        0.479,
+        0.824,
+        1
+      ]
+    },
+    {
       "id": "outfit_vest",
       "category": "outfit",
       "label": "Gilet",
@@ -515,6 +1187,42 @@
         0.195,
         0.479,
         0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_voglioso",
+      "category": "outfit",
+      "label": "Maglia Voglioso",
+      "src": "/avatars/outfit/outfit_voglioso.webp",
+      "box": [
+        0.168,
+        0.479,
+        0.83,
+        1
+      ]
+    },
+    {
+      "id": "outfit_zanzara",
+      "category": "outfit",
+      "label": "Maglia La Zanzara",
+      "src": "/avatars/outfit/outfit_zanzara.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.807,
+        1
+      ]
+    },
+    {
+      "id": "outfit_zanzara_caterino",
+      "category": "outfit",
+      "label": "Maglia Zanzara Caterino",
+      "src": "/avatars/outfit/outfit_zanzara_caterino.webp",
+      "box": [
+        0.195,
+        0.479,
+        0.805,
         1
       ]
     },
@@ -531,6 +1239,18 @@
       ]
     },
     {
+      "id": "facial_mascella_cyborg",
+      "category": "facial",
+      "label": "Mascella cyborg",
+      "src": "/avatars/facial/facial_mascella_cyborg.webp",
+      "box": [
+        0.365,
+        0.379,
+        0.635,
+        0.635
+      ]
+    },
+    {
       "id": "facial_mustache_big",
       "category": "facial",
       "label": "Baffoni",
@@ -540,6 +1260,42 @@
         0.475,
         0.6,
         0.547
+      ]
+    },
+    {
+      "id": "facial_pizzetto",
+      "category": "facial",
+      "label": "Baffi a manubrio e pizzetto",
+      "src": "/avatars/facial/facial_pizzetto.webp",
+      "box": [
+        0.377,
+        0.422,
+        0.623,
+        0.645
+      ]
+    },
+    {
+      "id": "facial_trucco_67",
+      "category": "facial",
+      "label": "Trucco 6 7",
+      "src": "/avatars/facial/facial_trucco_67.webp",
+      "box": [
+        0.395,
+        0.434,
+        0.613,
+        0.533
+      ]
+    },
+    {
+      "id": "facial_trucco_dvce",
+      "category": "facial",
+      "label": "Trucco DVCE",
+      "src": "/avatars/facial/facial_trucco_dvce.webp",
+      "box": [
+        0.389,
+        0.439,
+        0.613,
+        0.51
       ]
     },
     {
@@ -555,6 +1311,18 @@
       ]
     },
     {
+      "id": "mouth_broncio",
+      "category": "mouth",
+      "label": "Broncio",
+      "src": "/avatars/mouth/mouth_broncio.webp",
+      "box": [
+        0.387,
+        0.34,
+        0.611,
+        0.541
+      ]
+    },
+    {
       "id": "mouth_cigarette",
       "category": "mouth",
       "label": "Sigaretta",
@@ -567,6 +1335,102 @@
       ]
     },
     {
+      "id": "mouth_moneta",
+      "category": "mouth",
+      "label": "Moneta tra i denti",
+      "src": "/avatars/mouth/mouth_moneta.webp",
+      "box": [
+        0.449,
+        0.502,
+        0.563,
+        0.574
+      ]
+    },
+    {
+      "id": "mouth_panna",
+      "category": "mouth",
+      "label": "Baffi di panna",
+      "src": "/avatars/mouth/mouth_panna.webp",
+      "box": [
+        0.496,
+        0.496,
+        0.566,
+        0.58
+      ]
+    },
+    {
+      "id": "mouth_pipa",
+      "category": "mouth",
+      "label": "Pipa",
+      "src": "/avatars/mouth/mouth_pipa.webp",
+      "box": [
+        0.521,
+        0.504,
+        0.666,
+        0.611
+      ]
+    },
+    {
+      "id": "mouth_sdentato",
+      "category": "mouth",
+      "label": "Sorriso sdentato",
+      "src": "/avatars/mouth/mouth_sdentato.webp",
+      "box": [
+        0.428,
+        0.479,
+        0.564,
+        0.611
+      ]
+    },
+    {
+      "id": "mouth_sigaro",
+      "category": "mouth",
+      "label": "Sigaro",
+      "src": "/avatars/mouth/mouth_sigaro.webp",
+      "box": [
+        0.496,
+        0.498,
+        0.623,
+        0.588
+      ]
+    },
+    {
+      "id": "mouth_sorrisone",
+      "category": "mouth",
+      "label": "Sorrisone",
+      "src": "/avatars/mouth/mouth_sorrisone.webp",
+      "box": [
+        0.439,
+        0.502,
+        0.563,
+        0.607
+      ]
+    },
+    {
+      "id": "mouth_svapo",
+      "category": "mouth",
+      "label": "Sigaretta elettronica",
+      "src": "/avatars/mouth/mouth_svapo.webp",
+      "box": [
+        0.508,
+        0.508,
+        0.639,
+        0.621
+      ]
+    },
+    {
+      "id": "mouth_vampiro",
+      "category": "mouth",
+      "label": "Canini da vampiro",
+      "src": "/avatars/mouth/mouth_vampiro.webp",
+      "box": [
+        0.41,
+        0.348,
+        0.592,
+        0.559
+      ]
+    },
+    {
       "id": "hair_long",
       "category": "hair",
       "label": "Lunghi",
@@ -576,6 +1440,18 @@
         0.164,
         0.711,
         0.689
+      ]
+    },
+    {
+      "id": "hair_mossi",
+      "category": "hair",
+      "label": "Mossi",
+      "src": "/avatars/hair/hair_mossi/{color}.webp",
+      "box": [
+        0.322,
+        0.162,
+        0.676,
+        0.445
       ]
     },
     {
@@ -603,6 +1479,42 @@
       ]
     },
     {
+      "id": "hair_spettinati",
+      "category": "hair",
+      "label": "Spettinati",
+      "src": "/avatars/hair/hair_spettinati/{color}.webp",
+      "box": [
+        0.281,
+        0.072,
+        0.719,
+        0.441
+      ]
+    },
+    {
+      "id": "hair_super_saiyan",
+      "category": "hair",
+      "label": "Super Saiyan",
+      "src": "/avatars/hair/hair_super_saiyan/{color}.webp",
+      "box": [
+        0.275,
+        0.018,
+        0.732,
+        0.52
+      ]
+    },
+    {
+      "id": "hair_tirati_indietro",
+      "category": "hair",
+      "label": "Tirati indietro",
+      "src": "/avatars/hair/hair_tirati_indietro/{color}.webp",
+      "box": [
+        0.357,
+        0.207,
+        0.643,
+        0.432
+      ]
+    },
+    {
       "id": "hair_very_short",
       "category": "hair",
       "label": "Cortissimi",
@@ -612,6 +1524,18 @@
         0.213,
         0.635,
         0.43
+      ]
+    },
+    {
+      "id": "glasses_arcobaleno",
+      "category": "glasses",
+      "label": "Occhiali arcobaleno",
+      "src": "/avatars/glasses/glasses_arcobaleno.webp",
+      "box": [
+        0.367,
+        0.359,
+        0.633,
+        0.479
       ]
     },
     {
@@ -627,6 +1551,90 @@
       ]
     },
     {
+      "id": "glasses_aviatore_scuri",
+      "category": "glasses",
+      "label": "Aviatore scuri",
+      "src": "/avatars/glasses/glasses_aviatore_scuri.webp",
+      "box": [
+        0.369,
+        0.363,
+        0.629,
+        0.48
+      ]
+    },
+    {
+      "id": "glasses_benda_pirata",
+      "category": "glasses",
+      "label": "Benda da pirata",
+      "src": "/avatars/glasses/glasses_benda_pirata.webp",
+      "box": [
+        0.371,
+        0.264,
+        0.6,
+        0.5
+      ]
+    },
+    {
+      "id": "glasses_caramelle",
+      "category": "glasses",
+      "label": "Occhiali di caramelle",
+      "src": "/avatars/glasses/glasses_caramelle.webp",
+      "box": [
+        0.361,
+        0.354,
+        0.639,
+        0.484
+      ]
+    },
+    {
+      "id": "glasses_futuristici",
+      "category": "glasses",
+      "label": "Occhiali futuristici",
+      "src": "/avatars/glasses/glasses_futuristici.webp",
+      "box": [
+        0.359,
+        0.363,
+        0.641,
+        0.467
+      ]
+    },
+    {
+      "id": "glasses_maschera_sci",
+      "category": "glasses",
+      "label": "Maschera da sci",
+      "src": "/avatars/glasses/glasses_maschera_sci.webp",
+      "box": [
+        0.344,
+        0.318,
+        0.658,
+        0.494
+      ]
+    },
+    {
+      "id": "glasses_maschera_v",
+      "category": "glasses",
+      "label": "Maschera di V",
+      "src": "/avatars/glasses/glasses_maschera_v.webp",
+      "box": [
+        0.365,
+        0.295,
+        0.633,
+        0.609
+      ]
+    },
+    {
+      "id": "glasses_occhiali_sci",
+      "category": "glasses",
+      "label": "Occhiali da sci in fronte",
+      "src": "/avatars/glasses/glasses_occhiali_sci.webp",
+      "box": [
+        0.346,
+        0.178,
+        0.654,
+        0.393
+      ]
+    },
+    {
       "id": "glasses_orange",
       "category": "glasses",
       "label": "Tondi arancioni",
@@ -639,6 +1647,18 @@
       ]
     },
     {
+      "id": "glasses_rotti",
+      "category": "glasses",
+      "label": "Occhiali rotti",
+      "src": "/avatars/glasses/glasses_rotti.webp",
+      "box": [
+        0.357,
+        0.363,
+        0.645,
+        0.486
+      ]
+    },
+    {
       "id": "glasses_sun_black",
       "category": "glasses",
       "label": "Da sole",
@@ -648,6 +1668,18 @@
         0.363,
         0.631,
         0.473
+      ]
+    },
+    {
+      "id": "glasses_tondi",
+      "category": "glasses",
+      "label": "Occhiali tondi",
+      "src": "/avatars/glasses/glasses_tondi.webp",
+      "box": [
+        0.373,
+        0.363,
+        0.627,
+        0.477
       ]
     },
     {
@@ -689,6 +1721,19 @@
       "hairMask": "/avatars/hairmask/hat_bauli.png"
     },
     {
+      "id": "hat_berretto_porcobrado",
+      "category": "hat",
+      "label": "Berretto Porcobrado",
+      "src": "/avatars/hat/hat_berretto_porcobrado.webp",
+      "box": [
+        0.355,
+        0.143,
+        0.645,
+        0.404
+      ],
+      "hairMask": "/avatars/hairmask/hat_berretto_porcobrado.png"
+    },
+    {
       "id": "hat_cap_camo",
       "category": "hat",
       "label": "Cappellino mimetico",
@@ -715,6 +1760,45 @@
       "hairMask": "/avatars/hairmask/hat_cappello_gnomo.png"
     },
     {
+      "id": "hat_cappello_logoro",
+      "category": "hat",
+      "label": "Cappellino logoro",
+      "src": "/avatars/hat/hat_cappello_logoro.webp",
+      "box": [
+        0.363,
+        0.154,
+        0.635,
+        0.391
+      ],
+      "hairMask": "/avatars/hairmask/hat_cappello_logoro.png"
+    },
+    {
+      "id": "hat_cappello_magico",
+      "category": "hat",
+      "label": "Cappello magico",
+      "src": "/avatars/hat/hat_cappello_magico.webp",
+      "box": [
+        0.23,
+        0.025,
+        0.768,
+        0.473
+      ],
+      "hairMask": "/avatars/hairmask/hat_cappello_magico.png"
+    },
+    {
+      "id": "hat_cappuccio_boia",
+      "category": "hat",
+      "label": "Cappuccio del boia",
+      "src": "/avatars/hat/hat_cappuccio_boia.webp",
+      "box": [
+        0.254,
+        0.184,
+        0.746,
+        0.848
+      ],
+      "hairMask": "/avatars/hairmask/hat_cappuccio_boia.png"
+    },
+    {
       "id": "hat_carbon_helmet",
       "category": "hat",
       "label": "Casco in carbonio",
@@ -726,6 +1810,45 @@
         0.697
       ],
       "hairMask": "/avatars/hairmask/hat_carbon_helmet.png"
+    },
+    {
+      "id": "hat_casco_birra",
+      "category": "hat",
+      "label": "Casco della birra",
+      "src": "/avatars/hat/hat_casco_birra.webp",
+      "box": [
+        0.252,
+        0.113,
+        0.748,
+        0.611
+      ],
+      "hairMask": "/avatars/hairmask/hat_casco_birra.png"
+    },
+    {
+      "id": "hat_casco_sci",
+      "category": "hat",
+      "label": "Casco da sci",
+      "src": "/avatars/hat/hat_casco_sci.webp",
+      "box": [
+        0.332,
+        0.17,
+        0.67,
+        0.625
+      ],
+      "hairMask": "/avatars/hairmask/hat_casco_sci.png"
+    },
+    {
+      "id": "hat_cerchietto_67",
+      "category": "hat",
+      "label": "Cerchietto 6 7",
+      "src": "/avatars/hat/hat_cerchietto_67.webp",
+      "box": [
+        0.33,
+        0.068,
+        0.682,
+        0.402
+      ],
+      "hairMask": "/avatars/hairmask/hat_cerchietto_67.png"
     },
     {
       "id": "hat_chicken",
@@ -806,6 +1929,32 @@
         0.408
       ],
       "hairMask": "/avatars/hairmask/hat_d.png"
+    },
+    {
+      "id": "hat_elmo_cell",
+      "category": "hat",
+      "label": "Elmo di Cell",
+      "src": "/avatars/hat/hat_elmo_cell.webp",
+      "box": [
+        0.326,
+        0.023,
+        0.676,
+        0.605
+      ],
+      "hairMask": "/avatars/hairmask/hat_elmo_cell.png"
+    },
+    {
+      "id": "hat_elmo_freezer",
+      "category": "hat",
+      "label": "Elmo di Freezer",
+      "src": "/avatars/hat/hat_elmo_freezer.webp",
+      "box": [
+        0.238,
+        0.049,
+        0.762,
+        0.455
+      ],
+      "hairMask": "/avatars/hairmask/hat_elmo_freezer.png"
     },
     {
       "id": "hat_finanziere",
@@ -912,6 +2061,19 @@
         0.635
       ],
       "hairMask": "/avatars/hairmask/hat_military_helmet.png"
+    },
+    {
+      "id": "hat_minatore_bitcoin",
+      "category": "hat",
+      "label": "Casco da minatore di Bitcoin",
+      "src": "/avatars/hat/hat_minatore_bitcoin.webp",
+      "box": [
+        0.332,
+        0.129,
+        0.668,
+        0.396
+      ],
+      "hairMask": "/avatars/hairmask/hat_minatore_bitcoin.png"
     },
     {
       "id": "hat_muratozoo",
@@ -1034,6 +2196,20 @@
       "hidesHair": "top"
     },
     {
+      "id": "costume_dinosauro",
+      "category": "costume",
+      "label": "Dinosauro",
+      "src": "/avatars/costume/costume_dinosauro.webp",
+      "box": [
+        0.162,
+        0.092,
+        0.838,
+        1
+      ],
+      "hairMask": "/avatars/hairmask/costume_dinosauro.png",
+      "hidesHair": "all"
+    },
+    {
       "id": "costume_gnomo",
       "category": "costume",
       "label": "Folletto",
@@ -1104,6 +2280,18 @@
       "hidesHair": "top"
     },
     {
+      "id": "extra_ak47_oro",
+      "category": "extra",
+      "label": "AK-47 d'oro",
+      "src": "/avatars/extra/extra_ak47_oro.webp",
+      "box": [
+        0.059,
+        0.162,
+        0.93,
+        0.92
+      ]
+    },
+    {
       "id": "extra_black_scooter_poseidon",
       "category": "extra",
       "label": "Scooter",
@@ -1136,6 +2324,42 @@
         0.234,
         0.666,
         0.672,
+        0.998
+      ]
+    },
+    {
+      "id": "extra_renna",
+      "category": "extra",
+      "label": "Renna",
+      "src": "/avatars/extra/extra_renna.webp",
+      "box": [
+        0.566,
+        0.186,
+        0.986,
+        0.721
+      ]
+    },
+    {
+      "id": "extra_slitta",
+      "category": "extra",
+      "label": "Slitta di Babbo Natale",
+      "src": "/avatars/extra/extra_slitta.webp",
+      "box": [
+        0.127,
+        0.721,
+        0.873,
+        1
+      ]
+    },
+    {
+      "id": "extra_vendesi_organi",
+      "category": "extra",
+      "label": "Vendesi organi",
+      "src": "/avatars/extra/extra_vendesi_organi.webp",
+      "box": [
+        0.24,
+        0.699,
+        0.725,
         0.998
       ]
     }

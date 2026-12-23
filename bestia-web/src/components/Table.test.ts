@@ -35,9 +35,11 @@ describe("posti attorno al tavolo", () => {
     }
   }
 
-  it("il primo posto è in alto e il giro va in senso orario", () => {
+  it("il primo posto è in alto e il giro va in senso antiorario", () => {
     const [first, second] = seatAngles(4, 40, 46);
     expect(first).toBeCloseTo(-Math.PI / 2, 2);
-    expect(second).toBeGreaterThan(first); // angolo crescente = senso orario sullo schermo
+    expect(second).toBeLessThan(first); // angolo decrescente = senso antiorario sullo schermo
+    // il secondo posto è alla sinistra del primo (x negativa), non alla destra
+    expect(Math.cos(second)).toBeLessThan(0);
   });
 });

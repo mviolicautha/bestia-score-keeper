@@ -3,6 +3,7 @@ import {
   activePlayers,
   applyEvent,
   isPotClean,
+  maxSplitHands,
   moneyInvariant,
   replay,
   simplifyDebts,
@@ -54,6 +55,9 @@ function randomEvent(s: GameState, rnd: (n: number) => number, nextId: () => str
     const [who, after] = shuffle(active.map((p) => p.id), rnd);
     return { type: "player_moved", playerId: who, seatAfter: after };
   }
+  // A volte il master divide un piatto alto in più mani.
+  const maxSplit = maxSplitHands(s);
+  if (maxSplit >= 2 && rnd(4) === 0) return { type: "pot_split", hands: 2 + rnd(maxSplit - 1) };
   if (rnd(12) === 0) return { type: "misdeal" };
   if (rnd(4) === 0) return { type: "hand_passed" };
 
@@ -122,7 +126,19 @@ describe("serate casuali (fuzz)", () => {
       expect(transfers.length).toBeLessThan(Math.max(1, state.players.length));
 
       // Rigiocare tutta la sequenza (come dopo un riavvio) dà lo stesso identico stato.
-      expect(replay(events).state).toEqual(state);
+      const replayed = replay(events);
+      expect(replayed.state).toEqual(state);
+
+      // Ogni esito: variazione = netto + messa, e la messa registrata è quella in vigore.
+      let bet = 0;
+      for (const { event, outcome } of replayed.history) {
+        if (event.type === "game_started" || event.type === "bet_changed") bet = event.baseBetCents;
+        expect(outcome.betCents).toBe(bet);
+        const ids = new Set([...Object.keys(outcome.deltas), ...Object.keys(outcome.ante)]);
+        for (const id of ids) {
+          expect(outcome.deltas[id] ?? 0).toBe((outcome.net[id] ?? 0) + (outcome.ante[id] ?? 0));
+        }
+      }
 
       // Annullare ripetutamente (togliere l'ultimo evento) porta sempre a uno stato valido.
       for (let cut = events.length - 1; cut > events.length - 10; cut--) {
@@ -130,7 +146,7 @@ describe("serate casuali (fuzz)", () => {
       }
     }
     // Il test deve aver provato davvero ogni tipo di azione.
-    for (const type of ["player_added", "player_left", "bet_changed", "hand_passed", "hand_played"]) {
+    for (const type of ["player_added", "player_left", "bet_changed", "hand_passed", "hand_played", "pot_split"]) {
       expect(seen[type] ?? 0, type).toBeGreaterThan(20);
     }
     expect(rejoins).toBeGreaterThan(5);

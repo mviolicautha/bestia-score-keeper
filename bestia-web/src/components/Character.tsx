@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element -- livelli PNG/WebP sovrapposti: next/image non serve e complica le maschere */
-import { layersFor, type CharacterConfig } from "@/lib/avatar/catalog";
+import { layersFor, type CharacterConfig, type Layer } from "@/lib/avatar/catalog";
 
 /** Riquadro visibile del personaggio (0..1 sull'immagine quadrata completa: x0, y0, x1, y1). */
 export type Crop = [number, number, number, number];
@@ -20,6 +20,43 @@ export function cropAround([x0, y0, x1, y1]: Crop, pad = 1.3, min = 0.34): Crop 
   return [cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2];
 }
 
+/** Stile del contenitore interno che inquadra il riquadro `crop` dell'immagine quadrata completa. */
+export function cropStyle([x0, y0, x1]: Crop): React.CSSProperties {
+  const side = x1 - x0;
+  return {
+    position: "absolute",
+    width: `${100 / side}%`,
+    height: `${100 / side}%`,
+    left: `${(-x0 / side) * 100}%`,
+    top: `${(-y0 / side) * 100}%`,
+  };
+}
+
+/** Un livello del personaggio come immagine a tutto riquadro (con la maschera, se c'è). */
+export function LayerImg({ layer, className = "", style }: { layer: Layer; className?: string; style?: React.CSSProperties }) {
+  return (
+    <img
+      src={layer.src}
+      alt=""
+      draggable={false}
+      decoding="async"
+      data-layer={layer.key}
+      className={`absolute inset-0 h-full w-full select-none ${className}`}
+      style={
+        layer.mask
+          ? {
+              maskImage: `url(${layer.mask})`,
+              WebkitMaskImage: `url(${layer.mask})`,
+              maskSize: "100% 100%",
+              WebkitMaskSize: "100% 100%",
+              ...style,
+            }
+          : style
+      }
+    />
+  );
+}
+
 /**
  * Disegna il personaggio sovrapponendo i livelli. Riempie il contenitore (quadrato):
  * la dimensione si decide dall'esterno con le classi.
@@ -36,15 +73,7 @@ export function Character({
   /** Testo per lettori di schermo; senza, l'immagine è decorativa. */
   label?: string;
 }) {
-  const [x0, y0, x1] = crop;
-  const side = x1 - x0;
-  const inner: React.CSSProperties = {
-    position: "absolute",
-    width: `${100 / side}%`,
-    height: `${100 / side}%`,
-    left: `${(-x0 / side) * 100}%`,
-    top: `${(-y0 / side) * 100}%`,
-  };
+  const inner = cropStyle(crop);
   return (
     <span
       className={`relative block aspect-square overflow-hidden ${className}`}
@@ -54,25 +83,7 @@ export function Character({
     >
       <span style={inner}>
         {layersFor(config).map((l) => (
-          <img
-            key={l.key}
-            src={l.src}
-            alt=""
-            draggable={false}
-            decoding="async"
-            data-layer={l.key}
-            className="absolute inset-0 h-full w-full select-none"
-            style={
-              l.mask
-                ? {
-                    maskImage: `url(${l.mask})`,
-                    WebkitMaskImage: `url(${l.mask})`,
-                    maskSize: "100% 100%",
-                    WebkitMaskSize: "100% 100%",
-                  }
-                : undefined
-            }
-          />
+          <LayerImg key={l.key} layer={l} />
         ))}
       </span>
     </span>
