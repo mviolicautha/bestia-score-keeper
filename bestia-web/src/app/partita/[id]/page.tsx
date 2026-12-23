@@ -656,7 +656,7 @@ export default function GamePage() {
         splitMax={splitMax}
       />
       <Sheet open={sheet === "history"} onClose={() => setSheet(null)} title="Cronologia">
-        <HistoryList state={shownState} history={game.history} times={game.events.map((e) => e.at)} />
+        <HistoryList state={shownState} history={game.history} times={game.events.map((e) => e.at)} showDealer />
       </Sheet>
       {typeof sheet === "object" && sheet !== null && "player" in sheet && state.players.some((p) => p.id === sheet.player) && (
         <PlayerSheet

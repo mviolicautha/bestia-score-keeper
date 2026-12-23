@@ -44,9 +44,9 @@ describe("cronologia", () => {
 
   it("racconta divisione, passa e carte date male con la mano che sale", () => {
     expect(at(i0)).toEqual({ kind: "info", title: "Piatto da 3,60 € diviso in 3 mani", detail: "3 mani da 1,20 €" });
-    expect(at(i0 + 1).detail).toBe("Carla fa le carte · si rigioca la mano 1 di 3, ora da 2,40 €");
+    expect(at(i0 + 1).detail).toBe("Poi fa le carte Carla · si rigioca la mano 1 di 3, ora da 2,40 €");
     expect(at(i0 + 2).title).toBe("Carla sbaglia a dare le carte: va in bestia");
-    expect(at(i0 + 2).detail).toBe("Paga 2,40 €, va nel prossimo piatto 2,40 € · Dario fa le carte, mano da 3,60 €");
+    expect(at(i0 + 2).detail).toBe("Paga 2,40 €, va nel prossimo piatto 2,40 € · poi fa le carte Dario, mano da 3,60 €");
   });
 
   it("le mani divise dicono quale mano erano e cosa resta per dopo", () => {
