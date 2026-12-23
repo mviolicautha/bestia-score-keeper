@@ -47,6 +47,17 @@ describe("curiosità per la TV", () => {
     expect(ids(tvFacts(state, history))).not.toContain("ritmo");
   });
 
+  it("dice chi lascia sempre e chi gioca sempre, con il saldo", () => {
+    // Anna gioca tutte le mani; Bruno, Carla e Dario tre a testa; Elena nessuna
+    const { state, history } = night(["p1", "p2", "p3", "p1", "p2", "p3", "p1", "p2", "p3"].map((id) => win("p0", [[id]])));
+    const r = tvFacts(state, history);
+    expect(r.hands.p0).toEqual({ present: 9, played: 9 });
+    expect(r.hands.p4).toEqual({ present: 9, played: 0 });
+    expect(r.facts.find((f) => f.id === "spericolato")).toMatchObject({ headline: "Anna" });
+    expect(r.facts.find((f) => f.id === "prudente")).toMatchObject({ headline: "Elena" });
+    expect(r.facts.find((f) => f.id === "prudente")?.detail).toMatch(/^ha lasciato 9 mani su 9, ed è/);
+  });
+
   it("converte gli importi in cose da bar", () => {
     expect(inStuff(120)).toBe("1 caffè");
     expect(inStuff(700)).toBe("2 spritz");

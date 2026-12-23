@@ -15,6 +15,8 @@ export interface PlayerNight {
   balanceCents: number;
   /** Mani giocate mentre era seduto al tavolo. */
   handsPresent: number;
+  /** Mani in cui è entrato in gioco: ha vinto qualcosa o è andato in bestia. Le altre le ha lasciate. */
+  handsPlayed: number;
   handsWon: number;
   bestie: number;
   /** Saldo più basso e più alto toccati durante la serata (partendo da 0). */
@@ -44,6 +46,7 @@ export function analyzeNight(state: GameState, history: HistoryEntry[]): NightAn
       joinOrder: p.joinOrder,
       balanceCents: p.balanceCents,
       handsPresent: 0,
+      handsPlayed: 0,
       handsWon: p.stats.handsWon,
       bestie: p.stats.bestie,
       minCents: 0,
@@ -61,6 +64,11 @@ export function analyzeNight(state: GameState, history: HistoryEntry[]): NightAn
       for (const id of seated) {
         const n = nights.get(id);
         if (n) n.handsPresent++;
+      }
+      // chi gioca o fa almeno una presa o va in bestia (un Set: si può vincere ed essere in bestia insieme)
+      for (const id of new Set([...e.winners.flatMap((g) => g.playerIds), ...e.losers.flat()])) {
+        const n = nights.get(id);
+        if (n) n.handsPlayed++;
       }
       // chi ha preso il piatto da solo (senza contare la messa del nuovo mazziere)
       const gains = Object.entries(h.outcome.net).filter(([, d]) => d > 0);
