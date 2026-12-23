@@ -118,6 +118,9 @@ export function useGame(gameId: string) {
         }
         try {
           await repo.appendEvent(gameId, event, status, latest.length);
+          // subito sullo schermo, senza aspettare l'avviso in tempo reale: se si perde, il master
+          // vedrebbe ancora il mazziere di prima e registrerebbe una mano in più
+          setEvents([...latest, { event, at: new Date().toISOString() }]);
           return null;
         } catch (e) {
           const now = await repo.loadEvents(gameId).catch(() => null);
@@ -148,6 +151,7 @@ export function useGame(gameId: string) {
         const { state } = replay(latest.slice(0, -1).map((e) => e.event));
         try {
           await repo.removeLastEvent(gameId, state.status, latest.length);
+          setEvents(latest.slice(0, -1));
           return true;
         } catch (e) {
           const now = await repo.loadEvents(gameId).catch(() => null);
