@@ -20,7 +20,7 @@ blender -b --factory-startup -P <script>.py -- <uscita> <anteprime|-> <id> …
 node pack.mjs <uscita> hat_minatore_bitcoin body_outfit_cameriere …         # riduce e copia nell'app
 ```
 
-Poi l'id si aggiunge a `MODELLED` in `bestia-web/src/app/prova-3d/modelled.ts`: da lì arrivano pulsanti, tipi e download.
+Poi l'id si aggiunge a `MODELLED` in `bestia-web/src/components/tavolo3d/modelled.ts`: da lì arrivano pulsanti, tipi e download.
 
 | Script | Pezzi |
 | --- | --- |
@@ -50,7 +50,7 @@ Regole:
 
 ## Pose e gesti
 
-Tutti costruiti nel codice (`bestia-web/src/app/prova-3d/poses.ts`): attese (`IDLE_POSES`) e gesti (`GESTURES`) sono elenchi di
+Tutti costruiti nel codice (`bestia-web/src/components/tavolo3d/poses.ts`): attese (`IDLE_POSES`) e gesti (`GESTURES`) sono elenchi di
 posizioni chiave; busto, spalle, braccia e dita si calcolano da lì. Ogni gesto parte e torna all'attesa del personaggio. Dalla clip
 di Meshy (`clips.glb`) si prendono solo altezza del sedile, bacino e gambe.
 

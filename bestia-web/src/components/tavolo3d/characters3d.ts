@@ -90,6 +90,8 @@ const HIDES_FACE = new Set(catalog.items.filter((i) => i.hidesFace).map((i) => i
 interface Assets {
   /** Scarica i pezzi che servono a questo personaggio (una volta sola). Va aspettato prima di crearlo. */
   ensure: (look: Look) => Promise<void>;
+  /** Come `ensure`, ma non fallisce mai: dà l'aspetto senza i pezzi che non si sono scaricati (senza vestito, il corpo base). */
+  fit: (look: Look) => Promise<Look>;
   bodies: Record<BodyId, THREE.Group>;
   /** Attesa o gesto adattato al corpo (calcolato la prima volta che serve); un gesto parte e torna all'attesa `idle`. */
   motion: (body: BodyId, id: string, idle: string) => Motion | null;
@@ -97,23 +99,32 @@ interface Assets {
   head: (cap: Cap | null, hair: ModelHair | null) => THREE.Group;
   hair: (id: ModelHair, cap: Cap | null) => THREE.Group | null;
   piece: (id: ModelHat | ModelGlasses | ModelFace) => THREE.Group;
-  /** Bocca o sopracciglia di una faccia (FACE_PARTS). */
-  facePart: (id: string) => THREE.Group;
+  /** Bocca o sopracciglia di una faccia (FACE_PARTS), se si è scaricata. */
+  facePart: (id: string) => THREE.Group | undefined;
   /** Parti di barba e baffi com'è la loro forma con una bocca aperta (OPEN_LIP), nell'ordine in cui si incontrano. */
   beardOver: (id: ModelFace, mouth: string) => THREE.BufferGeometry[];
+  /** Libera la scheda grafica quando una scena si chiude: modelli e calcoli restano, pronti per la prossima. */
+  release: () => void;
 }
 
 /** Schiarita della testa, che è un po' più rosa delle braccia. */
 const HEAD_TINT = [1.05, 1.16, 1.12] as const;
 
-export async function loadAssets(): Promise<Assets> {
+let loaded: Promise<Assets> | undefined;
+/** Una volta sola per pagina: spegnere e riaccendere il 3D non riscarica e non ricalcola niente. */
+export const loadAssets = () => (loaded ??= load().catch((e) => { loaded = undefined; throw e; }));
+
+async function load(): Promise<Assets> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const get = (n: string) => loader.loadAsync(`/prova3d/${n}.glb`);
   const [clips, head, base] = await Promise.all(["clips", "head", "body_base"].map(get));
   const bodies = { body_base: base.scene } as Record<BodyId, THREE.Group>;
   const motions = new Map<string, Motion>();
   const pieces = new Map<string, THREE.Group>();
-  const ready = new Map<string, Promise<void>>();
+  const ready = new Map<string, Promise<void>>([["body_base", Promise.resolve()]]);
+  /** Tutto quello che può finire sulla scheda grafica (release). */
+  const models = new Set<THREE.Object3D>([head.scene, base.scene]), beardShapes: THREE.BufferGeometry[] = [];
+  const track = <T extends THREE.Object3D>(m: T) => { models.add(m); return m; };
   /** Il file diventa disponibile come vestito, pezzo della testa o pezzo del viso, a seconda dell'id. */
   const fetchModel = async (name: string) => {
     const { scene } = await get(name);
@@ -125,6 +136,7 @@ export async function loadAssets(): Promise<Assets> {
       // Pelle aggiunta sul viso (bocche aperte…): stesso ritocco di colore della testa.
       if (o.name.startsWith("pelle_viso")) m.color.setRGB(...HEAD_TINT);
     });
+    track(scene);
     if (name.startsWith("body_")) {
       relaxHands(scene);
       mergeParts(scene);
@@ -150,12 +162,13 @@ export async function loadAssets(): Promise<Assets> {
     const [cap, flat] = key.split(" ") as [Cap, string];
     const { covers, slope } = capSpec(cap);
     const src = flat ? (flatHead ??= flattenNape(head.scene)) : head.scene;
-    return typeof covers === "number" ? pressUnder(cutAbove(src, covers + HIDDEN, slope), inside(cap), { skinFrom: covers - 0.06, slope }) : src;
+    return track(typeof covers === "number" ? pressUnder(cutAbove(src, covers + HIDDEN, slope), inside(cap), { skinFrom: covers - 0.06, slope }) : src);
   });
   const beards = memo((key) => {
     const [id, mouth] = key.split(" "), out: THREE.BufferGeometry[] = [], src = pieces.get(id)!;
     src.updateMatrixWorld(true);
     src.traverse((o) => { if (o instanceof THREE.Mesh) out.push(lowerTuft(o, o.matrixWorld, OPEN_LIP[mouth])); });
+    beardShapes.push(...out);
     return out;
   });
   const skull = memo((cap) => radiusMap(headUnder(`${cap} flat`), Math.max));
@@ -163,7 +176,7 @@ export async function loadAssets(): Promise<Assets> {
     const [id, cap] = key.split(" ") as [ModelHair, Cap];
     const { covers, slope, rim } = capSpec(cap);
     const src = pieces.get(id)!;
-    return typeof covers === "number" ? pressUnder(cutAbove(src, covers + HIDDEN, slope), inside(cap), { skull: skull(cap), overSkin: covers === Infinity, rim: rim ?? covers }) : src;
+    return track(typeof covers === "number" ? pressUnder(cutAbove(src, covers + HIDDEN, slope), inside(cap), { skull: skull(cap), overSkin: covers === Infinity, rim: rim ?? covers }) : src);
   });
   for (const g of [base, head])
     g.scene.traverse((o) => {
@@ -183,16 +196,23 @@ export async function loadAssets(): Promise<Assets> {
   centerOnSeat(seat);
   relaxHands(base.scene);
   const poser = createPoser(base.scene, seat);
+  const need = (name: string) => {
+    let p = ready.get(name);
+    // Se il download fallisce si potrà riprovare.
+    if (!p) ready.set(name, (p = fetchModel(name).catch((e) => { ready.delete(name); throw e; })));
+    return p;
+  };
   return {
     ensure: async (look) => {
       const names = [look.body.replace(/^body_/, ""), look.hat, look.hair, look.glasses, ...(look.face ?? [])].filter((id): id is ModelId => !!id && isModel(id));
-      await Promise.all([...names, ...FACE_PARTS].map((id) => {
-        const name = /^(outfit|costume)_/.test(id) ? `body_${id}` : id;
-        let p = ready.get(name);
-        // Se il download fallisce si potrà riprovare.
-        if (!p) ready.set(name, (p = fetchModel(name).catch((e) => { ready.delete(name); throw e; })));
-        return p;
-      }));
+      await Promise.all([...names.map((id) => (/^(outfit|costume)_/.test(id) ? `body_${id}` : id)), ...FACE_PARTS].map(need));
+    },
+    fit: async (look) => {
+      const got = async <T extends string>(id: T | null) => (id && (await need(id).then(() => true, () => false)) ? id : null);
+      const [body, hair, hat, glasses, face] = await Promise.all([
+        got(look.body), got(look.hair), got(look.hat), got(look.glasses), Promise.all((look.face ?? []).map(got)), ...FACE_PARTS.map(got),
+      ]);
+      return { ...look, body: body ?? "body_base", hair, hat, glasses, face: face.filter((id) => id !== null) };
     },
     bodies,
     motion: (body, id, idle) => {
@@ -216,8 +236,18 @@ export async function loadAssets(): Promise<Assets> {
       return capSpec(cap).covers === "all" ? null : hairUnder(`${id} ${cap}`);
     },
     piece: (id) => pieces.get(id)!,
-    facePart: (id) => pieces.get(id)!,
+    facePart: (id) => pieces.get(id),
     beardOver: (id, mouth) => beards(`${id} ${mouth}`),
+    release: () => {
+      for (const m of models)
+        m.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          o.geometry.dispose();
+          for (const x of Object.values(o.material)) if (x instanceof THREE.Texture) x.dispose();
+          o.material.dispose();
+        });
+      beardShapes.forEach((g) => g.dispose());
+    },
   };
 }
 
@@ -540,6 +570,9 @@ export class Character3D {
   private current?: THREE.AnimationAction;
   private motion?: Motion;
   private readonly neck: THREE.Object3D;
+  private readonly head: THREE.Object3D;
+  /** Quanto spunta sopra il centro del viso quello che porta in testa (metri). */
+  readonly tall: number;
   private readonly spine: THREE.Object3D;
   private time = Math.random() * 10;
   private yaw = 0;
@@ -573,7 +606,7 @@ export class Character3D {
     const pelvis = this.root.getObjectByName("Hips")!;
     this.hips = { bone: pelvis, raw: pelvis.position.clone(), shown: pelvis.position.clone(), from: pelvis.position.clone() };
     this.glass = tumbler(this.root.getObjectByName("RightHand")!, this.owned);
-    const bone = this.root.getObjectByName("Head")!;
+    const bone = (this.head = this.root.getObjectByName("Head")!);
     const frame = new THREE.Group();
     frame.name = "headFrame";
     const at = new THREE.Matrix4().compose(
@@ -620,15 +653,34 @@ export class Character3D {
     const busy = worn.some((id) => id.startsWith("mouth_")), ownBrows = worn.some((id) => OWN_BROWS.has(id));
     for (const id of FACE_PARTS) {
       if (hidden || glasses === FULL_MASK || (/ciglia/.test(id) ? ownBrows : busy)) continue;
-      const part = a.facePart(id).clone(true);
+      const part = a.facePart(id)?.clone(true);
+      if (!part) continue;
       frame.add(part);
       this.faceParts.set(id, part);
     }
+
+    // Il cappuccio di un costume fa parte del vestito: si misura quello.
+    this.tall = new THREE.Box3().setFromObject(isCostume(look.body) ? this.root : frame).max.y - HEAD.position[1];
 
     this.mixer = new THREE.AnimationMixer(this.root);
     // Finito il gesto si torna all'attesa.
     this.mixer.addEventListener("finished", (e) => { if (e.action === this.current) this.play(this.idle); });
     this.play(this.idle);
+  }
+
+  /** Per guardare dai suoi occhi: testa, cappello e cappuccio si riducono a un punto; restano busto, braccia e mani. */
+  set headless(on: boolean) {
+    this.head.scale.setScalar(on ? 0.001 : 1);
+  }
+
+  /** Quanto è alta la testa adesso (metri): sale quando si alza o esulta. */
+  get headY() {
+    return this.head.matrixWorld.elements[13];
+  }
+
+  /** Calcola un gesto prima che serva: la prima volta costa qualche fotogramma. */
+  prepare(id: string) {
+    this.assets.motion(this.look.body, id, this.idle);
   }
 
   /** L'attesa si ripete; i gesti si fanno una volta e poi si torna seduti come prima. */

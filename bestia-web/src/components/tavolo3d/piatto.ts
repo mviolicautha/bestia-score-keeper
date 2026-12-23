@@ -9,6 +9,8 @@ const W = 1024, H = 440;
 /** Larghezza della scritta sul tavolo, in metri. */
 const WIDTH = 1.5;
 const COUNT_SECONDS = 0.9;
+const noteOf = (split: PotSplit | null | undefined) =>
+  split ? `Mano ${split.current + 1}/${split.hands.length} · dopo ${formatCents(split.nextPotCents)}` : "";
 
 export class PotSign {
   readonly mesh: THREE.Mesh;
@@ -20,6 +22,9 @@ export class PotSign {
   private k = 1;
   private split: PotSplit | null | undefined;
   private drawn = "";
+  private widths: number[] = [];
+  /** Grandezza rispetto a quella per la TV. */
+  size = 1;
 
   constructor(cents: number, split: PotSplit | null | undefined, y: number) {
     this.canvas.width = W;
@@ -43,13 +48,27 @@ export class PotSign {
     this.draw();
   }
 
-  /** Il piatto adesso: la cifra ci arriva contando. */
-  show(cents: number, split?: PotSplit | null) {
+  /** Il piatto adesso: la cifra ci arriva contando, o subito. */
+  show(cents: number, split?: PotSplit | null, count = true) {
     this.from = this.shown();
     this.to = cents;
     this.split = split;
-    this.k = this.from === cents ? 1 : 0;
+    this.k = !count || this.from === cents ? 1 : 0;
     this.draw();
+  }
+
+  /** Spazio occupato da quello che c'è scritto (metri). */
+  get area() {
+    const wide = Math.max(...this.widths), top = noteOf(this.split) ? 26 : 122;
+    return { w: ((wide / W) * WIDTH) * this.size, h: (((H - top) / W) * WIDTH) * this.size };
+  }
+
+  /** Sta ancora contando. */
+  get counting() {
+    return this.k < 1;
+  }
+  says(cents: number, split: PotSplit | null | undefined) {
+    return this.to === cents && noteOf(this.split) === noteOf(split);
   }
 
   private shown() {
@@ -57,16 +76,15 @@ export class PotSign {
   }
 
   update(dt: number) {
+    // Un piccolo salto quando cambia, così si nota anche con la coda dell'occhio.
+    this.mesh.scale.setScalar(this.size * (1 + 0.16 * Math.sin(Math.PI * this.k)));
     if (this.k >= 1) return;
     this.k = Math.min(1, this.k + dt / COUNT_SECONDS);
-    // Un piccolo salto, così il cambio si nota anche con la coda dell'occhio.
-    this.mesh.scale.setScalar(1 + 0.16 * Math.sin(Math.PI * this.k));
     this.draw();
   }
 
   private draw() {
-    const { split } = this, amount = formatCents(this.shown());
-    const note = split ? `Mano ${split.current + 1}/${split.hands.length} · dopo ${formatCents(split.nextPotCents)}` : "";
+    const amount = formatCents(this.shown()), note = noteOf(this.split);
     if (this.drawn === amount + note) return;
     this.drawn = amount + note;
     const g = this.canvas.getContext("2d")!;
@@ -74,10 +92,12 @@ export class PotSign {
     g.clearRect(0, 0, W, H);
     g.textAlign = "center";
     g.lineJoin = "round";
+    this.widths = [];
     const write = (text: string, y: number, px: number, weight: number, color: string) => {
       g.font = `${weight} ${px}px ${family}`;
       const wide = g.measureText(text).width;
       if (wide > W - 70) g.font = `${weight} ${Math.floor((px * (W - 70)) / wide)}px ${family}`;
+      this.widths.push(Math.min(wide, W - 70) + px * 0.16);
       // Contorno scuro: si legge sul panno, sulle monete e sui vestiti.
       g.lineWidth = px * 0.16;
       g.strokeStyle = "rgba(6, 20, 13, .82)";

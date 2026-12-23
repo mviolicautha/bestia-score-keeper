@@ -8,11 +8,10 @@
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import type { HistoryEntry, PlayerId, PotSplit } from "@/engine";
+import { activePlayers, type GameState, type HistoryEntry, type PlayerId, type PotSplit } from "@/engine";
 import { PotSign } from "./piatto";
 
-export const SEAT_RADIUS = 1.5;
-const TOP = 0.75;
+const TOP = 0.75, RIM = 1.24;
 const FELT_R = 1.13;
 const CARD = { w: 0.105, h: 0.168 };
 
@@ -24,9 +23,31 @@ const MAX_POT_COINS = 34;
 /** Quante monete si vedono per un piatto: crescono con il piatto, ma sempre più piano. */
 export const potCoins = (cents: number, betCents: number) =>
   cents <= 0 ? 0 : Math.min(MAX_POT_COINS, Math.max(3, Math.round(5.3 * Math.sqrt(cents / Math.max(1, betCents)))));
-/** Dove sta ogni giocatore: angolo dal fondo del tavolo (0 = di fronte alla camera), positivo a destra. */
-export const seatAngle = (i: number, seats: number) => ((i / (seats - 1)) * 2 - 1) * 1.95;
-const around = (angle: number, r: number, y: number) => new THREE.Vector3(Math.sin(angle) * r, y, -Math.cos(angle) * r);
+/** Dove siedono i giocatori, nell'ordine del giro: angolo dal fondo del tavolo (0 = di fronte alla camera, positivo a destra) e distanza dal centro. */
+export interface Seating { angles: number[]; radius: number; /** Quanto il tavolo è più largo del normale (metri di raggio). */ extra: number }
+/**
+ * Come nel tavolo 2D il primo sta in fondo e il giro va in senso antiorario. Chi guarda da davanti ha il lato vicino
+ * libero, se no vedrebbe delle schiene: in pochi si sta vicini, in nove o dieci il tavolo si allarga, perché i gomiti non
+ * si tocchino e chi sta davanti non copra gli altri. Chi guarda dal suo posto (`ring`) ha gli altri tutt'attorno.
+ */
+export function seating(n: number, ring: boolean): Seating {
+  if (ring) return { angles: Array.from({ length: n }, (_, i) => (-2 * Math.PI * i) / n), radius: 1.5, extra: 0 };
+  const half = Math.min(n > 9 ? 2.2 : 1.95, (n - 1) * 0.5), first = Math.floor((n - 1) / 2), extra = n > 8 ? 0.19 : 0;
+  return { angles: Array.from({ length: n }, (_, i) => (n === 1 ? 0 : half - (2 * half * ((first + i) % n)) / (n - 1))), radius: 1.5 + extra, extra };
+}
+export const around = (angle: number, r: number, y: number) => new THREE.Vector3(Math.sin(angle) * r, y, -Math.cos(angle) * r);
+
+/** Com'è il tavolo in un momento della serata. */
+export interface TableNow { seats: readonly PlayerId[]; dealerId: PlayerId | null; potCents: number; split: PotSplit | null; betCents: number; /** Si guarda dal posto di uno di loro. */ ring: boolean }
+export const tableNow = (s: GameState, seatOf: PlayerId | null): TableNow => ({
+  seats: activePlayers(s).map((p) => p.id),
+  ring: activePlayers(s).some((p) => p.id === seatOf),
+  // A partita finita nessuno dà più le carte.
+  dealerId: s.status === "ended" ? null : s.dealerId,
+  potCents: s.potCents, split: s.split, betCents: s.baseBetCents,
+});
+/** Gli eventi che si animano; gli altri cambiano solo cartello, posti ed etichette. */
+export const isHand = ({ event }: HistoryEntry) => event.type === "hand_played" || event.type === "hand_passed" || event.type === "misdeal";
 
 const canvasTexture = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
   const c = document.createElement("canvas");
@@ -109,18 +130,24 @@ function cardGeometry(col: number, row: number) {
 
 interface Tween { o: THREE.Object3D; hide?: boolean; from: THREE.Vector3; to: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; t: number; dur: number; arc: number }
 const flatQuat = (yaw: number, faceUp: boolean) => new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, faceUp ? 0 : Math.PI, "YXZ"));
+/** Disordine sempre uguale (-0.5…0.5) per carte e monete ferme: rimettere a posto un tavolo già a posto non si vede. */
+const jitter = (i: number) => ((i * 0.618) % 1) - 0.5;
 
 export class TableScene {
   readonly group = new THREE.Group();
+  /** Quello che si allarga quando si è in tanti. */
+  private readonly furniture = new THREE.Group();
   private readonly disposables: { dispose: () => void }[] = [];
   /** Carte nel mazzo (l'ultima sta in cima) e carte davanti a ogni giocatore. */
   private deck: THREE.Mesh[] = [];
-  private readonly hands: THREE.Mesh[][];
+  private hands: THREE.Mesh[][] = [];
   /** Monete nel piatto, davanti a chi ha appena vinto, e nascoste. */
   private pot: THREE.Mesh[] = [];
   private won: { coin: THREE.Mesh; seat: number }[] = [];
   private readonly purse: THREE.Mesh[] = [];
   private readonly lamp = new THREE.Group();
+  /** Fila di lampadine: sta sul fondo di chi guarda. */
+  readonly lights = new THREE.Group();
   private readonly spot: THREE.SpotLight;
   private readonly dust: THREE.Points;
   private readonly bulbs: THREE.InstancedMesh;
@@ -128,19 +155,16 @@ export class TableScene {
   private readonly sign: PotSign;
   private tweens: Tween[] = [];
   private plan: { at: number; run: () => void }[] = [];
-  private readonly queue: HistoryEntry[] = [];
   private clock = 0;
   private time = 0;
-  private readonly angles: number[];
+  seating: Seating = seating(0, false);
+  /** Come deve essere il tavolo finita la mano che si sta animando. */
+  private after: TableNow | null = null;
+  /** Va più veloce quando altre mani aspettano. */
+  speed = 1;
 
-  /** `seats`: chi è seduto, nell'ordine dei posti. `start`: com'è il tavolo adesso. `act`: cosa deve fare l'omino. */
-  constructor(
-    private readonly seats: readonly PlayerId[],
-    start: { dealerId: PlayerId | null; potCents: number; split?: PotSplit | null; betCents: number },
-    private readonly act: (seat: number, action: TableAction) => void,
-  ) {
-    this.angles = seats.map((_, i) => seatAngle(i, seats.length));
-    this.hands = seats.map(() => []);
+  /** `now`: com'è il tavolo adesso. `act`: cosa deve fare l'omino. `onDealer`: il mazzo passa a un altro. */
+  constructor(private now: TableNow, private readonly act: (id: PlayerId, action: TableAction) => void, private readonly onDealer: (id: PlayerId | null) => void) {
     const own = <T extends { dispose: () => void }>(x: T) => { this.disposables.push(x); return x; };
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material, cast = true) => {
       const o = new THREE.Mesh(own(g), m);
@@ -168,7 +192,8 @@ export class TableScene {
     const studs = new THREE.InstancedMesh(own(new THREE.SphereGeometry(0.0085, 8, 6)), brass, 72);
     const m4 = new THREE.Matrix4();
     for (let i = 0; i < 72; i++) studs.setMatrixAt(i, m4.setPosition(around((i / 72) * Math.PI * 2, 1.243, 0.738)));
-    this.group.add(feltTop, pad, ring, apron, leg, studs);
+    this.furniture.add(feltTop, pad, ring, apron, leg, own(studs));
+    this.group.add(this.furniture);
 
     // ---- Stanza: assi per terra che sfumano nel buio, tappeto, fila di lampadine.
     const floorTex = own(canvasTexture(1024, 1024, (g) => {
@@ -181,10 +206,11 @@ export class TableScene {
     const rugTex = own(canvasTexture(1024, 1024, drawRug));
     const rug = mesh(new THREE.CircleGeometry(2.35, 72).rotateX(-Math.PI / 2), std({ map: rugTex, roughness: 1, transparent: true }), false);
     rug.position.y = 0.004;
-    this.group.add(floor, rug);
+    this.furniture.add(rug);
+    this.group.add(floor);
 
     const line = new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => new THREE.Vector3((i - 6) * 0.75, 2.0 - (i % 2 ? 0.26 : 0), -3.1 + Math.abs(i - 6) * 0.13)));
-    this.group.add(mesh(new THREE.TubeGeometry(line, 120, 0.006, 5), std({ color: "#0b0e18", roughness: 1 }), false));
+    this.lights.add(mesh(new THREE.TubeGeometry(line, 120, 0.006, 5), std({ color: "#0b0e18", roughness: 1 }), false));
     const N = 26;
     this.bulbs = new THREE.InstancedMesh(own(new THREE.SphereGeometry(0.036, 12, 10)), own(new THREE.MeshBasicMaterial({ toneMapped: false })), N);
     for (let i = 0; i < N; i++) {
@@ -192,25 +218,25 @@ export class TableScene {
       this.bulbs.setMatrixAt(i, m4.setPosition(p.x, p.y - 0.05, p.z));
       this.bulbs.setColorAt(i, new THREE.Color("#ffc66b"));
     }
-    this.group.add(this.bulbs);
+    this.lights.add(own(this.bulbs));
+    this.group.add(this.lights);
 
     // ---- Lampada: paralume smaltato, ottone, lampadina, cono di luce. Oscilla dal soffitto.
-    this.lamp.position.y = 3.6;
     const shade = mesh(new THREE.LatheGeometry([[0.045, -1.52], [0.07, -1.55], [0.12, -1.6], [0.30, -1.72], [0.36, -1.80], [0.365, -1.815]].map(([x, y]) => new THREE.Vector2(x, y)), 48), std({ color: "#17593a", roughness: 0.25, side: THREE.DoubleSide }), false);
     const lip = mesh(new THREE.TorusGeometry(0.365, 0.008, 8, 64).rotateX(Math.PI / 2), brass, false);
     lip.position.y = -1.815;
     const neck = mesh(new THREE.CylinderGeometry(0.03, 0.045, 0.09, 24), brass, false);
     neck.position.y = -1.49;
-    const cord = mesh(new THREE.CylinderGeometry(0.006, 0.006, 1.5, 6), std({ color: "#111", roughness: 1 }), false);
-    cord.position.y = -0.75;
+    const cord = mesh(new THREE.CylinderGeometry(0.006, 0.006, 4, 6), std({ color: "#111", roughness: 1 }), false);
+    cord.position.y = 0.5;
     const bulb = mesh(new THREE.SphereGeometry(0.065, 20, 14), own(new THREE.MeshBasicMaterial({ color: "#fff0c4", toneMapped: false })), false);
     bulb.position.y = -1.75;
-    this.spot = new THREE.SpotLight("#ffe2ad", 11, 7, 1.02, 0.55, 1.6);
+    this.spot = new THREE.SpotLight("#ffe2ad", 0, 9, 1.02, 0.55, 1.6);
     this.spot.position.y = -1.72;
     this.spot.castShadow = true;
     this.spot.shadow.mapSize.set(1024, 1024);
     this.spot.shadow.camera.near = 0.3;
-    this.spot.shadow.camera.far = 4;
+    this.spot.shadow.camera.far = 5;
     this.spot.shadow.bias = -0.0008;
     this.spot.shadow.normalBias = 0.02;
     this.spot.target.position.y = -3.6;
@@ -264,25 +290,89 @@ export class TableScene {
       this.group.add(c);
     }
 
-    this.sign = own(new PotSign(start.potCents, start.split, TOP + 0.06));
+    this.sign = own(new PotSign(now.potCents, now.split, TOP + 0.06));
     this.group.add(this.sign.mesh);
+    this.set(now);
+    this.hangLamp(0);
+  }
 
-    // Si parte con il piatto già in mezzo, e il mazziere che dà le carte.
-    for (let i = potCoins(onTable(start.potCents, start.split), start.betCents); i > 0; i--) {
-      const c = this.purse.pop()!;
+  /** Appende il paralume all'altezza `y`, mai troppo basso: chi guarda dall'alto se lo troverebbe davanti ai volti. */
+  hangLamp(y: number) {
+    const low = Math.max(2.19, y);
+    this.lamp.position.y = low + 1.815;
+    // Più è in alto, più luce serve per vedere il tavolo uguale.
+    this.spot.intensity = 13.5 * ((low - TOP) / (2.19 - TOP)) ** 1.6;
+  }
+
+  /** Tutto al suo posto, subito: posti, carte, monete e cartello (che con `count` ci arriva contando). */
+  set(now: TableNow, count = false) {
+    this.now = now;
+    this.after = null;
+    this.tweens = [];
+    this.plan = [];
+    this.seating = seating(now.seats.length, now.ring);
+    const wide = 1 + this.seating.extra / RIM;
+    this.furniture.scale.set(wide, 1, wide);
+    const dealer = this.seatOf(now.dealerId);
+    const lay = (o: THREE.Mesh, at: THREE.Vector3, turn: THREE.Quaternion) => { o.position.copy(at); o.quaternion.copy(turn); return o; };
+    this.deck.push(...this.hands.flat());
+    // Senza mazziere le carte restano tutte nel mazzo.
+    this.hands = now.seats.map((_, seat) => (dealer < 0 ? [] : [0, 1, 2].map((c) => lay(this.deck.pop()!, this.handSpot(seat, c), this.handQuat(seat, c)))));
+    this.deck.forEach((c, i) => lay(c, this.deckSpot(dealer, i), this.deckQuat(dealer, i)));
+    this.purse.push(...this.pot.splice(0), ...this.won.splice(0).map((w) => w.coin));
+    for (const c of this.purse) c.visible = false;
+    for (let i = 0; i < this.coins(now); i++) {
+      const c = lay(this.purse.pop()!, this.potSpot(i), this.coinQuat(i));
       c.visible = true;
-      c.position.copy(this.potSpot(this.pot.length));
-      c.rotation.set((Math.random() - 0.5) * 0.12, Math.random() * 6, (Math.random() - 0.5) * 0.12);
       this.pot.push(c);
     }
-    const dealer = Math.max(0, this.seatOf(start.dealerId));
-    this.deck.sort(() => Math.random() - 0.5);
-    this.deck.forEach((c, i) => { c.position.copy(this.deckSpot(dealer, i)); c.quaternion.copy(this.deckQuat(dealer)); });
-    this.deal(0.8, dealer);
+    this.sign.show(now.potCents, now.split, count);
+  }
+
+  private coins(now: TableNow) {
+    return potCoins(onTable(now.potCents, now.split), now.betCents);
+  }
+
+  /** Finita la mano il tavolo deve dire quello che dice l'app: se qualcosa non torna, si rimette a posto. */
+  private settle(now: TableNow) {
+    const wrong = this.pot.length !== this.coins(now) || this.now.dealerId !== now.dealerId || this.hands.some((h) => h.length !== 3) || !this.sign.says(now.potCents, now.split);
+    if (wrong) this.set(now);
+    this.now = now;
+    this.after = null;
+  }
+
+  /** Una mano si sta ancora muovendo, o il piatto sta ancora contando. */
+  get busy() {
+    return this.after !== null || this.sign.counting;
+  }
+
+  is(now: TableNow) {
+    return JSON.stringify(this.now) === JSON.stringify(now);
+  }
+
+  /** Cartello più piccolo per chi guarda da seduto: da lì è molto più vicino, e dietro ci sono i volti. */
+  set signSize(k: number) {
+    this.sign.size = k;
+  }
+  /** Quanto è grande il cartello (metri) e quanto è alto da terra il suo bordo basso. */
+  get signArea() {
+    return { ...this.sign.area, y: this.sign.mesh.position.y };
+  }
+
+  get shadows() {
+    return this.spot.castShadow;
+  }
+  set shadows(on: boolean) {
+    this.spot.castShadow = on;
+  }
+
+  /** Un punto davanti a un giocatore: `r` è la distanza dal centro del tavolo normale. */
+  private before(seat: number, turn: number, r: number, y: number) {
+    return around(this.seating.angles[seat] + turn, r + this.seating.extra, TOP + y);
   }
 
   private seatOf(id: PlayerId | null) {
-    return id === null ? -1 : this.seats.indexOf(id);
+    return id === null ? -1 : this.now.seats.indexOf(id);
   }
 
   private drawFelt(g: CanvasRenderingContext2D) {
@@ -322,28 +412,37 @@ export class TableScene {
     this.tweens.push({ o, hide, from: o.position.clone(), to, q0: o.quaternion.clone(), q1, t: 0, dur, arc });
   }
 
-  /** Il mazzo sta alla destra di chi deve dare: è lui che dice chi è il mazziere. */
+  /** Il mazzo sta alla destra di chi deve dare: è lui che dice chi è il mazziere. Senza mazziere (-1) sta in mezzo. */
   private deckSpot(seat: number, i: number) {
-    return around(this.angles[seat] - 0.215, 0.9, TOP + 0.002 + i * 0.0019);
+    const y = 0.002 + i * 0.0019;
+    return seat < 0 ? new THREE.Vector3(0, TOP + y, 0) : this.before(seat, -0.215, 0.9, y);
   }
-  private deckQuat(seat: number) {
-    return flatQuat(Math.PI - this.angles[seat] + 0.12 + (Math.random() - 0.5) * 0.05, false);
+  private deckQuat(seat: number, i: number) {
+    return flatQuat(Math.PI - (seat < 0 ? 0 : this.seating.angles[seat]) + 0.12 + jitter(i) * 0.05, false);
   }
-  private readonly coinQuat = () => new THREE.Quaternion().setFromEuler(new THREE.Euler((Math.random() - 0.5) * 0.12, Math.random() * 6, (Math.random() - 0.5) * 0.12));
+  private handSpot(seat: number, c: number) {
+    return this.before(seat, (c - 1) * 0.055, 0.93 - Math.abs(c - 1) * 0.008, 0.003 + c * 0.0022);
+  }
+  private handQuat(seat: number, c: number) {
+    return flatQuat(Math.PI - this.seating.angles[seat] - (c - 1) * 0.2, false);
+  }
+  private coinQuat(i: number) {
+    return new THREE.Quaternion().setFromEuler(new THREE.Euler(jitter(i) * 0.12, i * 2.4, jitter(i + 7) * 0.12));
+  }
 
   /** Tre giri, una carta alla volta, dal giocatore dopo il mazziere. Restituisce quando finisce. */
   private deal(t: number, dealer: number) {
-    const n = this.seats.length;
-    this.at(t, () => this.act(dealer, "da_carte"));
+    const { seats } = this.now, n = seats.length;
+    this.at(t, () => this.act(seats[dealer], "da_carte"));
     t += 0.25;
     for (let c = 0; c < 3; c++)
       for (let k = 1; k <= n; k++) {
-        const seat = (dealer + k) % n, a = this.angles[seat];
+        const seat = (dealer + k) % n;
         this.at(t, () => {
           const card = this.deck.pop();
           if (!card) return;
           this.hands[seat].push(card);
-          this.move(card, around(a + (c - 1) * 0.055, 0.93 - Math.abs(c - 1) * 0.008, TOP + 0.003 + c * 0.0022), flatQuat(Math.PI - a - (c - 1) * 0.2, false), 0.4, 0.15);
+          this.move(card, this.handSpot(seat, c), this.handQuat(seat, c), 0.4, 0.15);
         });
         t += 0.06;
       }
@@ -355,42 +454,44 @@ export class TableScene {
     this.at(t, () => {
       this.deck.push(...this.hands.flatMap((h) => h.splice(0)));
       this.deck.sort(() => Math.random() - 0.5);
-      this.deck.forEach((c, i) => this.move(c, this.deckSpot(dealer, i), this.deckQuat(dealer), 0.5 + i * 0.006, 0.05));
+      this.deck.forEach((c, i) => this.move(c, this.deckSpot(dealer, i), this.deckQuat(dealer, i), 0.5 + i * 0.006, 0.05));
+      this.now = { ...this.now, dealerId: this.now.seats[dealer] };
+      this.onDealer(this.now.dealerId);
     });
     return t + 0.85;
   }
 
-  /** Un giocatore mette `n` monete nel piatto. */
-  private pay(t: number, seat: number, n: number) {
+  /** Un giocatore mette `n` monete nel piatto, che non ne mostra più di `full`. */
+  private pay(t: number, seat: number, n: number, full: number) {
     for (let i = 0; i < n; i++)
       this.at(t + i * 0.045, () => {
         const c = this.purse.pop();
-        if (!c || this.pot.length >= MAX_POT_COINS) { if (c) this.purse.push(c); return; }
+        if (!c) return;
         c.visible = true;
-        c.position.copy(around(this.angles[seat], 1.05, TOP + 0.1));
-        this.move(c, this.potSpot(this.pot.length), this.coinQuat(), 0.55, 0.26);
-        this.pot.push(c);
+        c.position.copy(this.before(seat, 0, 1.05, 0.1));
+        // Mucchio già alto quanto deve: questa prende il posto di una che sta sotto.
+        const slot = this.pot.length < full ? this.pot.length : 0;
+        if (this.pot[slot]) {
+          this.pot[slot].visible = false;
+          this.purse.unshift(this.pot[slot]);
+        }
+        this.pot[slot] = c;
+        this.move(c, this.potSpot(slot), this.coinQuat(slot), 0.55, 0.26);
       });
     return t + n * 0.045 + 0.55;
   }
 
-  /** Un evento segnato nell'app: si mette in fila e si anima quando finisce quello prima. */
-  play(entry: HistoryEntry) {
-    this.queue.push(entry);
-  }
-
-  private run({ event, outcome: o }: HistoryEntry) {
-    if (event.type !== "hand_played" && event.type !== "hand_passed" && event.type !== "misdeal") {
-      // Piatto diviso e simili: niente da muovere, ma la cifra è cambiata.
-      this.sign.show(o.potAfter, o.splitAfter);
-      return;
-    }
-    const next = Math.max(0, this.seatOf(o.dealerAfter));
+  /** Anima una mano segnata nell'app (isHand); `after` è il tavolo come deve essere alla fine. Una alla volta: vedi `busy`. */
+  play({ event, outcome: o }: HistoryEntry, after: TableNow) {
+    this.after = after;
+    const next = this.seatOf(o.dealerAfter);
+    if (next < 0) return;
     // Chi aveva appena vinto si mette in tasca le monete.
     this.won.splice(0).forEach(({ coin, seat }) => {
       this.purse.unshift(coin);
-      this.move(coin, around(this.angles[seat], 1.16, TOP + 0.02), coin.quaternion.clone(), 0.35, 0.05, true);
+      this.move(coin, this.before(seat, 0, 1.16, 0.02), coin.quaternion.clone(), 0.35, 0.05, true);
     });
+    const { seats } = this.now;
     const seated = Object.entries(o.net).map(([id, net]) => ({ seat: this.seatOf(id), net })).filter((x) => x.seat >= 0 && x.net !== 0);
     const winners = seated.filter((x) => x.net > 0).sort((a, b) => b.net - a.net), losers = seated.filter((x) => x.net < 0);
     let t = 0.1;
@@ -401,8 +502,8 @@ export class TableScene {
       t += 0.6;
     }
     if (event.type === "hand_passed") {
-      const shy = this.seats.map((_, i) => i).filter((i) => i !== next).sort(() => Math.random() - 0.5).slice(0, 2);
-      this.at(t, () => shy.forEach((i) => this.act(i, "passa")));
+      const shy = seats.filter((_, i) => i !== next).sort(() => Math.random() - 0.5).slice(0, 2);
+      this.at(t, () => shy.forEach((id) => this.act(id, "passa")));
     }
     if (winners.length) {
       // Il piatto della mano va ai vincitori, a ognuno la sua parte.
@@ -416,38 +517,35 @@ export class TableScene {
           const n = got[w]++, { seat } = winners[w];
           this.won.push({ coin, seat });
           // Davanti alle carte: di lato ci può stare il mazzo del vicino.
-          const spot = around(this.angles[seat] + ((n % 3) - 1) * 0.075, 0.7 + (Math.floor(n / 3) % 2 ? 0.045 : -0.03), TOP + 0.006 + Math.floor(n / 6) * 0.0095);
-          this.at(i * 0.02, () => this.move(coin, spot, this.coinQuat(), 0.55, 0.22));
+          const spot = this.before(seat, ((n % 3) - 1) * 0.075, 0.7 + (Math.floor(n / 3) % 2 ? 0.045 : -0.03), 0.006 + Math.floor(n / 6) * 0.0095);
+          this.at(i * 0.02, () => this.move(coin, spot, this.coinQuat(i), 0.55, 0.22));
         });
-        winners.forEach((w) => this.act(w.seat, "vince"));
+        winners.forEach((w) => this.act(seats[w.seat], "vince"));
         this.sign.show(0);
       });
       t += 1.7;
     }
     // Chi è in bestia paga; l'ultima parte del piatto nuovo è la messa del nuovo mazziere.
-    const after = potCoins(onTable(o.potAfter, o.splitAfter), o.betCents);
+    const full = this.coins(after);
     this.at(t, () => {
-      const missing = Math.max(0, after - this.pot.length);
-      const ante = o.dealerAfter === null ? 0 : losers.length ? Math.min(missing, 3) : missing;
+      const missing = Math.max(0, full - this.pot.length), ante = losers.length ? Math.min(missing, 3) : missing;
       const each = missing - ante;
       this.at(losers.length ? 0.5 : 0, () => this.sign.show(o.potAfter, o.splitAfter));
       let u = 0;
       losers.forEach((l, i) => {
-        this.act(l.seat, "bestia");
-        u = Math.max(u, this.pay(0.5, l.seat, Math.floor(each / losers.length) + (i < each % losers.length ? 1 : 0)));
+        this.act(seats[l.seat], "bestia");
+        u = Math.max(u, this.pay(0.5, l.seat, Math.floor(each / losers.length) + (i < each % losers.length ? 1 : 0), full));
       });
       u = this.collect(u + (losers.length ? 0.3 : 0), next);
-      u = this.pay(u, next, Math.max(1, ante));
+      u = this.pay(u, next, Math.max(1, ante), full);
       this.deal(u - 0.2, next);
     });
   }
 
   update(dt: number) {
     this.time += dt;
-    // Se si segnano più mani di fila, il tavolo accelera per restare al passo.
-    dt *= 1 + 1.5 * this.queue.length;
+    dt *= this.speed;
     this.clock += dt;
-    if (!this.plan.length && !this.tweens.length && this.queue.length) this.run(this.queue.shift()!);
     this.plan.sort((x, y) => x.at - y.at);
     while (this.plan.length && this.plan[0].at <= this.clock) {
       this.plan.shift()!.run();
@@ -462,6 +560,7 @@ export class TableScene {
     }
     for (const w of this.tweens) if (w.t >= 1 && w.hide) w.o.visible = false;
     this.tweens = this.tweens.filter((w) => w.t < 1);
+    if (this.after && !this.plan.length && !this.tweens.length) this.settle(this.after);
     this.sign.update(dt);
     this.lamp.rotation.set(Math.sin(this.time * 0.9) * 0.014, 0, Math.sin(this.time * 0.67 + 1) * 0.022);
     this.dust.rotation.y = this.time * 0.03;
@@ -473,7 +572,7 @@ export class TableScene {
 
   dispose() {
     this.group.removeFromParent();
-    this.spot.shadow.map?.dispose();
+    this.spot.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }

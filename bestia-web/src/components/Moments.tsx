@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { GameState, HistoryEntry } from "@/engine";
 import { momentAt, type Moment, type Share } from "@/lib/moments";
 import { money } from "@/lib/report";
@@ -21,8 +21,22 @@ const MAX_SCENES = 3;
  * Sulla TV: quando arriva una nuova mano mostra per qualche secondo il momento a tutto schermo
  * (bestia, vincita, piatto d'oro, mano passata) e, se attivi, suona e l'annunciatore dice i nomi
  * (`voice`, null se zitto). Non festeggia le mani già giocate all'apertura della pagina, né gli annullamenti.
+ * `onCover` risponde a ogni cambio della cronologia (e alla fine della scenetta) se lo schermo è coperto:
+ * vero per bestia e vincita, falso per le pillole.
  */
-export function Moments({ state, history, sound, voice = null }: { state: GameState; history: HistoryEntry[]; sound: boolean; voice?: VoiceOptions | null }) {
+export function Moments({
+  state,
+  history,
+  sound,
+  voice = null,
+  onCover,
+}: {
+  state: GameState;
+  history: HistoryEntry[];
+  sound: boolean;
+  voice?: VoiceOptions | null;
+  onCover?: (covering: boolean) => void;
+}) {
   const [seen, setSeen] = useState(history.length);
   const [moment, setMoment] = useState<Moment | null>(null);
   // stato aggiornato durante il rendering (non in un effetto): una nuova mano accende il momento
@@ -30,6 +44,13 @@ export function Moments({ state, history, sound, voice = null }: { state: GameSt
     setSeen(history.length);
     setMoment(history.length > seen ? momentAt(history, history.length - 1, state) : null);
   }
+
+  const covering = moment?.kind === "bestia" || moment?.kind === "win";
+  const cover = useEffectEvent((on: boolean) => onCover?.(on));
+  useEffect(() => {
+    cover(covering);
+    return () => cover(false);
+  }, [covering, seen]);
 
   if (!moment) return null;
   return <MomentPlayer key={moment.key} moment={moment} sound={sound} voice={voice} onDone={() => setMoment(null)} />;

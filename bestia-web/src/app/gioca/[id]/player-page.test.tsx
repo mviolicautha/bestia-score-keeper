@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRepository } from "@/lib/repository";
 import { setOnlineForTests } from "@/lib/online";
 import { resetCharacterCache } from "@/lib/avatar/store";
+import { setReactionsForTests } from "@/lib/useReactions";
+import type { Table3DProps } from "@/components/tavolo3d";
 import { itemsOf } from "@/lib/avatar/catalog";
 import { route } from "@/test/setup-next";
 import { fakeOnline } from "@/test/fakeOnline";
@@ -17,6 +19,16 @@ vi.mock("next/navigation", async () => {
 });
 vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
 
+/** Il tavolo 3D finto: tiene le props ricevute, o si rompe come quando non si scarica. */
+const scene = vi.hoisted(() => ({ props: null as Table3DProps | null, broken: false }));
+vi.mock("@/components/tavolo3d", () => ({
+  Table3D: (props: Table3DProps) => {
+    if (scene.broken) throw new Error("Failed to load chunk");
+    scene.props = props;
+    return <div data-testid="tavolo-3d" />;
+  },
+}));
+
 /** Intl mette uno spazio non separabile prima di "€": lo normalizziamo. */
 const norm = (t: string | null | undefined) => (t ?? "").replace(/[  ]/g, " ");
 
@@ -24,10 +36,13 @@ beforeEach(() => {
   window.localStorage.clear();
   resetCharacterCache();
   route.pushed = [];
+  scene.props = null;
+  scene.broken = false;
 });
 afterEach(() => {
   cleanup();
   setOnlineForTests(null);
+  setReactionsForTests(null);
 });
 
 /** Partita (salvata in locale per il test) con 5 giocatori; il servizio online è finto. */
@@ -173,5 +188,148 @@ describe("resoconto dal telefono", () => {
     expect(text).toMatch(/Resoconto parziale/);
     const wa = screen.getByRole("link", { name: /Manda su WhatsApp/ });
     expect(decodeURIComponent(wa.getAttribute("href")!.split("text=")[1])).toBe(text);
+  });
+});
+
+/** Sono Bruno (p1), seduto al tavolo; il filo delle reazioni è finto. */
+async function seated() {
+  const s = await seed();
+  s.online.state.seats.push({ playerId: "p1", profileId: "u-io", character: null });
+  const wire = { online: true, open: 0, sent: [] as unknown[], receive: null as ((payload: unknown) => void) | null };
+  setReactionsForTests((gameId, receive) => {
+    expect(gameId).toBe(s.id);
+    wire.open++;
+    wire.receive = receive;
+    return {
+      send: (payload) => {
+        if (wire.online) wire.sent.push(payload);
+        return wire.online;
+      },
+      close: () => void wire.open--,
+    };
+  });
+  const view = render(<PlayerPage />);
+  await screen.findByText(/Classifica/);
+  return { ...s, wire, view };
+}
+const press = (name: string) => act(async () => screen.getByRole("button", { name }).click());
+
+describe("reazioni dal telefono", () => {
+  it("il canale si apre col pannello, la reazione parte a nome mio, e chiudendo il pannello si chiude", async () => {
+    const { wire } = await seated();
+    expect(wire.open).toBe(0);
+    await press("Reazioni");
+    expect(wire.open).toBe(1);
+    await press("Applaudi");
+    expect(wire.sent).toEqual([{ playerId: "p1", reaction: "applaudi" }]);
+    expect(screen.getByText(/Mandata!/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Saluta" })).toBeDisabled();
+    await press("Reazioni");
+    expect(wire.open).toBe(0);
+  });
+
+  it("senza collegamento lo dice", async () => {
+    const { wire } = await seated();
+    wire.online = false;
+    await press("Reazioni");
+    await press("Applaudi");
+    expect(screen.getByText("Non sei collegato: riprova tra un attimo")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["fuori dal tavolo", { type: "player_left", playerId: "p1" }, /Sei fuori dal tavolo/],
+    ["a partita finita", { type: "game_ended" }, /Condividi il resoconto/],
+  ] as const)("%s niente reazioni né scelta della vista, anche se il 3D era acceso", async (_, event, sign) => {
+    const { repo, id, wire } = await seated();
+    await press("Dal mio posto");
+    await press("Reazioni");
+    expect(wire.open).toBe(1);
+    await act(() => repo.appendEvent(id, event, event.type === "game_ended" ? "ended" : "in_progress"));
+    expect(await screen.findByText(sign)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reazioni" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dal mio posto" })).toBeNull();
+    expect(screen.queryByTestId("tavolo-3d")).toBeNull();
+    expect(screen.queryAllByRole("group", { name: "Tavolo" })).toHaveLength(event.type === "game_ended" ? 0 : 1);
+    expect(wire.open).toBe(0);
+  });
+});
+
+describe("il tavolo dal mio posto", () => {
+  it("si parte dal tavolo di sempre; la scelta resta su questo telefono", async () => {
+    const { wire, view } = await seated();
+    expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
+    expect(screen.queryByTestId("tavolo-3d")).toBeNull();
+    expect(screen.getByRole("button", { name: "Tavolo" })).toHaveAttribute("aria-pressed", "true");
+    expect(wire.open).toBe(0);
+
+    await press("Dal mio posto");
+    expect(screen.getByTestId("tavolo-3d")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Tavolo" })).toBeNull();
+    expect(scene.props).toMatchObject({ seatOf: "p1", state: { dealerId: "p0" } });
+
+    view.unmount();
+    expect(wire.open).toBe(0);
+    render(<PlayerPage />);
+    expect(await screen.findByTestId("tavolo-3d")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dal mio posto" })).toHaveAttribute("aria-pressed", "true");
+    await press("Tavolo");
+    expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
+  });
+
+  it("le reazioni degli altri e la propria arrivano al tavolo 3D, con un canale solo", async () => {
+    const { wire } = await seated();
+    await press("Dal mio posto");
+    const react = vi.fn();
+    act(() => scene.props!.onReady!({ react }));
+    act(() => wire.receive!({ playerId: "p3", reaction: "esulta" }));
+    expect(react).toHaveBeenLastCalledWith("p3", "esulta");
+    await press("Reazioni");
+    expect(wire.open).toBe(1);
+    await press("Bevi");
+    expect(react).toHaveBeenLastCalledWith("p1", "bevi");
+    expect(react).toHaveBeenCalledTimes(2);
+
+    // uscito di scena, le reazioni non hanno più dove andare
+    act(() => scene.props!.onReady!(null));
+    act(() => wire.receive!({ playerId: "p4", reaction: "bevi" }));
+    expect(react).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ["avvisa che non parte", () => act(() => scene.props!.onFail())],
+    ["non si scarica", null],
+  ])("se il 3D %s torna il tavolo di sempre, e ci resta", async (_, fail) => {
+    const { view } = await seated();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    scene.broken = !fail;
+    await press("Dal mio posto");
+    fail?.();
+    expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
+    expect(screen.getByText("Il 3D non parte su questo telefono.")).toBeInTheDocument();
+    log.mockRestore();
+    view.unmount();
+    render(<PlayerPage />);
+    expect(await screen.findByRole("group", { name: "Tavolo" })).toBeInTheDocument();
+    expect(screen.queryByText("Il 3D non parte su questo telefono.")).toBeNull();
+  });
+
+  it("se va a scatti lo suggerisce soltanto: si può ignorare o tornare al tavolo", async () => {
+    await seated();
+    await press("Dal mio posto");
+    act(() => scene.props!.onSlow!());
+    expect(screen.getByText(/va a scatti/)).toBeInTheDocument();
+    expect(screen.getByTestId("tavolo-3d")).toBeInTheDocument();
+    await press("Chiudi");
+    act(() => scene.props!.onSlow!());
+    expect(screen.queryByText(/va a scatti/)).toBeNull(); // già detto
+    expect(screen.getByTestId("tavolo-3d")).toBeInTheDocument();
+  });
+
+  it("dal suggerimento si torna al tavolo", async () => {
+    await seated();
+    await press("Dal mio posto");
+    act(() => scene.props!.onSlow!());
+    await press("Torna al tavolo");
+    expect(screen.getByRole("group", { name: "Tavolo" })).toBeInTheDocument();
   });
 });

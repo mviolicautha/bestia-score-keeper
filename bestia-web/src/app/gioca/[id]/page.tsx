@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
-import { ArrowRight, Coins, Flame, LogOut, Share2, Shirt, Trophy } from "lucide-react";
+import { Component, useMemo, useState } from "react";
+import { ArrowRight, Coins, Flame, LogOut, Share2, Shirt, Trophy, X } from "lucide-react";
 import { formatCents, type GameState, type HistoryEntry, type PlayerState } from "@/engine";
 import { useGame } from "@/lib/useGame";
+import { useReactions } from "@/lib/useReactions";
+import { usePref } from "@/lib/prefs";
 import { getOnline } from "@/lib/online";
 import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
 import { characterKey, getCharacter, saveCharacter } from "@/lib/avatar/store";
@@ -17,6 +19,8 @@ import { HistoryList } from "@/components/HistoryList";
 import { UnlockedPopup } from "@/components/UnlockedPopup";
 import { ReportSheet } from "@/components/ReportSheet";
 import { Table } from "@/components/Table";
+import { Table3D, type Table3DHandle } from "@/components/tavolo3d";
+import { ReactionBar } from "@/components/ReactionBar";
 import { BackLink } from "@/components/nav";
 import { SEAT_COLORS } from "@/components/ui";
 import { debtsOf, nameOf, nicknamesFor, rankingOf } from "@/lib/gameView";
@@ -55,6 +59,7 @@ export default function PlayerPage() {
   return (
     <CharacterOverrides value={overrides}>
       <PlayerView
+        gameId={id}
         state={state}
         history={game.history}
         times={game.events.map((e) => e.at)}
@@ -97,6 +102,7 @@ export default function PlayerPage() {
 }
 
 function PlayerView({
+  gameId,
   state,
   history,
   times,
@@ -105,6 +111,7 @@ function PlayerView({
   onEditCharacter,
   onLeaveSeat,
 }: {
+  gameId: string;
   state: GameState;
   history: HistoryEntry[];
   times: string[];
@@ -132,6 +139,12 @@ function PlayerView({
     () => (ended ? nicknamesFor(state, history)[me.id] : undefined),
     [ended, state, history, me.id],
   );
+  const [view, setView] = usePref("gioca-vista", "tavolo", VIEWS);
+  const [reacting, setReacting] = useState(false);
+  const [table3d, setTable3d] = useState<Table3DHandle | null>(null);
+  // il canale delle reazioni si apre solo se serve: per mandarne, o per vederle al tavolo 3D
+  const playing = me.active && !ended;
+  const { send } = useReactions(playing && (reacting || view === "posto") ? gameId : null, (playerId, reaction) => table3d?.react(playerId, reaction));
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-3 pb-10 pt-[max(0.5rem,env(safe-area-inset-top))]">
@@ -248,7 +261,11 @@ function PlayerView({
         </section>
       ) : (
         <section className="mt-3">
-          <Table state={state} badgeFor={(pid) => (pid === me.id ? { label: "Tu", ring: "ring-sky-400", dot: "bg-sky-400" } : null)} />
+          {me.active ? (
+            <TableViews state={state} history={history} me={me} view={view} onView={setView} onReady={setTable3d} />
+          ) : (
+            <TopTable state={state} me={me} />
+          )}
         </section>
       )}
 
@@ -283,8 +300,117 @@ function PlayerView({
       <button onClick={onLeaveSeat} className="mx-auto mt-6 flex items-center gap-1.5 text-sm text-white/45 hover:text-white/70">
         <LogOut size={15} /> Scollega questo telefono
       </button>
+
+      {playing && (
+        <ReactionBar
+          open={reacting}
+          onOpenChange={setReacting}
+          onSend={(reaction) => {
+            const ok = send(me.id, reaction);
+            if (ok) table3d?.react(me.id, reaction); // la propria non torna indietro dal canale
+            return ok;
+          }}
+        />
+      )}
     </main>
   );
+}
+
+const VIEWS = ["tavolo", "posto"] as const;
+type View = (typeof VIEWS)[number];
+
+function TopTable({ state, me }: { state: GameState; me: PlayerState }) {
+  return <Table state={state} badgeFor={(pid) => (pid === me.id ? { label: "Tu", ring: "ring-sky-400", dot: "bg-sky-400" } : null)} />;
+}
+
+/** Il tavolo dall'alto, come sempre, o in 3D dagli occhi del proprio personaggio. */
+function TableViews({
+  state,
+  history,
+  me,
+  view,
+  onView,
+  onReady,
+}: {
+  state: GameState;
+  history: HistoryEntry[];
+  me: PlayerState;
+  view: View;
+  onView: (view: View) => void;
+  onReady: (table: Table3DHandle | null) => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  const [slow, setSlow] = useState<"no" | "ask" | "dismissed">("no");
+  const fail = () => {
+    setFailed(true);
+    onView("tavolo");
+  };
+  return (
+    <>
+      <div role="group" aria-label="Vista del tavolo" className="mx-auto mb-2 flex w-fit rounded-full bg-night-800 p-1 ring-1 ring-white/5">
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            onClick={() => {
+              setFailed(false);
+              onView(v);
+            }}
+            aria-pressed={view === v}
+            className={`min-h-11 rounded-full px-4 text-sm font-semibold transition ${view === v ? "bg-night-600 text-white" : "text-white/60 hover:text-white/85"}`}
+          >
+            {v === "tavolo" ? "Tavolo" : "Dal mio posto"}
+          </button>
+        ))}
+      </div>
+      {failed && (
+        <p role="status" className="mb-2 text-center text-sm text-red-200">
+          Il 3D non parte su questo telefono.
+        </p>
+      )}
+      {view === "tavolo" ? (
+        <TopTable state={state} me={me} />
+      ) : (
+        <>
+          <div className="h-[58dvh] overflow-hidden rounded-3xl bg-night-950 ring-1 ring-white/5">
+            <CrashGuard onCrash={fail}>
+              <Table3D state={state} history={history} seatOf={me.id} onReady={onReady} onFail={fail} onSlow={() => setSlow((s) => (s === "no" ? "ask" : s))} />
+            </CrashGuard>
+          </div>
+          {slow === "ask" && (
+            <div role="status" className="mt-2 flex items-center gap-1 rounded-2xl bg-night-800 py-1 pl-3 text-sm text-white/70 ring-1 ring-white/10">
+              <span className="flex-1">Il 3D va a scatti su questo telefono.</span>
+              <button
+                onClick={() => {
+                  setSlow("dismissed");
+                  onView("tavolo");
+                }}
+                className="min-h-11 rounded-full px-2 font-semibold text-white hover:bg-white/10"
+              >
+                Torna al tavolo
+              </button>
+              <button onClick={() => setSlow("dismissed")} aria-label="Chiudi" className="grid h-11 w-11 place-items-center rounded-full text-white/60 hover:bg-white/10">
+                <X size={18} />
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** Il codice del 3D si scarica quando si accende: se la rete cade proprio lì, non deve portarsi via tutta la pagina. */
+class CrashGuard extends Component<{ onCrash: () => void; children: React.ReactNode }, { crashed: boolean }> {
+  state = { crashed: false };
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+  componentDidCatch() {
+    this.props.onCrash();
+  }
+  render() {
+    return this.state.crashed ? null : this.props.children;
+  }
 }
 
 function Notice({ tone, icon, children }: { tone: "gold" | "gain" | "loss" | "info"; icon?: React.ReactNode; children: React.ReactNode }) {
