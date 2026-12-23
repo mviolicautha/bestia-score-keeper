@@ -1,4 +1,4 @@
-import { catalog, layersFor, type CharacterConfig } from "./avatar/catalog";
+import { catalog, layersFor, type CharacterConfig, type Layer } from "./avatar/catalog";
 import { money, type ReportData } from "./report";
 
 /**
@@ -222,7 +222,7 @@ export async function drawReportCard(
 }
 
 /** Testo con spaziatura tra le lettere (letterSpacing non c'è su tutti i browser). */
-function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, gap: number) {
+export function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, gap: number) {
   for (const ch of Array.from(text)) {
     ctx.fillText(ch, x, y);
     x += ctx.measureText(ch).width + gap;
@@ -230,14 +230,14 @@ function spaced(ctx: CanvasRenderingContext2D, text: string, x: number, y: numbe
 }
 
 /** Accorcia con "…" finché il testo non sta nella larghezza. */
-function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
+export function fit(ctx: CanvasRenderingContext2D, text: string, max: number): string {
   if (ctx.measureText(text).width <= max) return text;
   const chars = Array.from(text);
   while (chars.length > 1 && ctx.measureText(chars.join("") + "…").width > max) chars.pop();
   return chars.join("") + "…";
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -248,7 +248,7 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 const images = new Map<string, Promise<HTMLImageElement | null>>();
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
   let p = images.get(src);
   if (!p) {
     p = new Promise((resolve) => {
@@ -261,6 +261,35 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
     images.set(src, p);
   }
   return p;
+}
+
+/** Il personaggio intero, con tutti i livelli sovrapposti, su un canvas quadrato trasparente. */
+export async function characterCanvas(layers: Layer[]): Promise<HTMLCanvasElement> {
+  const S = catalog.size || 512;
+  const full = document.createElement("canvas");
+  full.width = S;
+  full.height = S;
+  const fc = full.getContext("2d")!;
+  for (const l of layers) {
+    const img = await loadImage(l.src);
+    if (!img) continue;
+    if (l.mask) {
+      const mask = await loadImage(l.mask);
+      const tmp = document.createElement("canvas");
+      tmp.width = S;
+      tmp.height = S;
+      const tc = tmp.getContext("2d")!;
+      tc.drawImage(img, 0, 0, S, S);
+      if (mask) {
+        tc.globalCompositeOperation = "destination-in";
+        tc.drawImage(mask, 0, 0, S, S);
+      }
+      fc.drawImage(tmp, 0, 0);
+    } else {
+      fc.drawImage(img, 0, 0, S, S);
+    }
+  }
+  return full;
 }
 
 const CROP = { bust: [0.1, 0.06, 0.8], head: [0.27, 0.19, 0.46] } as const;
@@ -285,29 +314,7 @@ async function drawAvatar(
   const layers = config ? layersFor(config) : [];
   if (layers.length) {
     const S = catalog.size || 512;
-    const full = document.createElement("canvas");
-    full.width = S;
-    full.height = S;
-    const fc = full.getContext("2d")!;
-    for (const l of layers) {
-      const img = await loadImage(l.src);
-      if (!img) continue;
-      if (l.mask) {
-        const mask = await loadImage(l.mask);
-        const tmp = document.createElement("canvas");
-        tmp.width = S;
-        tmp.height = S;
-        const tc = tmp.getContext("2d")!;
-        tc.drawImage(img, 0, 0, S, S);
-        if (mask) {
-          tc.globalCompositeOperation = "destination-in";
-          tc.drawImage(mask, 0, 0, S, S);
-        }
-        fc.drawImage(tmp, 0, 0);
-      } else {
-        fc.drawImage(img, 0, 0, S, S);
-      }
-    }
+    const full = await characterCanvas(layers);
     const [cx, cy, side] = CROP[crop];
     ctx.drawImage(full, cx * S, cy * S, side * S, side * S, x, y, size, size);
   } else {
