@@ -42,6 +42,27 @@ function expectError(events: GameEvent[], code: string) {
   throw new Error(`atteso errore ${code}`);
 }
 
+describe("il mazzo passa sempre di uno", () => {
+  const seats = ["a", "b", "c", "d", "e"];
+  // ogni vincitore × ogni combinazione di bestie (nessuna, una, più di una, vincitore compreso) × ogni mazziere
+  it.each([false, true])("dopo ogni mano, con qualsiasi bestia (piatto diviso: %s)", (split) => {
+    for (let dealer = 0; dealer < 5; dealer++) {
+      const before: GameEvent[] = [...setup(), ...Array.from({ length: 5 + dealer }, () => ({ type: "hand_passed" as const }))];
+      if (split) before.push({ type: "pot_split", hands: 2 });
+      const { state } = replay(before);
+      expect(state.dealerId).toBe(seats[dealer]);
+      for (const winner of seats) {
+        for (let mask = 0; mask < 32; mask++) {
+          const losers = seats.filter((_, i) => mask & (1 << i)).map((id) => [id]);
+          const after = applyEvent(state, { type: "hand_played", winners: [{ playerIds: [winner], tricks: 3 }], losers }).state;
+          expect(after.dealerId).toBe(seats[(dealer + 1) % 5]);
+        }
+      }
+      expect(applyEvent(state, { type: "misdeal" }).state.dealerId).toBe(seats[(dealer + 1) % 5]);
+    }
+  });
+});
+
 describe("avvio e giocatori", () => {
   it("il primo giocatore fa il mazziere e versa la messa", () => {
     const { state } = replay(setup());

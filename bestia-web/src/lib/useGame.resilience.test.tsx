@@ -116,6 +116,24 @@ describe("salvataggi con la rete ballerina", () => {
     expect(await types(id)).toHaveLength(5); // annullato una volta sola
   });
 
+  it("se l'avviso in tempo reale non arriva, dopo una bestia il mazzo passa lo stesso sullo schermo del master", async () => {
+    const id = await repo().createGame("Serata", 30);
+    for (const [i, name] of ["Anna", "Bruno", "Carla", "Dario", "Elena"].entries()) {
+      await repo().appendEvent(id, { type: "player_added", playerId: `p${i}`, name }, "in_progress");
+    }
+    vi.spyOn(repo(), "subscribe").mockReturnValue(() => {}); // nessun aggiornamento arriva mai
+    const hook = renderHook(() => useGame(id));
+    await vi.waitFor(() => expect(hook.result.current.state?.dealerId).toBe("p0"));
+    await act(async () => {
+      await hook.result.current.dispatch({ type: "hand_played", winners: [{ playerIds: ["p2"], tricks: 3 }], losers: [["p3"]] });
+    });
+    expect(hook.result.current.state?.dealerId).toBe("p1");
+    await act(async () => {
+      await hook.result.current.undo();
+    });
+    expect(hook.result.current.state?.dealerId).toBe("p0");
+  });
+
   it("se la prima apertura avviene senza rete, riprova da sola", async () => {
     const id = await repo().createGame("Serata", 30);
     const real = repo().loadEvents.bind(repo());
