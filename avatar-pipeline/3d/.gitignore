@@ -1,0 +1,4 @@
+node_modules/
+# Modelli decodificati per Blender (blender/decode.mjs)
+.cache/
+__pycache__/

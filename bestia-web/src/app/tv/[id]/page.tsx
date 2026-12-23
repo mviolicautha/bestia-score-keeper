@@ -1,19 +1,21 @@
 "use client";
 
+import { useState } from "react";
 import { useParams } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Box, Smile } from "lucide-react";
 import { formatCents, type HistoryEntry, type PlayerId } from "@/engine";
 import { useGame } from "@/lib/useGame";
 import { HistoryList } from "@/components/HistoryList";
 import { Avatar } from "@/components/ui";
-import { Table } from "@/components/Table";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
 import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
 import { getOnline } from "@/lib/online";
+import { usePref } from "@/lib/prefs";
 import { TvAudioButton, useTvAudio } from "@/components/TvAudio";
 import { Moments } from "@/components/Moments";
 import { FactCard, TvCarousel, type Slide } from "@/components/TvCarousel";
+import { TvTable, TvToggle, useTv3D } from "@/components/TvTable";
 import { tvFacts, STREAK_MIN } from "@/lib/tvFacts";
 import { money } from "@/lib/report";
 import { useGameUnlocks } from "@/lib/unlocks";
@@ -29,6 +31,13 @@ export default function TvPage() {
   const overrides = useRemoteCharacters(game.state, onlineInfo?.seats, onlineInfo?.game?.characters);
   // suoni e annunciatore, con le impostazioni nel pulsante "Audio"
   const audio = useTvAudio();
+  // tavolo 3D e reazioni dai telefoni: ognuno ha il suo interruttore nell'intestazione
+  const view = useTv3D();
+  const [reactions, setReactions] = usePref("tv-reazioni", "on", ["on", "off"] as const);
+  // Il 3D aspetta la fine della scenetta. Con un evento nuovo aspetta già in questo rendering: la
+  // risposta di Moments arriva un attimo dopo, quando il 3D avrebbe già cominciato la mano.
+  const [cover, setCover] = useState({ on: false, events: 0 });
+  const paused = cover.on || game.history.length > cover.events;
   // festa al tavolo: gli obiettivi sbloccati stasera, quando il master ha salvato i risultati
   const unlocks = useGameUnlocks(id, !!getOnline() && game.state?.status === "ended");
 
@@ -38,13 +47,8 @@ export default function TvPage() {
   const state = game.state;
   const ended = state.status === "ended";
   const ranking = rankingOf(state);
-  const last = game.history.at(-1);
   const name = nameOf(state);
   const dealer = state.dealerId ? name(state.dealerId) : "—";
-
-  // Le vincite nette dell'ultima mano (senza la messa del nuovo mazziere, come nella scenetta)
-  // compaiono per qualche secondo sopra i posti.
-  const flash = last?.event.type === "hand_played" ? last.outcome.net : undefined;
 
   // curiosità della serata e premi finali, a rotazione nel pannello in basso
   const times = game.events.map((e) => e.at);
@@ -111,24 +115,29 @@ export default function TvPage() {
   return (
     <CharacterOverrides value={overrides}>
     <div className="flex h-dvh flex-col gap-[2vh] overflow-hidden bg-night-950 p-[3vh] text-[clamp(14px,1.6vw,40px)]">
-      <header className="flex items-end justify-between gap-6">
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-[0.4em]">
         <div>
           <p className="text-[0.75em] font-semibold uppercase tracking-[0.3em] text-gold-400">♠ Bestia · live</p>
           <p className="text-[1.1em] text-white/60">
             {ended ? "Partita terminata" : `Fa le carte ${dealer}`} · {state.handsPlayed} mani giocate
           </p>
         </div>
-        <TvAudioButton audio={audio} />
+        <div className="ml-auto flex flex-wrap justify-end gap-[0.5em]">
+          {getOnline() && <TvToggle on={reactions === "on"} onToggle={() => setReactions(reactions === "on" ? "off" : "on")} icon={Smile} label="Reazioni" />}
+          <TvToggle on={view.on} onToggle={view.toggle} icon={Box} label="Tavolo 3D" />
+          <TvAudioButton audio={audio} />
+        </div>
       </header>
-      <Moments state={state} history={game.history} sound={audio.soundOn} voice={audio.voiceOptions} />
+      <Moments state={state} history={game.history} sound={audio.soundOn} voice={audio.voiceOptions} onCover={(on) => setCover({ on, events: game.history.length })} />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[1.3fr_1fr] gap-[2vh] landscape:grid-cols-[1.7fr_1fr] landscape:grid-rows-1 landscape:gap-[2vw]">
-        {/* Il tavolo occupa lo spazio disponibile mantenendo le proporzioni. */}
-        <section className="grid min-h-0 place-items-center [container-type:size]">
-          <div className="w-[min(100cqw,160cqh)]">
-            <Table state={state} variant="tv" flash={flash} flashKey={game.history.length} animatePot />
-          </div>
-        </section>
+        <TvTable
+          state={state}
+          history={game.history}
+          view={view}
+          paused={paused}
+          reactionsFrom={reactions === "on" && state.status === "in_progress" ? id : null}
+        />
 
         <div className="flex min-h-0 flex-col gap-[2vh]">
           <section className="min-h-0 shrink-0 overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5">
