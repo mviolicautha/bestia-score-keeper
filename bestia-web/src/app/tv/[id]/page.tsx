@@ -55,9 +55,10 @@ export default function TvPage() {
   const times = game.events.map((e) => e.at);
   const live = tvFacts(state, game.history, times);
   const debts = ended ? debtsOf(state) : [];
-  // con tanti giocatori la classifica si stringe e il pannello sotto mostra meno righe
+  // con tanti giocatori la classifica si stringe
   const crowded = ranking.length >= 8;
-  const lastHands = crowded ? 2 : ranking.length >= 6 ? 3 : 4;
+  // durante la partita il pannello sotto è basso; con il 3D è anche stretto e i nomi lunghi vanno a capo: una mano sola, ma leggibile
+  const lastHands = view.on ? 1 : 2;
   const debtRows = debts.length > 4 ? Math.ceil(debts.length / 2) : debts.length;
   const slides: Slide[] = ended
     ? [
@@ -100,11 +101,11 @@ export default function TvPage() {
     : [
         {
           key: "mani",
-          heightEm: 2.2 + lastHands * 2.9,
+          heightEm: view.on ? 6.4 : 8,
           node: (
             <>
-              <h2 className="mb-[0.3em] text-[1.1em] font-bold">Ultime mani</h2>
-              <div className="text-[0.75em]">
+              <h2 className="mb-[0.3em] text-[1.1em] font-bold">{lastHands === 1 ? "Ultima mano" : "Ultime mani"}</h2>
+              <div className={view.on ? "text-[0.9em]" : "text-[0.75em]"}>
                 <HistoryList state={state} history={game.history} times={times} limit={lastHands} large />
               </div>
             </>
@@ -142,13 +143,14 @@ export default function TvPage() {
           reactionsFrom={reactions === "on" && state.status === "in_progress" ? id : null}
         />
 
-        <div className={`flex min-h-0 min-w-0 flex-col gap-[2vh] ${view.on ? "landscape:text-[0.78em]" : ""}`}>
-          <section className="min-h-0 shrink-0 overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5">
-            <ol>
+        <div className={`flex min-h-0 min-w-0 flex-col gap-[2vh] ${view.on ? "landscape:text-[0.82em]" : ""}`}>
+          {/* in partita la classifica prende quasi tutta la colonna; alla fine servono più i saldi da pareggiare */}
+          <section className={`min-h-0 shrink-0 overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5 ${ended ? "" : "landscape:flex-1 landscape:shrink"}`}>
+            <ol className={ended ? "" : "landscape:flex landscape:h-full landscape:flex-col"}>
               {ranking.map((p, i) => (
                 <li
                   key={p.id}
-                  className={`flex items-center gap-[0.6em] border-b border-white/5 px-[0.8em] last:border-0 ${crowded ? "py-[0.12em] leading-tight" : "py-[0.35em]"} ${p.active ? "" : "opacity-45"}`}
+                  className={`flex items-center border-b border-white/5 last:border-0 ${view.on ? "gap-[0.45em] px-[0.6em]" : "gap-[0.6em] px-[0.8em]"} ${ended ? "" : "landscape:max-h-[4.6em] landscape:min-h-0 landscape:flex-1"} ${crowded ? "py-[0.12em] leading-tight" : "py-[0.35em]"} ${p.active ? "" : "opacity-45"}`}
                 >
                   <span className="tabular w-[1.2em] text-center text-[0.85em] font-black text-white/40">{i + 1}</span>
                   <Avatar name={p.name} seat={p.joinOrder} size="sm" />
@@ -169,12 +171,9 @@ export default function TvPage() {
                     )}
                   </span>
                   <TvPlayShare hands={live.hands[p.id]} />
-                  {/* nella colonna stretta lo spazio serve ai nomi */}
-                  <span className={`shrink-0 ${view.on ? "landscape:hidden" : ""}`}>
-                    <Sparkline history={game.history} playerId={p.id} />
-                  </span>
+                  <Sparkline history={game.history} playerId={p.id} width={view.on ? "2.7em" : "4.5em"} />
                   <span
-                    className={`tabular w-[4.6em] text-right text-[1.1em] font-black ${
+                    className={`tabular shrink-0 whitespace-nowrap text-right ${view.on ? "w-[4.1em]" : "w-[4.6em]"} text-[1.1em] font-black ${
                       p.balanceCents < 0 ? "text-loss" : p.balanceCents > 0 ? "text-gain" : "text-white/60"
                     }`}
                   >
@@ -186,7 +185,7 @@ export default function TvPage() {
             {ranking.length === 0 && <p className="p-[2em] text-center text-white/40">In attesa dei giocatori…</p>}
           </section>
 
-          <section className="min-h-0 flex-1 overflow-hidden rounded-[1.2em] bg-night-800 p-[1em] ring-1 ring-white/5">
+          <section className={`min-h-0 flex-1 overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5 ${ended ? "p-[1em]" : `p-[1em] landscape:px-[1em] landscape:py-[0.6em] ${view.on ? "landscape:flex-[0_0_24%]" : "landscape:flex-[0_0_27%]"}`}`}>
             <TvCarousel slides={slides} resetKey={game.history.length} />
           </section>
         </div>
@@ -201,11 +200,11 @@ function Full({ children }: { children: React.ReactNode }) {
 }
 
 /** Andamento del saldo di un giocatore nella serata (una sola serie, linea neutra; lo zero è tratteggiato). */
-function Sparkline({ history, playerId }: { history: HistoryEntry[]; playerId: PlayerId }) {
+function Sparkline({ history, playerId, width }: { history: HistoryEntry[]; playerId: PlayerId; width: string }) {
   const values = history.filter((h) => playerId in h.balances).map((h) => h.balances[playerId]);
   const W = 160;
   const H = 40;
-  if (values.length < 2) return <svg width="4.5em" height="1.4em" aria-hidden />;
+  if (values.length < 2) return <svg width={width} height="1.4em" className="shrink-0" aria-hidden />;
   const min = Math.min(0, ...values);
   const max = Math.max(0, ...values);
   const span = max - min || 1;
@@ -214,7 +213,7 @@ function Sparkline({ history, playerId }: { history: HistoryEntry[]; playerId: P
   const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const lastV = values[values.length - 1];
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="4.5em" height="1.4em" role="img" aria-label="Andamento del saldo nella serata">
+    <svg viewBox={`0 0 ${W} ${H}`} width={width} height="1.4em" className="shrink-0" role="img" aria-label="Andamento del saldo nella serata">
       <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="rgba(255,255,255,0.18)" strokeDasharray="3 4" strokeWidth="1" />
       <polyline points={points} fill="none" stroke="rgba(232,236,245,0.75)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       <circle cx={x(values.length - 1)} cy={y(lastV)} r="4" fill={lastV < 0 ? "var(--color-loss)" : "var(--color-gain)"} stroke="var(--color-night-800)" strokeWidth="2" />
