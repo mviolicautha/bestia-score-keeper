@@ -113,6 +113,12 @@ describe("impostazioni audio della TV", () => {
     expect(dancer).toBeChecked();
     fireEvent.click(dancer);
     expect(dancer).not.toBeChecked();
+    // e così la moto in palio
+    const prize = screen.getByRole("switch", { name: /Moto in palio/ });
+    expect(prize).toBeChecked();
+    fireEvent.click(prize);
+    expect(prize).not.toBeChecked();
+    expect(dancer).not.toBeChecked();
     expect(screen.getByRole("switch", { name: /Musica/ })).toBeChecked();
     expect(startMusic).toHaveBeenCalledExactlyOnceWith("medio");
 
