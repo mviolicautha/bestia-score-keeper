@@ -5,7 +5,7 @@ const bars = Array.from({ length: FORM_BARS * 4 }, (_, i) => composeBar(i));
 
 describe("musica di sottofondo", () => {
   it("ogni battuta ha note valide, dentro la battuta e nel registro dello strumento", () => {
-    const range = { bass: [32, 56], keys: [54, 65], vibes: [67, 90], ride: [0, 0], brush: [0, 0] };
+    const range = { bass: [28, 46], keys: [50, 61], guitar: [57, 80], ride: [0, 0], brush: [0, 0] };
     for (const n of bars.flat()) {
       expect(n.beat).toBeGreaterThanOrEqual(0);
       expect(n.beat).toBeLessThan(4);
@@ -19,9 +19,9 @@ describe("musica di sottofondo", () => {
     expect(bars.slice(0, FORM_BARS)).not.toEqual(bars.slice(FORM_BARS * 2, FORM_BARS * 3));
   });
 
-  it("il vibrafono lascia respirare: tace a giri alterni", () => {
-    const vibes = (chorus: number) => bars.slice(chorus * FORM_BARS, (chorus + 1) * FORM_BARS).flat().filter((n) => n.instrument === "vibes").length;
-    expect(vibes(0)).toBeGreaterThan(0);
-    expect(vibes(1)).toBe(0);
+  it("la chitarra lascia respirare: tace a giri alterni", () => {
+    const guitar = (chorus: number) => bars.slice(chorus * FORM_BARS, (chorus + 1) * FORM_BARS).flat().filter((n) => n.instrument === "guitar").length;
+    expect(guitar(0)).toBeGreaterThan(0);
+    expect(guitar(1)).toBe(0);
   });
 });

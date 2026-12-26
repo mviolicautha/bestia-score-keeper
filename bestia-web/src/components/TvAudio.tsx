@@ -149,7 +149,7 @@ export function TvAudioButton({ audio }: { audio: TvAudio }) {
             <Music2 className={`h-[1.2em] w-[1.2em] ${audio.musicOn ? "text-gold-400" : "text-white/40"}`} />
             <span className="flex-1">
               <span className="block font-bold">Musica di sottofondo</span>
-              <span className="block text-[0.85em] text-white/50">Jazz leggero da casinò</span>
+              <span className="block text-[0.85em] text-white/50">Jazz lento da locale notturno</span>
             </span>
             <Toggle on={audio.musicOn} />
           </button>
