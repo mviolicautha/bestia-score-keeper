@@ -19,13 +19,13 @@ it("in classifica c'è la percentuale di mani giocate, solo dopo la prima mano",
     await repo.appendEvent(id, { type: "player_added", playerId: `p${i}`, name }, "in_progress");
   render(<TvPage />);
   await screen.findByText("Fa le carte Anna", { exact: false });
-  expect(screen.queryByText(/^gioca/)).toBeNull();
+  expect(screen.queryByTitle(/^Ha giocato/)).toBeNull();
   cleanup();
 
   await repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p2"], tricks: 3 }], losers: [["p3"]] }, "in_progress");
   await repo.appendEvent(id, { type: "hand_played", winners: [{ playerIds: ["p2"], tricks: 3 }], losers: [] }, "in_progress");
   render(<TvPage />);
-  expect(await screen.findByTitle("Ha giocato 2 mani su 2")).toHaveTextContent("gioca 100%");
-  expect(screen.getByTitle("Ha giocato 1 mani su 2")).toHaveTextContent("gioca 50%");
+  expect(await screen.findByTitle("Ha giocato 2 mani su 2")).toHaveTextContent(/^100%$/);
+  expect(screen.getByTitle("Ha giocato 1 mani su 2")).toHaveTextContent(/^50%$/);
   expect(screen.getAllByTitle("Ha giocato 0 mani su 2")).toHaveLength(3);
 });
