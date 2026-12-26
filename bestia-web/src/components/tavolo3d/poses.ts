@@ -218,7 +218,7 @@ export const SHAPES = ["fingersL", "indexL", "thumbL", "fingersR", "indexR", "th
 export interface Motion { clip: THREE.AnimationClip; shapes: Float32Array | null }
 
 /** Valori di una curva morbida che passa per tutti i momenti senza superarli (pendenze armoniche). */
-function sample(times: readonly number[], values: readonly number[][], t: number): number[] {
+export function sample(times: readonly number[], values: readonly number[][], t: number): number[] {
   let i = 0;
   while (i < times.length - 2 && t > times[i + 1]) i++;
   const h = times[i + 1] - times[i], u = THREE.MathUtils.clamp((t - times[i]) / h, 0, 1);

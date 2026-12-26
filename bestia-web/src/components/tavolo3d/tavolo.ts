@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { activePlayers, type GameState, type HistoryEntry, type PlayerId, type PlayerState } from "@/engine";
 import { musicBars } from "@/lib/music";
+import { createDancer, type Dancer } from "./ballerina";
 import { createBand, type Band } from "./band";
 import { Character3D, TABLE_IDLES, type Assets, type Look } from "./characters3d";
 import { Queue } from "./coda";
@@ -23,6 +24,7 @@ export interface TableInput {
   zoom: number;
   paused: boolean;
   band: boolean;
+  dancer: boolean;
 }
 /** Quello che le etichette dicono adesso: va di pari passo con la mano che si vede, non con l'ultima arrivata. */
 export interface Shown {
@@ -60,7 +62,7 @@ const ACTIONS: Record<TableAction, readonly string[]> = {
 };
 /** Centro del viso di chi è seduto: altezza, quanto sta più avanti dello sgabello, raggio (metri). */
 const FACE = { y: 1.17, forward: 0.07, r: 0.165 };
-/** Con la band in scena la camera si allontana appena e guarda un po' più in alto (metri, sul centro del tavolo): il palco sta in fondo. */
+/** Con la band o la ballerina in scena la camera si allontana appena e guarda un po' più in alto (metri, sul centro del tavolo): il palco sta in fondo. */
 const BAND_VIEW = 0.45;
 /** Giro lento della camera davanti al tavolo (radianti). */
 const SWAY = 0.09;
@@ -144,34 +146,44 @@ export function createTable(
     }));
   };
 
-  // ---- Band
+  // ---- Band e ballerina
 
-  let band: Band | null = null, calling = false;
+  /** Uno spettacolo sul fondo: arriva quando lo si vuole e se ne va quando non serve; se non si scarica si gioca senza. */
+  const act = <T extends Band | Dancer>(wanted: () => boolean, make: () => Promise<T>) => {
+    let calling = false;
+    const it = {
+      on: null as T | null,
+      async call() {
+        if (!wanted()) {
+          it.on?.dispose();
+          it.on = null;
+          return;
+        }
+        if (it.on || calling) return;
+        calling = true;
+        try {
+          const ready = await make();
+          if (closed || !wanted()) return ready.dispose();
+          it.on = ready;
+          ready.update(0);
+          scene.add(ready.group);
+          pacer.ignore(performance.now(), 2500);
+        } catch (e) {
+          console.error(e);
+        } finally {
+          calling = false;
+        }
+      },
+    };
+    return it;
+  };
+  const band = act(() => input.band && !input.seatOf, () => createBand(assets, scene.environment, { bars: musicBars }));
+  const dancer = act(() => input.dancer && !input.seatOf, () => createDancer(assets, scene.environment, { bars: musicBars }));
+  const acts = [band, dancer];
+  const callActs = () => { for (const a of acts) void a.call(); };
   /** Quanto la camera si è già alzata verso il palco, da 0 a 1. */
   let bandIn = 0;
-  const wantsBand = () => input.band && !input.seatOf;
-  /** Chiama la band quando parte la musica e la manda via quando finisce; se non si scarica si gioca senza. */
-  const callBand = async () => {
-    if (!wantsBand()) {
-      band?.dispose();
-      band = null;
-      return;
-    }
-    if (band || calling) return;
-    calling = true;
-    try {
-      const ready = await createBand(assets, scene.environment, { bars: musicBars });
-      if (closed || !wantsBand()) return ready.dispose();
-      band = ready;
-      band.update(0);
-      scene.add(band.group);
-      pacer.ignore(performance.now(), 2500);
-    } catch (e) {
-      console.error(e);
-    } finally {
-      calling = false;
-    }
-  };
+
 
   // ---- Quello che succede
 
@@ -256,7 +268,7 @@ export function createTable(
     const y = (3.5 + 2 * extra) * far, z = 4.75 * far;
     camera.position.set(Math.sin(sway) * z, y, Math.cos(sway) * z);
     camera.lookAt(0, 0.75 + BAND_VIEW * k * far, -0.2);
-    band?.place(y, z, Math.tan(degToRad(camera.fov / 2)) * camera.aspect);
+    for (const a of acts) a.on?.place(y, z, Math.tan(degToRad(camera.fov / 2)) * camera.aspect);
     table.hangLamp(lampOver(y, z));
     table.signSize = Math.min(1.35, far);
     table.lights.rotation.y = 0;
@@ -401,8 +413,8 @@ export function createTable(
     advance(now);
     table.update(dt);
     for (const s of seats.values()) s.char?.update(dt);
-    band?.update(dt);
-    const goal = band ? 1 : 0;
+    for (const a of acts) a.on?.update(dt);
+    const goal = acts.some((a) => a.on) ? 1 : 0;
     if (bandIn !== goal) {
       bandIn = calm.matches ? goal : clamp(bandIn + Math.sign(goal - bandIn) * (dt / 1.6), 0, 1);
       if (bandIn === goal) relabel = true;
@@ -459,7 +471,7 @@ export function createTable(
   sit();
   view.resize();
   const dressed = apply(input.state);
-  void callBand();
+  callActs();
   const stage = {
     /** Tutti vestiti (o quasi: chi ha un pezzo lento da scaricare arriva dopo). */
     ready: Promise.race([dressed, new Promise((r) => setTimeout(r, 12000))]),
@@ -470,7 +482,7 @@ export function createTable(
     sync(next: TableInput) {
       const before = input;
       input = next;
-      void callBand();
+      callActs();
       if (!next.paused && held.size) {
         held.forEach((clip, id) => react(id, clip));
         held.clear();
@@ -498,13 +510,13 @@ export function createTable(
       document.removeEventListener("visibilitychange", wake);
       canvas.removeEventListener("webglcontextlost", contextLost);
       for (const s of seats.values()) s.char?.dispose();
-      band?.dispose();
+      for (const a of acts) a.on?.dispose();
       table.dispose();
       stools.dispose();
       assets.release();
       view.dispose();
     },
   };
-  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, band: () => band, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
+  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, band: () => band.on, dancer: () => dancer.on, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
   return stage;
 }

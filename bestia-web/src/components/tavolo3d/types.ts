@@ -19,6 +19,8 @@ export interface Table3DProps {
   zoom?: number;
   /** La jazz band sul palco in fondo: c'è quando c'è la musica di sottofondo. */
   band?: boolean;
+  /** La ballerina di pertica sul palco di fronte alla band. */
+  dancer?: boolean;
   /** Finché è vero le mani nuove aspettano: sopra c'è un momento a tutto schermo. */
   paused?: boolean;
   /** Il tavolo è in scena (con cosa gli si può chiedere), o non lo è più (null). */

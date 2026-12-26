@@ -176,7 +176,7 @@ function WholeTable({ children }: { children: React.ReactNode }) {
   const [people, setPeople] = useState(CHARACTERS);
   const [seatOf, setSeatOf] = useState("");
   const [note, setNote] = useState("");
-  const [band, setBand] = useState(false);
+  const [band, setBand] = useState(false), [dancer, setDancer] = useState(false);
   const players = activePlayers(state), split = maxSplitHands(state);
   /** Aggiunge un evento; se il motore non lo accetta dice perché. */
   const add = (event: GameEvent) => {
@@ -197,7 +197,7 @@ function WholeTable({ children }: { children: React.ReactNode }) {
   return (
     <CharacterOverrides value={people}>
       <div className="min-h-0 flex-1">
-        <Table3D state={state} history={history} seatOf={seatOf || null} band={band} onReady={setHandle} onFail={() => setNote("Il 3D non parte su questo dispositivo.")} onSlow={() => setNote("Su questo dispositivo il 3D va a scatti.")} />
+        <Table3D state={state} history={history} seatOf={seatOf || null} band={band} dancer={dancer} onReady={setHandle} onFail={() => setNote("Il 3D non parte su questo dispositivo.")} onSlow={() => setNote("Su questo dispositivo il 3D va a scatti.")} />
       </div>
       <Panel>
         {children}
@@ -221,6 +221,7 @@ function WholeTable({ children }: { children: React.ReactNode }) {
             </select>
           </label>
           <button className={btn(band)} aria-pressed={band} onClick={() => setBand(!band)}>🎷 Band</button>
+          <button className={btn(dancer)} aria-pressed={dancer} onClick={() => setDancer(!dancer)}>💃 Ballerina</button>
           {REACTIONS.map((r) => (
             <button key={r.id} className={btn(false)} disabled={!handle} onClick={() => players.forEach((p) => handle?.react(p.id, r.id))}>{r.emoji} {r.label}</button>
           ))}

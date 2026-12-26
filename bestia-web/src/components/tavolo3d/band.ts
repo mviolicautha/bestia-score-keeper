@@ -167,30 +167,9 @@ function platform(own: { dispose: () => void }[]) {
   return kit.build(own);
 }
 
-export interface BandInput { /** Battute suonate dall'inizio, con la frazione; null = la musica non va ancora. */ bars: () => number | null }
-
-export type Band = Awaited<ReturnType<typeof createBand>>;
-/** Prepara la band; `environment` la rischiara, che la lampada del tavolo fin lì non arriva. */
-export async function createBand(assets: Assets, environment: THREE.Texture | null, { bars }: BandInput) {
-  const looks = await Promise.all(MUSICIANS.map((m) => assets.fit(m.look)));
-  const own: { dispose: () => void }[] = [], group = new THREE.Group(), stools = createStools();
-  group.position.z = PLACE.z;
-  group.rotation.y = PLACE.turn;
-  group.scale.setScalar(PLACE.size);
-  const kit = new Kit(), lit = new Map<THREE.Material, THREE.Material>();
-  const players = MUSICIANS.map((m, i) => {
-    const seat = new THREE.Group(), char = new Character3D(assets, looks[i], m.play);
-    seat.position.set(...m.at);
-    seat.rotation.y = m.turn;
-    if (m.stool) seat.add(stools.make());
-    if (m.play === "suona_batteria") for (const [name, side] of [["LeftHand", 1], ["RightHand", -1]] as const) brush(char.rest(name), side, own);
-    seat.add(char.root);
-    group.add(seat);
-    seat.updateMatrix();
-    INSTRUMENTS[m.play]((paint, g, at = new THREE.Matrix4()) => kit.add(paint, g, seat.matrix.clone().multiply(at)));
-    return char;
-  });
-  group.add(...kit.build(own), ...platform(own));
+/** Rischiara chi sta sui palchi in fondo, dove la lampada del tavolo non arriva; niente ombre, che lì non si notano. */
+export function brighten(group: THREE.Object3D, environment: THREE.Texture | null, own: { dispose: () => void }[]) {
+  const lit = new Map<THREE.Material, THREE.Material>();
   group.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
     o.castShadow = o.receiveShadow = false;
@@ -209,6 +188,33 @@ export async function createBand(assets: Assets, environment: THREE.Texture | nu
     }
     o.material = to;
   });
+}
+
+export interface BandInput { /** Battute suonate dall'inizio, con la frazione; null = la musica non va ancora. */ bars: () => number | null }
+
+export type Band = Awaited<ReturnType<typeof createBand>>;
+/** Prepara la band; `environment` la rischiara, che la lampada del tavolo fin lì non arriva. */
+export async function createBand(assets: Assets, environment: THREE.Texture | null, { bars }: BandInput) {
+  const looks = await Promise.all(MUSICIANS.map((m) => assets.fit(m.look)));
+  const own: { dispose: () => void }[] = [], group = new THREE.Group(), stools = createStools();
+  group.position.z = PLACE.z;
+  group.rotation.y = PLACE.turn;
+  group.scale.setScalar(PLACE.size);
+  const kit = new Kit();
+  const players = MUSICIANS.map((m, i) => {
+    const seat = new THREE.Group(), char = new Character3D(assets, looks[i], m.play);
+    seat.position.set(...m.at);
+    seat.rotation.y = m.turn;
+    if (m.stool) seat.add(stools.make());
+    if (m.play === "suona_batteria") for (const [name, side] of [["LeftHand", 1], ["RightHand", -1]] as const) brush(char.rest(name), side, own);
+    seat.add(char.root);
+    group.add(seat);
+    seat.updateMatrix();
+    INSTRUMENTS[m.play]((paint, g, at = new THREE.Matrix4()) => kit.add(paint, g, seat.matrix.clone().multiply(at)));
+    return char;
+  });
+  group.add(...kit.build(own), ...platform(own));
+  brighten(group, environment, own);
   const faces: (ExprId | null)[] = ["expr_occhi_chiusi", null, "expr_felice", null];
   let free = 0;
   return {
