@@ -88,7 +88,8 @@ export type PackSound = "shake" | "rip" | "flip" | "rare" | "epic" | "legendary"
 
 let ctx: AudioContext | null = null;
 
-function context(): AudioContext | null {
+/** L'audio della pagina, condiviso con la musica di sottofondo (music.ts). */
+export function context(): AudioContext | null {
   if (typeof window === "undefined") return null;
   if (!ctx) {
     const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;

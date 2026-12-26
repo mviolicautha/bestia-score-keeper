@@ -1,13 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Megaphone, MegaphoneOff, Settings2, Volume2, VolumeX, X } from "lucide-react";
+import { Check, Megaphone, MegaphoneOff, Music2, Settings2, Volume2, VolumeX, X } from "lucide-react";
 import { usePref } from "@/lib/prefs";
 import { isUnlocked, play, unlock } from "@/lib/sounds";
+import { startMusic, type Music, type MusicVolume } from "@/lib/music";
 import { GOOD_VOICE, say, shortVoiceName, stopVoice, unlockVoice, useItalianVoices, voiceScore, voiceSupported, type VoiceOptions } from "@/lib/announcer";
 
+const VOLUMES: readonly MusicVolume[] = ["basso", "medio", "alto"];
+
 /**
- * L'audio della TV: suoni dei momenti e annunciatore, scelti una volta su questo dispositivo.
+ * L'audio della TV: suoni dei momenti, musica di sottofondo e annunciatore, scelti una volta su questo dispositivo.
  * Il browser fa partire l'audio solo dopo un tocco, quindi "attivo" vuol dire anche sbloccato.
  */
 export function useTvAudio() {
@@ -26,6 +29,12 @@ export function useTvAudio() {
   const [phrases, setPhrases] = usePref("tv-voce-frasi", "complete", ["complete", "brevi"] as const);
   /** Per i momenti: come parla l'annunciatore, null se è zitto. */
   const voiceOptions: VoiceOptions | null = voiceOn ? { name: voice?.name, short: phrases === "brevi" } : null;
+
+  // musica di sottofondo: spenta finché non la si sceglie, e solo con i suoni attivi
+  const [musicPref, setMusicPref] = usePref("tv-musica", "off", ["on", "off"] as const);
+  const [musicVolume, setMusicVolume] = usePref<MusicVolume>("tv-musica-volume", "medio", VOLUMES);
+  const musicOn = soundOn && musicPref === "on";
+  const setMusicOn = (on: boolean) => setMusicPref(on ? "on" : "off");
 
   /** Accende tutto l'audio (da chiamare dentro un clic). */
   async function enable() {
@@ -57,16 +66,34 @@ export function useTvAudio() {
     say([`Ciao, sono ${shortVoiceName(name)}.`], name);
   }
 
-  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, phrases, voiceOptions, enable, disable, setVoiceOn, choosePhrases, chooseVoice };
+  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, phrases, voiceOptions, musicOn, musicVolume, setMusicOn, setMusicVolume, enable, disable, setVoiceOn, choosePhrases, chooseVoice };
 }
 
 export type TvAudio = ReturnType<typeof useTvAudio>;
+
+/** Suona la musica finché la partita è a schermo (`playing`), più piano durante le scenette (`ducked`). */
+export function useTvMusic({ musicOn, musicVolume }: Pick<TvAudio, "musicOn" | "musicVolume">, playing: boolean, ducked: boolean) {
+  const music = useRef<Music | null>(null);
+  const on = musicOn && playing;
+  useEffect(() => {
+    if (!on) return;
+    music.current = startMusic(musicVolume);
+    return () => {
+      music.current?.stop();
+      music.current = null;
+    };
+    // il volume cambia qui sotto, senza ricominciare il brano
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+  useEffect(() => music.current?.setVolume(musicVolume), [on, musicVolume]);
+  useEffect(() => music.current?.duck(ducked), [on, ducked]);
+}
 
 const chip = "flex items-center gap-[0.4em] rounded-full px-[0.9em] py-[0.35em] text-[0.8em] font-bold ring-1 transition";
 
 /**
  * Nell'intestazione della TV: con l'audio spento il pulsante per attivarlo, altrimenti "Audio" che
- * apre le impostazioni (voce, annunciatore, spegnere tutto).
+ * apre le impostazioni (musica, voce, annunciatore, spegnere tutto).
  */
 export function TvAudioButton({ audio }: { audio: TvAudio }) {
   const [open, setOpen] = useState(false);
@@ -112,6 +139,35 @@ export function TvAudioButton({ audio }: { audio: TvAudio }) {
               <X className="h-[1.2em] w-[1.2em]" />
             </button>
           </div>
+
+          <button
+            onClick={() => audio.setMusicOn(!audio.musicOn)}
+            className="flex w-full items-center gap-[0.6em] rounded-[0.7em] px-[0.7em] py-[0.5em] text-left hover:bg-white/5"
+            role="switch"
+            aria-checked={audio.musicOn}
+          >
+            <Music2 className={`h-[1.2em] w-[1.2em] ${audio.musicOn ? "text-gold-400" : "text-white/40"}`} />
+            <span className="flex-1">
+              <span className="block font-bold">Musica di sottofondo</span>
+              <span className="block text-[0.85em] text-white/50">Jazz lento da locale notturno</span>
+            </span>
+            <Toggle on={audio.musicOn} />
+          </button>
+          {audio.musicOn && (
+            <div role="radiogroup" aria-label="Volume della musica" className="mx-[0.7em] mb-[0.6em] mt-[0.3em] grid grid-cols-3 gap-[0.3em] rounded-[0.7em] bg-white/5 p-[0.25em]">
+              {VOLUMES.map((v) => (
+                <button
+                  key={v}
+                  role="radio"
+                  aria-checked={audio.musicVolume === v}
+                  onClick={() => audio.setMusicVolume(v)}
+                  className={`rounded-[0.5em] py-[0.35em] text-center font-bold capitalize transition ${audio.musicVolume === v ? "bg-gold-400 text-night-950" : "text-white/70 hover:bg-white/5"}`}
+                >
+                  {v}
+                </button>
+              ))}
+            </div>
+          )}
 
           {audio.canSpeak && (
             <>
