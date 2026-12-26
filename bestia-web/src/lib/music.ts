@@ -202,6 +202,14 @@ export interface Music {
 
 const speaking = () => "speechSynthesis" in window && window.speechSynthesis.speaking;
 
+/** Da quando suona (orologio dell'audio) la battuta zero; null se la musica è ferma. */
+let origin: number | null = null;
+/** A che battuta è la musica che si sente adesso, con la frazione: la band al tavolo 3D suona a tempo. */
+export function musicBars(): number | null {
+  const c = context();
+  return origin === null || !c ? null : Math.max(0, (c.currentTime - origin) / BAR_SECONDS);
+}
+
 /** Fa partire la musica; null se il browser non ha ancora sbloccato l'audio. */
 export function startMusic(volume: MusicVolume): Music | null {
   const c = context();
@@ -222,6 +230,7 @@ export function startMusic(volume: MusicVolume): Music | null {
     // dopo una lunga pausa (TV in standby) si riparte da adesso, senza recuperare le battute perse
     if (next < c!.currentTime) next = c!.currentTime + 0.1;
     while (next < c!.currentTime + AHEAD_SECONDS) {
+      origin = next - bar * BAR_SECONDS;
       playBar(composeBar(bar++), next);
       next += BAR_SECONDS;
     }
@@ -240,6 +249,7 @@ export function startMusic(volume: MusicVolume): Music | null {
     },
     stop() {
       clearInterval(timer);
+      origin = null;
       setGain(0);
       setTimeout(() => master.disconnect(), FADE_SECONDS * 2000);
     },

@@ -4,6 +4,8 @@
  */
 import * as THREE from "three";
 import { activePlayers, type GameState, type HistoryEntry, type PlayerId, type PlayerState } from "@/engine";
+import { musicBars } from "@/lib/music";
+import { createBand, type Band } from "./band";
 import { Character3D, TABLE_IDLES, type Assets, type Look } from "./characters3d";
 import { Queue } from "./coda";
 import { placeLabels, type Box, type Head, type Offset, type Shot } from "./etichette";
@@ -20,6 +22,7 @@ export interface TableInput {
   seatOf: PlayerId | null;
   zoom: number;
   paused: boolean;
+  band: boolean;
 }
 /** Quello che le etichette dicono adesso: va di pari passo con la mano che si vede, non con l'ultima arrivata. */
 export interface Shown {
@@ -57,11 +60,13 @@ const ACTIONS: Record<TableAction, readonly string[]> = {
 };
 /** Centro del viso di chi è seduto: altezza, quanto sta più avanti dello sgabello, raggio (metri). */
 const FACE = { y: 1.17, forward: 0.07, r: 0.165 };
+/** Con la band in scena la camera si allontana appena e guarda un po' più in alto (metri, sul centro del tavolo): il palco sta in fondo. */
+const BAND_VIEW = 0.45;
 /** Giro lento della camera davanti al tavolo (radianti). */
 const SWAY = 0.09;
 /** Quanto ci si può guardare attorno trascinando (radianti), e dopo quanto si torna al centro (secondi). */
 const LOOK_AROUND = 1.25, LOOK_BACK = 3;
-const { clamp, damp, degToRad } = THREE.MathUtils;
+const { clamp, damp, degToRad, smoothstep } = THREE.MathUtils;
 /** Come damp, ma alla fine arriva. */
 const glide = (x: number, to: number, speed: number, dt: number) => (Math.abs(x - to) < 0.004 ? to : damp(x, to, speed, dt));
 
@@ -137,6 +142,35 @@ export function createTable(
       seat.group.rotation.y = -angles[i];
       return dress(seat, p);
     }));
+  };
+
+  // ---- Band
+
+  let band: Band | null = null, calling = false;
+  /** Quanto la camera si è già alzata verso il palco, da 0 a 1. */
+  let bandIn = 0;
+  const wantsBand = () => input.band && !input.seatOf;
+  /** Chiama la band quando parte la musica e la manda via quando finisce; se non si scarica si gioca senza. */
+  const callBand = async () => {
+    if (!wantsBand()) {
+      band?.dispose();
+      band = null;
+      return;
+    }
+    if (band || calling) return;
+    calling = true;
+    try {
+      const ready = await createBand(assets, scene.environment, { bars: musicBars });
+      if (closed || !wantsBand()) return ready.dispose();
+      band = ready;
+      band.update(0);
+      scene.add(band.group);
+      pacer.ignore(performance.now(), 2500);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      calling = false;
+    }
   };
 
   // ---- Quello che succede
@@ -217,11 +251,12 @@ export function createTable(
    * altro. In un riquadro stretto si allontana per tenere dentro tutti.
    */
   const fromFront = (sway: number) => {
-    const { extra } = table.seating, far = Math.max(1, 1.45 / camera.aspect) * (1 + extra / 3);
+    const { extra } = table.seating, k = smoothstep(bandIn, 0, 1), far = Math.max(1, 1.45 / camera.aspect) * (1 + extra / 3) * (1 + 0.06 * k);
     camera.fov = 30;
     const y = (3.5 + 2 * extra) * far, z = 4.75 * far;
     camera.position.set(Math.sin(sway) * z, y, Math.cos(sway) * z);
-    camera.lookAt(0, 0.75, -0.2);
+    camera.lookAt(0, 0.75 + BAND_VIEW * k * far, -0.2);
+    band?.place(y, z, Math.tan(degToRad(camera.fov / 2)) * camera.aspect);
     table.hangLamp(lampOver(y, z));
     table.signSize = Math.min(1.35, far);
     table.lights.rotation.y = 0;
@@ -366,6 +401,12 @@ export function createTable(
     advance(now);
     table.update(dt);
     for (const s of seats.values()) s.char?.update(dt);
+    band?.update(dt);
+    const goal = band ? 1 : 0;
+    if (bandIn !== goal) {
+      bandIn = calm.matches ? goal : clamp(bandIn + Math.sign(goal - bandIn) * (dt / 1.6), 0, 1);
+      if (bandIn === goal) relabel = true;
+    }
     glance(dt);
     prepare(dt);
     if (!look.drag && (look.idle += dt) > LOOK_BACK) look.to = glide(look.to, 0, 2, dt);
@@ -418,6 +459,7 @@ export function createTable(
   sit();
   view.resize();
   const dressed = apply(input.state);
+  void callBand();
   const stage = {
     /** Tutti vestiti (o quasi: chi ha un pezzo lento da scaricare arriva dopo). */
     ready: Promise.race([dressed, new Promise((r) => setTimeout(r, 12000))]),
@@ -428,6 +470,7 @@ export function createTable(
     sync(next: TableInput) {
       const before = input;
       input = next;
+      void callBand();
       if (!next.paused && held.size) {
         held.forEach((clip, id) => react(id, clip));
         held.clear();
@@ -455,12 +498,13 @@ export function createTable(
       document.removeEventListener("visibilitychange", wake);
       canvas.removeEventListener("webglcontextlost", contextLost);
       for (const s of seats.values()) s.char?.dispose();
+      band?.dispose();
       table.dispose();
       stools.dispose();
       assets.release();
       view.dispose();
     },
   };
-  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
+  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, band: () => band, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
   return stage;
 }

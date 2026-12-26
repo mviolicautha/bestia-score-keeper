@@ -7,6 +7,7 @@
  * Ogni gesto parte dalla posa d'attesa del personaggio e ci ritorna.
  */
 import * as THREE from "three";
+import type { PlayPose } from "./suonare";
 
 type Side = 1 | -1;
 type Vec = readonly [number, number, number];
@@ -45,7 +46,7 @@ export const IDLE_POSES: readonly IdlePose[] = [
  * Mano in un gesto. x è verso l'esterno (vale per le due mani): dove sta il polso, dove puntano le dita, dove guarda il
  * palmo, da che parte va il gomito. `head`: la posizione segue la testa quando si muove.
  */
-interface Grip { at: Vec; to: Vec; palm: Vec; elbow?: Vec; head?: boolean }
+export interface Grip { at: Vec; to: Vec; palm: Vec; elbow?: Vec; head?: boolean }
 /** Un momento di un gesto. Il busto è in gradi rispetto all'attesa; una mano non detta resta (o torna) dov'era appoggiata. */
 interface Key {
   t: number;
@@ -384,6 +385,16 @@ export function createPoser(body: THREE.Object3D, seat: THREE.AnimationClip) {
           lean: p.lean + 0.8 * Math.sin(t), side: p.side + 0.9 * Math.sin(t + 1), yaw, rise: 0,
           nod: p.nod + 1.2 * Math.sin(2 * t - 0.5), tilt: p.tilt + 1.2 * Math.sin(t + 0.9), neck: yaw + 2 * Math.sin(t - 0.6), look: yaw + 5 * Math.sin(t - 0.8),
         }, left, right);
+      }) };
+    },
+    /** Chi suona: una battuta che si ripete, lunga `seconds`. */
+    loop: (m: PlayPose, seconds: number): Motion => {
+      const p: IdlePose = { ...IDLE_POSES[0], id: m.id, open: m.open, tuck: m.tuck };
+      const frames = Math.round(seconds * MOTION_FPS), shapes = new Float32Array((frames + 1) * SHAPES.length);
+      return { shapes, clip: record(m.id, seconds, frames, (time, f) => {
+        const { l, r, fistL = 0, fistR = 0, ...v } = m.at(((time / seconds) * 4) % 4);
+        shapes.set([fistL, fistL, -0.35 * fistL, fistR, fistR, -0.35 * fistR, 0], f * SHAPES.length);
+        place(p, { ...v, yaw: 0, neck: v.look * 0.4, rise: m.rise }, grip(1, l), grip(-1, r));
       }) };
     },
     gesture: (g: GesturePose, p: IdlePose): Motion => {

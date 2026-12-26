@@ -131,16 +131,18 @@ export default function TvPage() {
       </header>
       <Moments state={state} history={game.history} sound={audio.soundOn} voice={audio.voiceOptions} onCover={(on) => setCover({ on, events: game.history.length })} />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[1.3fr_1fr] gap-[2vh] landscape:grid-cols-[1.7fr_1fr] landscape:grid-rows-1 landscape:gap-[2vw]">
+      {/* con il tavolo 3D la colonna di destra si stringe: la scena ha bisogno di spazio */}
+      <div className={`grid min-h-0 flex-1 grid-cols-1 grid-rows-[1.3fr_1fr] gap-[2vh] landscape:grid-rows-1 ${view.on ? "landscape:grid-cols-[2.5fr_1fr] landscape:gap-[1.2vw]" : "landscape:grid-cols-[1.7fr_1fr] landscape:gap-[2vw]"}`}>
         <TvTable
           state={state}
           history={game.history}
           view={view}
           paused={paused}
+          band={audio.musicOn}
           reactionsFrom={reactions === "on" && state.status === "in_progress" ? id : null}
         />
 
-        <div className="flex min-h-0 flex-col gap-[2vh]">
+        <div className={`flex min-h-0 min-w-0 flex-col gap-[2vh] ${view.on ? "landscape:text-[0.78em]" : ""}`}>
           <section className="min-h-0 shrink-0 overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5">
             <ol>
               {ranking.map((p, i) => (
@@ -167,7 +169,10 @@ export default function TvPage() {
                     )}
                   </span>
                   <TvPlayShare hands={live.hands[p.id]} />
-                  <Sparkline history={game.history} playerId={p.id} />
+                  {/* nella colonna stretta lo spazio serve ai nomi */}
+                  <span className={`shrink-0 ${view.on ? "landscape:hidden" : ""}`}>
+                    <Sparkline history={game.history} playerId={p.id} />
+                  </span>
                   <span
                     className={`tabular w-[4.6em] text-right text-[1.1em] font-black ${
                       p.balanceCents < 0 ? "text-loss" : p.balanceCents > 0 ? "text-gain" : "text-white/60"

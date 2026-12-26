@@ -7,9 +7,11 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { catalog } from "@/lib/avatar/catalog";
+import { BAR_SECONDS } from "@/lib/music";
 import { isModel, modelled, type Modelled, type ModelBody, type ModelCostume, type ModelFace, type ModelGlasses, type ModelHair, type ModelHat, type ModelId } from "./modelled";
 import { mergeParts } from "./merge";
 import { createPoser, GESTURES, IDLE_POSES, MOTION_FPS, relaxHands, SHAPES, type Motion } from "./poses";
+import { PLAYING } from "./suonare";
 import { withTimeout } from "./tempo";
 
 /** Il corpo base porta lo scheletro di riferimento delle animazioni; tutti gli altri sono vestiti di modelled.ts. */
@@ -24,6 +26,8 @@ export interface Look {
   face?: ModelFace[];
   /** Colore dei capelli; null = naturale. */
   hairHex: string | null;
+  /** Colore della pelle; senza, quello dei modelli. */
+  skin?: string;
 }
 
 /** Costume intero (vestito e copricapo in un pezzo solo, come nel 2D): occupa anche il posto del cappello. */
@@ -217,15 +221,15 @@ async function load(): Promise<Assets> {
     },
     bodies,
     motion: (body, id, idle) => {
-      const own = IDLE_POSES.find((p) => p.id === id), gesture = GESTURES.find((p) => p.id === id);
-      if (!own && !gesture) return null;
-      const name = own ? id : `${id} ${idle}`, key = `${body} ${name}`;
+      const own = IDLE_POSES.find((p) => p.id === id), gesture = GESTURES.find((p) => p.id === id), playing = PLAYING.find((p) => p.id === id);
+      if (!own && !gesture && !playing) return null;
+      const name = own || playing ? id : `${id} ${idle}`, key = `${body} ${name}`;
       let m = motions.get(key);
       if (!m) {
         // Prima sul corpo base, poi su quello vestito.
         const baseKey = `body_base ${name}`;
         let onBase = motions.get(baseKey);
-        if (!onBase) motions.set(baseKey, (onBase = own ? poser.idle(own) : poser.gesture(gesture!, IDLE_POSES.find((p) => p.id === idle)!)));
+        if (!onBase) motions.set(baseKey, (onBase = playing ? poser.loop(playing, BAR_SECONDS) : own ? poser.idle(own) : poser.gesture(gesture!, IDLE_POSES.find((p) => p.id === idle)!)));
         motions.set(key, (m = body === "body_base" ? onBase : { ...onBase, clip: retarget(onBase.clip, bodies.body_base, bodies[body]) }));
       }
       return m;
@@ -532,6 +536,24 @@ function tint(src: THREE.Material, hex: string, geometry: THREE.BufferGeometry) 
   return m;
 }
 
+/** Pelle dei modelli (lineare), da cui si passa a quella scelta. */
+const MODEL_SKIN = [0.74, 0.41, 0.29] as const;
+/** Cambia il colore della pelle, dipinta nella texture o (attorno alle bocche aperte) nei vertici: bianco degli occhi e altre parti senza colore restano come sono. */
+function reskin(src: THREE.MeshStandardMaterial, hex: string) {
+  const m = src.clone(), to = new THREE.Color(hex);
+  const uniforms = { skinShift: { value: new THREE.Vector3(to.r / MODEL_SKIN[0], to.g / MODEL_SKIN[1], to.b / MODEL_SKIN[2]) } };
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, uniforms);
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 skinShift;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        float skinHi = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), skinLo = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+        diffuseColor.rgb *= mix(vec3(1.), skinShift, smoothstep(0.22, 0.42, (skinHi - skinLo) / max(skinHi, 0.001)));`);
+  };
+  m.customProgramCacheKey = () => "pelle-scelta";
+  return m;
+}
+
 /** Bicchiere che compare in mano quando beve: sta nel pugno destro, in piedi lungo il pollice. */
 function tumbler(hand: THREE.Object3D, owned: Owned) {
   const glass = new THREE.MeshStandardMaterial({ color: "#dfeef2", roughness: 0.08, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
@@ -660,6 +682,21 @@ export class Character3D {
       this.faceParts.set(id, part);
     }
 
+    if (look.skin) {
+      const done = new Map<THREE.Material, THREE.Material>();
+      this.root.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return;
+        // Testa, palpebre e corpo hanno la texture della pelle e niente colore nei vertici; gli altri pezzi di pelle lo dicono nel nome.
+        if (!o.name.startsWith("pelle") && (!o.material.map || o.material.vertexColors)) return;
+        let m = done.get(o.material);
+        if (!m) {
+          done.set(o.material, (m = reskin(o.material, look.skin!)));
+          this.owned.push(m);
+        }
+        o.material = m;
+      });
+    }
+
     // Il cappuccio di un costume fa parte del vestito: si misura quello.
     this.tall = new THREE.Box3().setFromObject(isCostume(look.body) ? this.root : frame).max.y - HEAD.position[1];
 
@@ -679,6 +716,12 @@ export class Character3D {
     return this.head.matrixWorld.elements[13];
   }
 
+  /** Un osso, con il corpo ancora a T se non è mai passato un `update`: per metterci in mano qualcosa. */
+  rest(name: string) {
+    this.root.updateMatrixWorld(true);
+    return this.root.getObjectByName(name)!;
+  }
+
   /** Calcola un gesto prima che serva: la prima volta costa qualche fotogramma. */
   prepare(id: string) {
     this.assets.motion(this.look.body, id, this.idle);
@@ -686,7 +729,7 @@ export class Character3D {
 
   /** L'attesa si ripete; i gesti si fanno una volta e poi si torna seduti come prima. */
   play(id: string, offset = 0) {
-    const loops = IDLES.includes(id);
+    const loops = IDLES.includes(id) || PLAYING.some((p) => p.id === id);
     const next = this.assets.motion(this.look.body, id, this.idle);
     if (loops) this.idle = id;
     if (!next || (next === this.motion && (loops || this.current!.time < next.clip.duration * 0.8))) return;
@@ -711,6 +754,11 @@ export class Character3D {
     this.hips.bone.position.copy(this.hips.shown);
     this.current = action;
     this.motion = next;
+  }
+
+  /** Durata dell'animazione in corso (secondi). */
+  get length() {
+    return this.current?.getClip().duration ?? 0;
   }
 
   get playing() {
