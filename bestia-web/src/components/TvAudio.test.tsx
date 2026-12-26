@@ -2,9 +2,13 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { TvAudioButton, useTvAudio } from "./TvAudio";
+import { TvAudioButton, useTvAudio, useTvMusic } from "./TvAudio";
 
 vi.mock("@/lib/sounds", () => ({ play: vi.fn(), unlock: vi.fn(async () => true), isUnlocked: () => false }));
+
+const music = vi.hoisted(() => ({ setVolume: vi.fn(), duck: vi.fn(), stop: vi.fn() }));
+const startMusic = vi.hoisted(() => vi.fn(() => music));
+vi.mock("@/lib/music", () => ({ startMusic }));
 
 // una sintesi vocale finta con due voci italiane (una naturale, una base) e una inglese
 const spoken: { text: string; voice?: string }[] = [];
@@ -28,8 +32,9 @@ class FakeUtterance {
   constructor(public text: string) {}
 }
 
-function Harness() {
+function Harness({ ducked = false }: { ducked?: boolean }) {
   const audio = useTvAudio();
+  useTvMusic(audio, true, ducked);
   return (
     <>
       <TvAudioButton audio={audio} />
@@ -40,6 +45,7 @@ function Harness() {
 
 beforeEach(() => {
   window.localStorage.clear();
+  vi.clearAllMocks();
   spoken.length = 0;
   Object.defineProperty(window, "speechSynthesis", { value: fakeSynth, configurable: true });
   vi.stubGlobal("SpeechSynthesisUtterance", FakeUtterance);
@@ -92,6 +98,26 @@ describe("impostazioni audio della TV", () => {
     fireEvent.click(screen.getByRole("button", { name: /Disattiva tutto l'audio/ }));
     expect(screen.getByTestId("stato")).toHaveTextContent("muto zitto");
     expect(screen.getByRole("button", { name: /Attiva i suoni/ })).toBeInTheDocument();
+  });
+
+  it("musica: spenta di serie, cambia volume senza ricominciare, si abbassa nelle scenette e si ferma", async () => {
+    const { rerender } = render(<Harness />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /Attiva i suoni/ })));
+    expect(startMusic).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Audio/ }));
+    fireEvent.click(screen.getByRole("switch", { name: /Musica/ }));
+    expect(startMusic).toHaveBeenCalledExactlyOnceWith("medio");
+
+    fireEvent.click(screen.getByRole("radio", { name: "basso" }));
+    expect(music.setVolume).toHaveBeenLastCalledWith("basso");
+    rerender(<Harness ducked />);
+    expect(music.duck).toHaveBeenLastCalledWith(true);
+    expect(startMusic).toHaveBeenCalledOnce();
+    expect(music.stop).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /Disattiva tutto l'audio/ }));
+    expect(music.stop).toHaveBeenCalledOnce();
   });
 
   it("si chiude con Esc", async () => {

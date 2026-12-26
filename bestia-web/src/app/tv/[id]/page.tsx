@@ -12,7 +12,7 @@ import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
 import { getOnline } from "@/lib/online";
 import { usePref } from "@/lib/prefs";
-import { TvAudioButton, useTvAudio } from "@/components/TvAudio";
+import { TvAudioButton, useTvAudio, useTvMusic } from "@/components/TvAudio";
 import { Moments } from "@/components/Moments";
 import { FactCard, TvCarousel, type Slide } from "@/components/TvCarousel";
 import { TvTable, TvToggle, useTv3D } from "@/components/TvTable";
@@ -29,7 +29,7 @@ export default function TvPage() {
   // personaggi creati dal master e dai giocatori sui loro telefoni
   const onlineInfo = useOnline(getOnline() ? id : null);
   const overrides = useRemoteCharacters(game.state, onlineInfo?.seats, onlineInfo?.game?.characters);
-  // suoni e annunciatore, con le impostazioni nel pulsante "Audio"
+  // suoni, musica e annunciatore, con le impostazioni nel pulsante "Audio"
   const audio = useTvAudio();
   // tavolo 3D e reazioni dai telefoni: ognuno ha il suo interruttore nell'intestazione
   const view = useTv3D();
@@ -38,6 +38,7 @@ export default function TvPage() {
   // risposta di Moments arriva un attimo dopo, quando il 3D avrebbe già cominciato la mano.
   const [cover, setCover] = useState({ on: false, events: 0 });
   const paused = cover.on || game.history.length > cover.events;
+  useTvMusic(audio, !!game.state, paused);
   // festa al tavolo: gli obiettivi sbloccati stasera, quando il master ha salvato i risultati
   const unlocks = useGameUnlocks(id, !!getOnline() && game.state?.status === "ended");
 
