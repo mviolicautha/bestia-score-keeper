@@ -13,7 +13,7 @@ import { createTable, type Shown, type TableStage } from "./tavolo";
 import type { Table3DProps } from "./types";
 
 /** Il tavolo 3D della partita. Il movimento sta in tavolo.ts; qui i dati che gli arrivano e le etichette sopra le teste. */
-export default function Table3D({ state, history, seatOf = null, zoom = 0, paused = false, band = false, onReady, onFail, onSlow }: Table3DProps) {
+export default function Table3D({ state, history, seatOf = null, zoom = 0, paused = false, band = false, dancer = false, onReady, onFail, onSlow }: Table3DProps) {
   const lookup = useCharacterLookup();
   // `lookup` legge anche i personaggi di questo dispositivo: così si aggiorna quando cambiano.
   useCharacterStore();
@@ -21,7 +21,7 @@ export default function Table3D({ state, history, seatOf = null, zoom = 0, pause
   const [table, setTable] = useState<TableStage | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
 
-  const input = { state, history, seatOf, zoom, paused, band, lookOf: (p: PlayerState) => lookOf(lookup(p.name), p.joinOrder) };
+  const input = { state, history, seatOf, zoom, paused, band, dancer, lookOf: (p: PlayerState) => lookOf(lookup(p.name), p.joinOrder) };
   const slow = useEffectEvent(() => onSlow?.());
   const fail = useEffectEvent(() => onFail());
   /** La scheda grafica può buttare via la scena (telefono in standby, memoria piena): si rifà da capo, ma non all'infinito. */

@@ -106,7 +106,14 @@ describe("impostazioni audio della TV", () => {
     expect(startMusic).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: /Audio/ }));
+    expect(screen.queryByRole("switch", { name: /Ballerina/ })).toBeNull();
     fireEvent.click(screen.getByRole("switch", { name: /Musica/ }));
+    // la ballerina accompagna la musica e si può mandare a riposo da sola
+    const dancer = screen.getByRole("switch", { name: /Ballerina/ });
+    expect(dancer).toBeChecked();
+    fireEvent.click(dancer);
+    expect(dancer).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /Musica/ })).toBeChecked();
     expect(startMusic).toHaveBeenCalledExactlyOnceWith("medio");
 
     fireEvent.click(screen.getByRole("radio", { name: "basso" }));

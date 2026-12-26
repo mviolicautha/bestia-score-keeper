@@ -140,6 +140,7 @@ export default function TvPage() {
           view={view}
           paused={paused}
           band={audio.musicOn}
+          dancer={audio.musicOn && audio.dancerOn}
           reactionsFrom={reactions === "on" && state.status === "in_progress" ? id : null}
         />
 

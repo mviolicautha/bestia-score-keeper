@@ -9,13 +9,14 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { catalog } from "@/lib/avatar/catalog";
 import { BAR_SECONDS } from "@/lib/music";
 import { isModel, modelled, type Modelled, type ModelBody, type ModelCostume, type ModelFace, type ModelGlasses, type ModelHair, type ModelHat, type ModelId } from "./modelled";
+import { dancerBody } from "./corpo";
 import { mergeParts } from "./merge";
 import { createPoser, GESTURES, IDLE_POSES, MOTION_FPS, relaxHands, SHAPES, type Motion } from "./poses";
 import { PLAYING } from "./suonare";
 import { withTimeout } from "./tempo";
 
 /** Il corpo base porta lo scheletro di riferimento delle animazioni; tutti gli altri sono vestiti di modelled.ts. */
-export type BodyId = "body_base" | ModelBody;
+export type BodyId = "body_base" | "body_ballerina" | ModelBody;
 
 export interface Look {
   body: BodyId;
@@ -132,7 +133,8 @@ async function load(): Promise<Assets> {
   const track = <T extends THREE.Object3D>(m: T) => { models.add(m); return m; };
   /** Il file diventa disponibile come vestito, pezzo della testa o pezzo del viso, a seconda dell'id. */
   const fetchModel = async (name: string) => {
-    const { scene } = await get(name);
+    // La ballerina è fatta nel codice sul corpo base.
+    const scene = name === "body_ballerina" ? dancerBody(base.scene) : (await get(name)).scene;
     scene.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
       o.frustumCulled = !(o instanceof THREE.SkinnedMesh);
@@ -142,7 +144,8 @@ async function load(): Promise<Assets> {
       if (o.name.startsWith("pelle_viso")) m.color.setRGB(...HEAD_TINT);
     });
     track(scene);
-    if (name.startsWith("body_")) {
+    if (name === "body_ballerina") bodies[name] = scene;
+    else if (name.startsWith("body_")) {
       relaxHands(scene);
       mergeParts(scene);
       (bodies as Record<string, THREE.Group>)[name] = scene;
