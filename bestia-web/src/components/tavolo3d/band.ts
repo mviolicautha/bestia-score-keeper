@@ -3,8 +3,8 @@
  * (contrabbasso, piano elettrico, chitarra, batteria con le spazzole). Strumenti e palco sono costruiti nel codice.
  */
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Character3D, type Assets, type ExprId, type Look } from "./characters3d";
+import { box, Kit, rod, spot } from "./kit";
 import { createStools } from "./stage";
 
 const HAIR = { hair: "hair_very_short", hairHex: "#17110f" } as const;
@@ -48,29 +48,6 @@ const PAINTS: Record<Paint, THREE.MeshStandardMaterialParameters> = {
   pelle: { color: "#3b2016", roughness: 0.85 },
 };
 
-/** Raccoglie i pezzi per colore: alla fine ogni colore è un disegno solo. */
-class Kit {
-  private readonly parts = new Map<Paint, THREE.BufferGeometry[]>();
-  add(paint: Paint, g: THREE.BufferGeometry, place: THREE.Matrix4) {
-    const flat = g.index ? g.toNonIndexed() : g.clone();
-    flat.deleteAttribute("uv");
-    flat.applyMatrix4(place);
-    g.dispose();
-    this.parts.set(paint, [...(this.parts.get(paint) ?? []), flat]);
-  }
-  build(own: { dispose: () => void }[]) {
-    return [...this.parts].map(([paint, list]) => {
-      const g = mergeGeometries(list)!, m = new THREE.MeshStandardMaterial(PAINTS[paint]);
-      list.forEach((x) => x.dispose());
-      own.push(g, m);
-      return new THREE.Mesh(g, m);
-    });
-  }
-}
-const spot = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) =>
-  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")), new THREE.Vector3(1, 1, 1));
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const rod = (r: number, h: number, r2 = r, n = 16) => new THREE.CylinderGeometry(r2, r, h, n);
 type Put = (paint: Paint, g: THREE.BufferGeometry, at?: THREE.Matrix4) => void;
 
 /** Strumenti nello spazio di chi li suona: z in avanti, la sua sinistra è +x. */
@@ -145,7 +122,7 @@ const INSTRUMENTS: Record<string, (put: Put) => void> = {
 
 /** Una spazzola nel pugno: manico nero e ventaglio di fili. */
 function brush(hand: THREE.Object3D, side: 1 | -1, own: { dispose: () => void }[]) {
-  const kit = new Kit(), group = new THREE.Group();
+  const kit = new Kit(PAINTS), group = new THREE.Group();
   kit.add("nero", rod(0.008, 0.16, 0.008, 8), spot(0, 0, 0.03, Math.PI / 2));
   kit.add("cromo", new THREE.CylinderGeometry(0.028, 0.006, 0.13, 12, 1, true), spot(0, 0, 0.17, Math.PI / 2));
   group.add(...kit.build(own));
@@ -158,7 +135,7 @@ function brush(hand: THREE.Object3D, side: 1 | -1, own: { dispose: () => void }[
 
 /** Pedana a due gradini, con il bordo d'ottone, e il fascio di luce che la illumina. */
 function platform(own: { dispose: () => void }[]) {
-  const kit = new Kit();
+  const kit = new Kit(PAINTS);
   kit.add("pelle", rod(STAGE_R, 0.12, STAGE_R - 0.02, 64), spot(0, 0.06, 0));
   kit.add("ottone", new THREE.TorusGeometry(1.405, 0.012, 6, 80).rotateX(Math.PI / 2), spot(0, 0.12, 0));
   kit.add("pelle", new THREE.CylinderGeometry(1.36, 1.38, 0.18, 64, 1, false, Math.PI / 2, Math.PI), spot(0, 0.21, -0.12));
@@ -200,7 +177,7 @@ export async function createBand(assets: Assets, environment: THREE.Texture | nu
   group.position.z = PLACE.z;
   group.rotation.y = PLACE.turn;
   group.scale.setScalar(PLACE.size);
-  const kit = new Kit();
+  const kit = new Kit(PAINTS);
   const players = MUSICIANS.map((m, i) => {
     const seat = new THREE.Group(), char = new Character3D(assets, looks[i], m.play);
     seat.position.set(...m.at);

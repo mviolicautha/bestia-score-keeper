@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Megaphone, MegaphoneOff, Music2, Settings2, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { Check, Megaphone, MegaphoneOff, Music2, Settings2, Sparkles, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { usePref } from "@/lib/prefs";
 import { isUnlocked, play, unlock } from "@/lib/sounds";
 import { startMusic, type Music, type MusicVolume } from "@/lib/music";
@@ -36,6 +36,8 @@ export function useTvAudio() {
   const musicOn = soundOn && musicPref === "on";
   // la ballerina sul tavolo 3D accompagna la musica, ma si può mandare a riposo
   const [dancerPref, setDancerPref] = usePref("tv-ballerina", "on", ["on", "off"] as const);
+  // e così la moto in palio
+  const [prizePref, setPrizePref] = usePref("tv-moto", "on", ["on", "off"] as const);
   const setMusicOn = (on: boolean) => setMusicPref(on ? "on" : "off");
 
   /** Accende tutto l'audio (da chiamare dentro un clic). */
@@ -68,7 +70,7 @@ export function useTvAudio() {
     say([`Ciao, sono ${shortVoiceName(name)}.`], name);
   }
 
-  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, phrases, voiceOptions, musicOn, musicVolume, dancerOn: dancerPref === "on", setDancerOn: (on: boolean) => setDancerPref(on ? "on" : "off"), setMusicOn, setMusicVolume, enable, disable, setVoiceOn, choosePhrases, chooseVoice };
+  return { soundPref, soundOn, voiceOn, canSpeak, voices, voice, phrases, voiceOptions, musicOn, musicVolume, dancerOn: dancerPref === "on", setDancerOn: (on: boolean) => setDancerPref(on ? "on" : "off"), prizeOn: prizePref === "on", setPrizeOn: (on: boolean) => setPrizePref(on ? "on" : "off"), setMusicOn, setMusicVolume, enable, disable, setVoiceOn, choosePhrases, chooseVoice };
 }
 
 export type TvAudio = ReturnType<typeof useTvAudio>;
@@ -170,20 +172,25 @@ export function TvAudioButton({ audio }: { audio: TvAudio }) {
               ))}
             </div>
           )}
+          {/* gli spettacoli sul fondo del tavolo 3D: affiancati, se no il pannello non ci sta in altezza */}
           {audio.musicOn && (
-            <button
-              onClick={() => audio.setDancerOn(!audio.dancerOn)}
-              className="flex w-full items-center gap-[0.6em] rounded-[0.7em] px-[0.7em] py-[0.5em] text-left hover:bg-white/5"
-              role="switch"
-              aria-checked={audio.dancerOn}
-            >
-              <Sparkles className={`h-[1.2em] w-[1.2em] ${audio.dancerOn ? "text-gold-400" : "text-white/40"}`} />
-              <span className="flex-1">
-                <span className="block font-bold">Ballerina</span>
-                <span className="block text-[0.85em] text-white/50">Sul tavolo 3D, di fronte alla band</span>
-              </span>
-              <Toggle on={audio.dancerOn} />
-            </button>
+            <div role="group" aria-label="Sul tavolo 3D" className="mx-[0.7em] mb-[0.4em] grid grid-cols-2 gap-[0.3em]">
+              {[
+                { label: "Ballerina", icon: Sparkles, on: audio.dancerOn, set: audio.setDancerOn },
+                { label: "Moto in palio", icon: Trophy, on: audio.prizeOn, set: audio.setPrizeOn },
+              ].map(({ label, icon: Icon, on, set }) => (
+                <button
+                  key={label}
+                  onClick={() => set(!on)}
+                  role="switch"
+                  aria-checked={on}
+                  className={`flex items-center justify-center gap-[0.4em] whitespace-nowrap rounded-[0.7em] py-[0.5em] font-bold ring-1 transition ${on ? "bg-gold-400/15 text-gold-400 ring-gold-400/40" : "text-white/50 ring-white/10 hover:bg-white/5"}`}
+                >
+                  <Icon className="h-[1.1em] w-[1.1em]" />
+                  {label}
+                </button>
+              ))}
+            </div>
           )}
 
           {audio.canSpeak && (

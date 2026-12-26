@@ -61,6 +61,7 @@ export function TvTable({
   paused,
   band,
   dancer,
+  prize,
   reactionsFrom,
 }: {
   state: GameState;
@@ -71,6 +72,7 @@ export function TvTable({
   /** C'è la musica: sul tavolo 3D suona la jazz band. */
   band: boolean;
   dancer: boolean;
+  prize: boolean;
   /** Partita di cui ascoltare le reazioni (null = nessuna). */
   reactionsFrom: string | null;
 }) {
@@ -100,6 +102,7 @@ export function TvTable({
           paused={paused}
           band={band}
           dancer={dancer}
+          prize={prize}
           view={view}
           onReady={(table) => {
             table3d.current = table;
@@ -146,6 +149,7 @@ function Live3D({
   paused,
   band,
   dancer,
+  prize,
   view,
   onReady,
 }: {
@@ -154,6 +158,7 @@ function Live3D({
   paused: boolean;
   band: boolean;
   dancer: boolean;
+  prize: boolean;
   view: Tv3D;
   onReady: (table: Table3DHandle | null) => void;
 }) {
@@ -167,6 +172,7 @@ function Live3D({
           paused={paused}
           band={band}
           dancer={dancer}
+          prize={prize}
           onReady={onReady}
           onFail={view.fail}
           onSlow={() => setSlow((s) => (s === "mai" ? "ora" : s))}

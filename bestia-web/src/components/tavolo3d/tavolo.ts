@@ -11,6 +11,7 @@ import { Character3D, TABLE_IDLES, type Assets, type Look } from "./characters3d
 import { Queue } from "./coda";
 import { placeLabels, type Box, type Head, type Offset, type Shot } from "./etichette";
 import { plainLook } from "./look";
+import { createPrize, type Prize } from "./premio";
 import { createPacer } from "./ritmo";
 import { around, isHand, tableNow, TableScene, type TableAction } from "./scena";
 import { castShadows, createStools, createView } from "./stage";
@@ -25,6 +26,7 @@ export interface TableInput {
   paused: boolean;
   band: boolean;
   dancer: boolean;
+  prize: boolean;
 }
 /** Quello che le etichette dicono adesso: va di pari passo con la mano che si vede, non con l'ultima arrivata. */
 export interface Shown {
@@ -64,6 +66,10 @@ const ACTIONS: Record<TableAction, readonly string[]> = {
 const FACE = { y: 1.17, forward: 0.07, r: 0.165 };
 /** Con la band o la ballerina in scena la camera si allontana appena e guarda un po' più in alto (metri, sul centro del tavolo): il palco sta in fondo. */
 const BAND_VIEW = 0.45;
+/** Con la moto in esposizione la lampada sale (metri): starebbe proprio davanti. */
+const LAMP_UP = 0.95;
+/** Le lucine le passano sopra, e si guarda ancora un po' più in alto (metri). */
+const LIGHTS_UP = 0.5, PRIZE_VIEW = 0.12;
 /** Giro lento della camera davanti al tavolo (radianti). */
 const SWAY = 0.09;
 /** Quanto ci si può guardare attorno trascinando (radianti), e dopo quanto si torna al centro (secondi). */
@@ -146,10 +152,10 @@ export function createTable(
     }));
   };
 
-  // ---- Band e ballerina
+  // ---- Band, ballerina e moto in palio
 
   /** Uno spettacolo sul fondo: arriva quando lo si vuole e se ne va quando non serve; se non si scarica si gioca senza. */
-  const act = <T extends Band | Dancer>(wanted: () => boolean, make: () => Promise<T>) => {
+  const act = <T extends Band | Dancer | Prize>(wanted: () => boolean, make: () => Promise<T>) => {
     let calling = false;
     const it = {
       on: null as T | null,
@@ -179,10 +185,13 @@ export function createTable(
   };
   const band = act(() => input.band && !input.seatOf, () => createBand(assets, scene.environment, { bars: musicBars }));
   const dancer = act(() => input.dancer && !input.seatOf, () => createDancer(assets, scene.environment, { bars: musicBars }));
-  const acts = [band, dancer];
+  const prize = act(() => input.prize && !input.seatOf, async () => createPrize(scene.environment));
+  const acts = [band, dancer, prize];
   const callActs = () => { for (const a of acts) void a.call(); };
   /** Quanto la camera si è già alzata verso il palco, da 0 a 1. */
   let bandIn = 0;
+  /** Quanto la lampada si è già alzata per lasciar vedere la moto, da 0 a 1. */
+  let prizeIn = 0;
 
 
   // ---- Quello che succede
@@ -263,15 +272,16 @@ export function createTable(
    * altro. In un riquadro stretto si allontana per tenere dentro tutti.
    */
   const fromFront = (sway: number) => {
-    const { extra } = table.seating, k = smoothstep(bandIn, 0, 1), far = Math.max(1, 1.45 / camera.aspect) * (1 + extra / 3) * (1 + 0.06 * k);
+    const { extra } = table.seating, k = smoothstep(bandIn, 0, 1), up = smoothstep(prizeIn, 0, 1), far = Math.max(1, 1.45 / camera.aspect) * (1 + extra / 3) * (1 + 0.06 * k);
     camera.fov = 30;
     const y = (3.5 + 2 * extra) * far, z = 4.75 * far;
     camera.position.set(Math.sin(sway) * z, y, Math.cos(sway) * z);
-    camera.lookAt(0, 0.75 + BAND_VIEW * k * far, -0.2);
+    camera.lookAt(0, 0.75 + (BAND_VIEW * k + PRIZE_VIEW * up) * far, -0.2);
     for (const a of acts) a.on?.place(y, z, Math.tan(degToRad(camera.fov / 2)) * camera.aspect);
-    table.hangLamp(lampOver(y, z));
+    table.hangLamp(lampOver(y, z) + LAMP_UP * up);
     table.signSize = Math.min(1.35, far);
     table.lights.rotation.y = 0;
+    table.lights.position.y = LIGHTS_UP * up;
   };
   const fromSeat = (seat: Seat) => {
     const { position, pitch, yaw, fov, signSize, room, back, r, y } = seatView({
@@ -283,6 +293,7 @@ export function createTable(
     table.hangLamp(back * lampOver(y, r));
     table.signSize = signSize;
     table.lights.rotation.y = room;
+    table.lights.position.y = 0;
   };
   const aim = (sway: number) => {
     const seat = me();
@@ -419,6 +430,8 @@ export function createTable(
       bandIn = calm.matches ? goal : clamp(bandIn + Math.sign(goal - bandIn) * (dt / 1.6), 0, 1);
       if (bandIn === goal) relabel = true;
     }
+    const lift = prize.on ? 1 : 0;
+    if (prizeIn !== lift) prizeIn = calm.matches ? lift : clamp(prizeIn + Math.sign(lift - prizeIn) * (dt / 1.6), 0, 1);
     glance(dt);
     prepare(dt);
     if (!look.drag && (look.idle += dt) > LOOK_BACK) look.to = glide(look.to, 0, 2, dt);
@@ -517,6 +530,6 @@ export function createTable(
       view.dispose();
     },
   };
-  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, band: () => band.on, dancer: () => dancer.on, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
+  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, band: () => band.on, dancer: () => dancer.on, prize: () => prize.on, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
   return stage;
 }
