@@ -9,11 +9,13 @@ function fake(tables: Record<string, Record<string, unknown>[]>, failInsert?: { 
     const filters: [string, unknown][] = [];
     let mode: "select" | "delete" | "update" = "select";
     let payload: unknown;
-    const rows = () => (tables[table] ?? []).filter((r) => filters.every(([c, v]) => (Array.isArray(v) ? v.includes(r[c]) : r[c] === v)));
+    const since: [string, string][] = [];
+    const rows = () => (tables[table] ?? []).filter((r) => since.every(([c, v]) => String(r[c]) >= v) && filters.every(([c, v]) => (Array.isArray(v) ? v.includes(r[c]) : r[c] === v)));
     const q = {
       select: () => q,
       eq: (c: string, v: unknown) => (filters.push([c, v]), q),
       in: (c: string, v: unknown[]) => (filters.push([c, v]), q),
+      gte: (c: string, v: string) => (since.push([c, v]), q),
       order: () => q,
       limit: () => q,
       maybeSingle: () => Promise.resolve({ data: rows()[0] ?? null, error: null }),
@@ -51,6 +53,28 @@ describe("giocatori online", () => {
     const s = new OnlineService(f.sb, me);
     expect(await s.findGameByCode("kx7p2")).toEqual({ id: "g1", code: "KX7P2", title: "Venerdì", masterId: "u-master", characters: {}, groupId: null });
     expect(await s.findGameByCode("NOPE1")).toBeNull();
+  });
+
+  it("da guardare: le partite in diretta delle mie compagnie in cui non c'entro", async () => {
+    const now = new Date().toISOString();
+    const game = (id: string, more = {}) => ({ id, code: id.toUpperCase(), title: id, status: "in_progress", updated_at: now, group_id: "c1", master_id: "u-luca", ...more });
+    const f = fake({
+      group_members: [{ group_id: "c1", profile_id: "u-io" }, { group_id: "c2", profile_id: "u-luca" }],
+      groups: [{ id: "c1", name: "Amici" }],
+      game_seats: [{ game_id: "gioco", profile_id: "u-io" }, { game_id: "guardo", profile_id: "u-luca" }],
+      games: [
+        game("guardo"),
+        game("gioco"),
+        game("conduco", { master_id: "u-io" }),
+        game("finita", { status: "ended" }),
+        game("dimenticata", { updated_at: new Date(Date.now() - 20 * 3_600_000).toISOString() }),
+        game("altrui", { group_id: "c2" }),
+        game("al-volo", { group_id: null }),
+      ],
+    });
+    expect(await new OnlineService(f.sb, me).gamesToWatch()).toEqual([{ id: "guardo", code: "GUARDO", title: "guardo", groupId: "c1", groupName: "Amici" }]);
+    expect(await new OnlineService(f.sb, () => Promise.resolve("ospite")).gamesToWatch()).toEqual([]);
+    expect(f.writes).toEqual([]);
   });
 
   it("i posti presi portano con sé il personaggio del profilo", async () => {

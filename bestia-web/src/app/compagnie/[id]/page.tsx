@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, Crown, Ellipsis, KeyRound, LogOut, Pencil, Plus, QrCode, RefreshCw, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
+import { ChevronRight, Crown, Ellipsis, Eye, KeyRound, LogOut, Pencil, Plus, QrCode, RefreshCw, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
 import { getGroups, type GroupDetail, type GroupGame, type GroupMember } from "@/lib/groups";
 import { getHistory, type PlayerResult } from "@/lib/history";
 import { formatCents } from "@/engine";
 import { type Nickname } from "@/lib/stats";
 import { getStats } from "@/lib/statsData";
 import { useAccount } from "@/lib/useAccount";
+import { useGamesToWatch } from "@/lib/useGamesToWatch";
 import { Button, Sheet } from "@/components/Sheet";
 import { InviteSheet } from "@/components/InviteSheet";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
@@ -28,6 +29,7 @@ export default function GroupPage() {
   const { account } = useAccount();
   const registered = !!account?.username;
   const wrappedOut = useWrappedOpen();
+  const watchable = useGamesToWatch(registered);
   const [group, setGroup] = useState<GroupDetail | null | undefined>(undefined);
   const [games, setGames] = useState<GroupGame[] | null>(null);
   const [results, setResults] = useState<Record<string, PlayerResult[]>>({});
@@ -148,32 +150,45 @@ export default function GroupPage() {
         <section className="mt-7">
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Partite</h2>
           <ul className="space-y-2">
-            {games.map((game) => (
-              <li key={game.id}>
-                <Link
-                  href={game.masterId === account?.userId ? `/partita/${game.id}` : `/gioca/${game.id}`}
-                  className="flex items-center gap-3 rounded-2xl bg-night-800 p-3 pl-4 ring-1 ring-white/5 hover:bg-night-700"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{game.title}</span>
-                    <span className="block text-xs text-white/45">
-                      {game.status === "ended" ? "Terminata" : "In corso"}
-                      {" · "}
-                      {new Date(game.updatedAt).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}
-                      {game.masterId === account?.userId && " · la conduci tu"}
-                    </span>
-                    {results[game.id]?.[0] && results[game.id][0].balanceCents > 0 && (
-                      <span className="block truncate text-xs text-white/60">
-                        Ha vinto <strong className="text-white">{results[game.id][0].name}</strong>{" "}
-                        <span className="tabular font-bold text-gain">{formatCents(results[game.id][0].balanceCents, { signed: true })}</span>
+            {games.map((game) => {
+              // in diretta e io non gioco: accanto c'è "Guarda"
+              const watch = watchable.find((w) => w.id === game.id);
+              return (
+                <li key={game.id} className="flex items-stretch gap-2">
+                  <Link
+                    href={game.masterId === account?.userId ? `/partita/${game.id}` : `/gioca/${game.id}`}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl bg-night-800 p-3 pl-4 ring-1 ring-white/5 hover:bg-night-700"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{game.title}</span>
+                      <span className="block text-xs text-white/45">
+                        {game.status === "ended" ? "Terminata" : "In corso"}
+                        {" · "}
+                        {new Date(game.updatedAt).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}
+                        {game.masterId === account?.userId && " · la conduci tu"}
                       </span>
-                    )}
-                  </span>
-                  {game.status !== "ended" && <span className="size-2 shrink-0 rounded-full bg-gain" aria-label="in corso" />}
-                  <ChevronRight size={18} className="shrink-0 text-white/30" />
-                </Link>
-              </li>
-            ))}
+                      {results[game.id]?.[0] && results[game.id][0].balanceCents > 0 && (
+                        <span className="block truncate text-xs text-white/60">
+                          Ha vinto <strong className="text-white">{results[game.id][0].name}</strong>{" "}
+                          <span className="tabular font-bold text-gain">{formatCents(results[game.id][0].balanceCents, { signed: true })}</span>
+                        </span>
+                      )}
+                    </span>
+                    {game.status !== "ended" && <span className="size-2 shrink-0 rounded-full bg-gain" aria-label="in corso" />}
+                    <ChevronRight size={18} className="shrink-0 text-white/30" />
+                  </Link>
+                  {watch && (
+                    <Link
+                      href={`/guarda/${watch.code}`}
+                      aria-label={`Guarda ${game.title}`}
+                      className="flex shrink-0 items-center gap-1.5 rounded-2xl bg-felt-600 px-4 font-bold hover:bg-felt-500"
+                    >
+                      <Eye size={18} /> Guarda
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
