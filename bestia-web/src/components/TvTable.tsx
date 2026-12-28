@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import type { GameState, HistoryEntry } from "@/engine";
+import type { Fan } from "@/lib/fans";
 import { usePref } from "@/lib/prefs";
-import { REACTIONS } from "@/lib/reactions";
-import { useReactions } from "@/lib/useReactions";
+import { Passing } from "./Passing";
+import { Platea } from "./Platea";
+import { ReactionPills, useAudience } from "./audience";
 import { Table } from "./Table";
 import { Table3D, type Table3DHandle } from "./tavolo3d";
 
 const FAILED_MS = 7000;
 const SLOW_MS = 20000;
-const REACTION_MS = 4000;
-/** Al massimo tante reazioni insieme sul tavolo normale: la quarta manda via la più vecchia. */
-const MAX_REACTIONS = 3;
 
 /** Il tavolo 3D della TV: acceso o spento su questo dispositivo, spento di partenza. */
 export function useTv3D() {
@@ -53,7 +52,7 @@ export function TvToggle({ on, onToggle, icon: Icon, label }: { on: boolean; onT
   );
 }
 
-/** Il riquadro del tavolo sulla TV: quello di sempre o, se acceso, quello 3D; e le reazioni dai telefoni. */
+/** Il riquadro del tavolo sulla TV: quello di sempre o, se acceso, quello 3D; e, dai telefoni, le reazioni e chi guarda. */
 export function TvTable({
   state,
   history,
@@ -73,18 +72,10 @@ export function TvTable({
   band: boolean;
   dancer: boolean;
   prize: boolean;
-  /** Partita di cui ascoltare le reazioni (null = nessuna). */
+  /** Partita di cui ascoltare le reazioni e mostrare la platea (null = nessuna). */
   reactionsFrom: string | null;
 }) {
-  const table3d = useRef<Table3DHandle | null>(null);
-  const [pills, setPills] = useState<{ key: number; text: string }[]>([]);
-  useReactions(reactionsFrom, (playerId, reaction) => {
-    const player = state.players.find((p) => p.id === playerId && p.active);
-    const emoji = REACTIONS.find((r) => r.id === reaction)?.emoji;
-    if (!player || !emoji) return;
-    if (table3d.current) return table3d.current.react(playerId, reaction);
-    setPills((list) => [...list, { key: (list.at(-1)?.key ?? 0) + 1, text: `${emoji} ${player.name}` }].slice(-MAX_REACTIONS));
-  });
+  const audience = useAudience(reactionsFrom, state, view.on);
 
   // Le vincite nette dell'ultima mano (senza la messa del nuovo mazziere, come nella scenetta)
   // compaiono per qualche secondo sopra i posti.
@@ -93,7 +84,7 @@ export function TvTable({
 
   return (
     <section
-      className={`relative min-h-0 ${view.on ? "overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5" : "grid place-items-center [container-type:size]"}`}
+      className={`relative min-h-0 ${view.on ? "overflow-hidden rounded-[1.2em] bg-night-800 ring-1 ring-white/5" : "flex flex-col gap-[0.6em]"}`}
     >
       {view.on ? (
         <Live3D
@@ -104,15 +95,19 @@ export function TvTable({
           dancer={dancer}
           prize={prize}
           view={view}
-          onReady={(table) => {
-            table3d.current = table;
-          }}
+          fans={audience.fans}
+          onReady={audience.onReady}
         />
       ) : (
-        // Il tavolo occupa lo spazio disponibile mantenendo le proporzioni.
-        <div className="w-[min(100cqw,160cqh)]">
-          <Table state={state} variant="tv" flash={flash} flashKey={history.length} animatePot />
-        </div>
+        <>
+          {/* Il tavolo occupa lo spazio disponibile mantenendo le proporzioni. */}
+          <div className="grid min-h-0 w-full flex-1 place-items-center [container-type:size]">
+            <div className="w-[min(100cqw,160cqh)]">
+              <Table state={state} variant="tv" flash={flash} flashKey={history.length} animatePot />
+            </div>
+          </div>
+          <Platea fans={audience.fans} bubbles={audience.bubbles} max={9} paused={paused} />
+        </>
       )}
       {view.failed && (
         <Passing ms={FAILED_MS} onDone={view.clearFailed} className={notice}>
@@ -120,20 +115,7 @@ export function TvTable({
         </Passing>
       )}
       {/* sotto una scenetta non si vedrebbero: aspettano che finisca */}
-      {pills.length > 0 && !paused && (
-        <div className="pointer-events-none absolute left-0 top-0 flex flex-col items-start gap-[0.3em]">
-          {pills.map((p) => (
-            <Passing
-              key={p.key}
-              ms={REACTION_MS}
-              onDone={() => setPills((list) => list.filter((x) => x.key !== p.key))}
-              className="max-w-[9em] truncate rounded-full bg-night-800/95 px-[0.7em] py-[0.1em] text-[0.8em] font-bold ring-1 ring-white/10"
-            >
-              {p.text}
-            </Passing>
-          ))}
-        </div>
-      )}
+      {!paused && <ReactionPills pills={audience.pills} />}
     </section>
   );
 }
@@ -151,6 +133,7 @@ function Live3D({
   dancer,
   prize,
   view,
+  fans,
   onReady,
 }: {
   state: GameState;
@@ -160,6 +143,7 @@ function Live3D({
   dancer: boolean;
   prize: boolean;
   view: Tv3D;
+  fans: readonly Fan[];
   onReady: (table: Table3DHandle | null) => void;
 }) {
   const [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
@@ -173,6 +157,7 @@ function Live3D({
           band={band}
           dancer={dancer}
           prize={prize}
+          fans={fans}
           onReady={onReady}
           onFail={view.fail}
           onSlow={() => setSlow((s) => (s === "mai" ? "ora" : s))}
@@ -190,19 +175,5 @@ function Live3D({
         </Passing>
       )}
     </>
-  );
-}
-
-/** Compare, resta `ms` millisecondi e svanisce; poi chiama `onDone`. */
-function Passing({ ms, onDone, className, children }: { ms: number; onDone: () => void; className: string; children: React.ReactNode }) {
-  const done = useEffectEvent(onDone);
-  useEffect(() => {
-    const t = setTimeout(() => done(), ms);
-    return () => clearTimeout(t);
-  }, [ms]);
-  return (
-    <div className={`animate-moment-life ${className}`} style={{ animationDuration: `${ms}ms` }}>
-      {children}
-    </div>
   );
 }

@@ -154,8 +154,8 @@ describe("vista del giocatore", () => {
     render(<PlayerPage />);
     expect(await screen.findByText(/Non hai ancora preso un posto/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Scegli chi sei" })).toHaveAttribute("href", "/g/KX7P2");
+    expect(screen.getByRole("link", { name: "Voglio solo guardare" })).toHaveAttribute("href", "/guarda/KX7P2");
   });
-
 });
 
 describe("personaggi sul telefono", () => {
@@ -194,16 +194,18 @@ describe("resoconto dal telefono", () => {
 async function seated() {
   const s = await seed();
   s.online.state.seats.push({ playerId: "p1", profileId: "u-io", character: null });
-  const wire = { online: true, open: 0, sent: [] as unknown[], receive: null as ((payload: unknown) => void) | null };
-  setReactionsForTests((gameId, receive) => {
+  const wire = { online: true, open: 0, sent: [] as unknown[], receive: null as ((payload: unknown) => void) | null, seated: null as ((fans: unknown[]) => void) | null };
+  setReactionsForTests((gameId, receive, seated) => {
     expect(gameId).toBe(s.id);
     wire.open++;
     wire.receive = receive;
+    wire.seated = seated;
     return {
       send: (payload) => {
         if (wire.online) wire.sent.push(payload);
         return wire.online;
       },
+      sit: () => {},
       close: () => void wire.open--,
     };
   });
@@ -282,16 +284,21 @@ describe("il tavolo dal mio posto", () => {
     act(() => scene.props!.onReady!({ react }));
     act(() => wire.receive!({ playerId: "p3", reaction: "esulta" }));
     expect(react).toHaveBeenLastCalledWith("p3", "esulta");
+    // chi guarda da fuori sta in platea, nello stesso tavolo 3D
+    act(() => wire.seated!([{ id: "platea:zia", name: "Zia Pina", character: null, since: 1 }]));
+    expect(scene.props!.fans).toEqual([{ id: "platea:zia", name: "Zia Pina", character: null, since: 1 }]);
+    act(() => wire.receive!({ playerId: "platea:zia", reaction: "applaudi" }));
+    expect(react).toHaveBeenLastCalledWith("platea:zia", "applaudi");
     await press("Reazioni");
     expect(wire.open).toBe(1);
     await press("Bevi");
     expect(react).toHaveBeenLastCalledWith("p1", "bevi");
-    expect(react).toHaveBeenCalledTimes(2);
+    expect(react).toHaveBeenCalledTimes(3);
 
     // uscito di scena, le reazioni non hanno più dove andare
     act(() => scene.props!.onReady!(null));
     act(() => wire.receive!({ playerId: "p4", reaction: "bevi" }));
-    expect(react).toHaveBeenCalledTimes(2);
+    expect(react).toHaveBeenCalledTimes(3);
   });
 
   it("se il 3D non parte torna il tavolo di sempre, e ci resta", async () => {

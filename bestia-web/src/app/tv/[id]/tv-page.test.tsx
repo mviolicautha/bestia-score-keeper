@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRepository } from "@/lib/repository";
 import { setOnlineForTests } from "@/lib/online";
+import type { Fan } from "@/lib/fans";
 import type { ReactionId } from "@/lib/reactions";
 import { fakeOnline } from "@/test/fakeOnline";
 import { route } from "@/test/setup-next";
@@ -43,13 +44,13 @@ vi.mock("@/components/tavolo3d", () => ({
 }));
 
 // le reazioni dai telefoni: il test fa la parte dei telefoni
-const phones: { gameId: string | null; react: (playerId: string, reaction: ReactionId) => void } = { gameId: null, react: () => {} };
+const phones: { gameId: string | null; react: (playerId: string, reaction: ReactionId) => void; fans: Fan[] } = { gameId: null, react: () => {}, fans: [] };
 vi.mock("@/lib/useReactions", () => ({
   useReactions: (gameId: string | null, onReaction: typeof phones.react) => {
     useLayoutEffect(() => {
       Object.assign(phones, { gameId, react: onReaction });
     });
-    return { send: () => false };
+    return { send: () => false, fans: phones.fans };
   },
 }));
 
@@ -408,6 +409,53 @@ describe("reazioni dai telefoni", () => {
     act(() => phones.react("p3", "saluta"));
     expect(react).toHaveBeenCalledTimes(1);
     expect(pills()).toEqual(["👏 Bruno", "👋 Dario"]);
+  });
+
+  describe("con qualcuno in platea", () => {
+    beforeEach(() => {
+      phones.fans = ["Zia Pina", "Beppe"].map((name, i) => ({ id: `platea:${i}`, name, character: null, since: i }));
+    });
+    afterEach(() => {
+      phones.fans = [];
+    });
+    const platea = () => within(screen.getByRole("region", { name: "Platea" }));
+
+    it("sul tavolo normale stanno sotto, con la reazione sulla poltrona: non tolgono spazio a quelle dei giocatori", async () => {
+      await openTv();
+      expect(platea().getAllByRole("listitem").map((li) => li.textContent)).toEqual(["ZZia Pina", "BBeppe"]);
+      act(() => {
+        phones.react("p1", "applaudi");
+        phones.react("platea:1", "disperato");
+        phones.react("platea:andato", "saluta");
+      });
+      expect(pills()).toEqual(["👏 Bruno"]);
+      expect(platea().getByText("😱").closest("li")).toHaveTextContent("Beppe");
+      expect(screen.queryByText(/👋/)).toBeNull();
+      await wait(2000);
+      act(() => phones.react("platea:1", "saluta")); // la nuova prende il posto della vecchia, e dura il suo tempo
+      expect(platea().queryByText("😱")).toBeNull();
+      await wait(3000);
+      expect(platea().getByText("👋")).toBeInTheDocument();
+      await wait(1100);
+      expect(platea().queryByText("👋")).toBeNull();
+    });
+
+    it("con il 3D stanno nella scena, e reagiscono lì", async () => {
+      await openTv({ turnOn: true });
+      expect(screen.queryByRole("region", { name: "Platea" })).toBeNull();
+      expect(table3d.props!.fans).toBe(phones.fans);
+      const react = vi.fn();
+      act(() => table3d.props!.onReady!({ react }));
+      act(() => phones.react("platea:0", "applaudi"));
+      expect(react.mock.calls).toEqual([["platea:0", "applaudi"]]);
+    });
+
+    it("se sono tanti si vede quanti altri ce n'è", async () => {
+      phones.fans = Array.from({ length: 14 }, (_, i) => ({ id: `platea:${i}`, name: `Amico ${i}`, character: null, since: i }));
+      await openTv();
+      expect(platea().getAllByRole("listitem")).toHaveLength(9);
+      expect(platea().getByText("+6")).toBeInTheDocument();
+    });
   });
 
   it("si spengono dal pulsante, che c'è solo se l'app è online, e a fine partita tacciono", async () => {

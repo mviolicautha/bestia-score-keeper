@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Crown, Hourglass, Smartphone } from "lucide-react";
+import { ChevronRight, Crown, Eye, Hourglass, Smartphone } from "lucide-react";
 import { activePlayers, type PlayerId } from "@/engine";
 import { useGame } from "@/lib/useGame";
+import { useGameByCode } from "@/lib/useGameByCode";
 import { getOnline, normalizeCode, type OnlineGame } from "@/lib/online";
 import { useOnline, useRemoteCharacters } from "@/lib/useOnline";
 import { getCharacter } from "@/lib/avatar/store";
@@ -19,24 +20,11 @@ import { Button } from "@/components/Sheet";
  */
 export default function JoinPage() {
   const { code } = useParams<{ code: string }>();
-  const online = getOnline();
-  const [found, setFound] = useState<{ code: string; game: OnlineGame | null } | null>(null);
+  const game = useGameByCode(code);
 
-  useEffect(() => {
-    if (!online) return;
-    let alive = true;
-    online
-      .findGameByCode(code)
-      .then((game) => alive && setFound({ code, game }))
-      .catch(() => alive && setFound({ code, game: null }));
-    return () => {
-      alive = false;
-    };
-  }, [online, code]);
-
-  if (!online) return <Centered>Per unirsi dal telefono l&apos;app deve essere online.</Centered>;
-  if (!found || found.code !== code) return <Centered>Cerco la partita {normalizeCode(code)}…</Centered>;
-  if (!found.game)
+  if (!getOnline()) return <Centered>Per unirsi dal telefono l&apos;app deve essere online.</Centered>;
+  if (game === undefined) return <Centered>Cerco la partita {normalizeCode(code)}…</Centered>;
+  if (game === null)
     return (
       <Centered>
         <div>
@@ -48,7 +36,7 @@ export default function JoinPage() {
         </div>
       </Centered>
     );
-  return <Join game={found.game} />;
+  return <Join game={game} />;
 }
 
 function Join({ game }: { game: OnlineGame }) {
@@ -144,6 +132,16 @@ function Join({ game }: { game: OnlineGame }) {
         )}
 
         {error && <p className="mt-5 rounded-xl bg-amber-500/15 p-3 text-sm text-amber-200">{error}</p>}
+
+        {/* chi non gioca non deve prendere il posto di nessuno */}
+        <Link href={`/guarda/${game.code}`} className="mt-5 flex items-center gap-3 rounded-2xl bg-night-800 p-4 ring-1 ring-white/10 hover:bg-night-700">
+          <Eye className="shrink-0 text-gold-400" />
+          <span className="min-w-0 flex-1">
+            <strong className="block">Voglio solo guardare</strong>
+            <span className="block text-sm text-white/55">Segui la partita e mandi reazioni dalla platea</span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-white/40" />
+        </Link>
 
         {pending ? (
           <div className="mt-8 rounded-3xl bg-night-800 p-6 text-center ring-1 ring-white/5">
