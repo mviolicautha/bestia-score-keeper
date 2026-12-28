@@ -54,6 +54,15 @@ export interface PlayingGame {
   playerId: string;
 }
 
+/** Una partita in diretta di una mia compagnia, che non conduco e in cui non ho un posto: la posso guardare. */
+export interface GameToWatch {
+  id: string;
+  code: string;
+  title: string;
+  groupId: string;
+  groupName: string | null;
+}
+
 export type RequestStatus = "pending" | "approved" | "rejected";
 
 export interface JoinRequest {
@@ -204,6 +213,38 @@ export class OnlineService {
       groupName: r.group_id ? (names.get(r.group_id) ?? null) : null,
       playerId: seatOf.get(r.id)!,
     }));
+  }
+
+  /**
+   * Le partite in diretta delle mie compagnie in cui non c'entro (né master né seduto). Solo quelle mosse
+   * nelle ultime ore: una serata mai chiusa non è più in diretta.
+   */
+  async gamesToWatch(hours = 12): Promise<GameToWatch[]> {
+    const uid = await this.user();
+    const groups = check(await this.sb.from("group_members").select("group_id").eq("profile_id", uid), "Compagnie") as { group_id: string }[];
+    if (groups.length === 0) return [];
+    const rows = check(
+      await this.sb
+        .from("games")
+        .select("id, code, title, group_id, master_id")
+        .in("group_id", groups.map((g) => g.group_id))
+        .eq("status", "in_progress")
+        .gte("updated_at", new Date(Date.now() - hours * 3_600_000).toISOString())
+        .order("updated_at", { ascending: false }),
+      "Partite",
+    ) as { id: string; code: string; title: string; group_id: string; master_id: string | null }[];
+    const others = rows.filter((r) => r.master_id !== uid);
+    if (others.length === 0) return [];
+    const [seats, names] = await Promise.all([
+      this.sb.from("game_seats").select("game_id").eq("profile_id", uid).in("game_id", others.map((r) => r.id)),
+      this.sb.from("groups").select("id, name").in("id", [...new Set(others.map((r) => r.group_id))]),
+    ]);
+    const seated = new Set((check(seats, "Posti") as { game_id: string }[]).map((s) => s.game_id));
+    // il nome della compagnia è un di più: se non si legge, la partita si mostra lo stesso
+    const nameOf = new Map(((names.data ?? []) as { id: string; name: string }[]).map((g) => [g.id, g.name]));
+    return others
+      .filter((r) => !seated.has(r.id))
+      .map((r) => ({ id: r.id, code: r.code, title: r.title, groupId: r.group_id, groupName: nameOf.get(r.group_id) ?? null }));
   }
 
   /** "Sono io": prendo il posto. Se è già preso da un altro, errore con code "23505". */

@@ -1,10 +1,11 @@
 import type { GameState, HistoryEntry, PlayerId } from "@/engine";
+import type { Fan } from "@/lib/fans";
 import type { ReactionId } from "@/lib/reactions";
 
 /** Quello che si può chiedere al tavolo 3D quando è in scena. */
 export interface Table3DHandle {
-  /** Il personaggio di questo giocatore fa il gesto (ignorato se non è al tavolo). */
-  react: (playerId: PlayerId, reaction: ReactionId) => void;
+  /** Il personaggio di questo giocatore, o di questo spettatore, fa il gesto (ignorato se non c'è). */
+  react: (id: string, reaction: ReactionId) => void;
 }
 
 /** Zoom dal proprio posto: 0 = dai propri occhi, sotto ci si alza alle proprie spalle fino a vedere tutti, sopra ci si avvicina. */
@@ -17,7 +18,9 @@ export interface Table3DProps {
   seatOf?: PlayerId | null;
   /** Solo con `seatOf`: da ZOOM.min a ZOOM.max, di partenza 0. */
   zoom?: number;
-  /** La jazz band sul palco in fondo: c'è quando c'è la musica di sottofondo. */
+  /** Chi guarda la partita da fuori: sta in platea, in fondo a sinistra, al posto della band. */
+  fans?: readonly Fan[];
+  /** La jazz band sul palco in fondo: c'è quando c'è la musica di sottofondo e in platea non c'è nessuno. */
   band?: boolean;
   /** La ballerina di pertica sul palco di fronte alla band. */
   dancer?: boolean;

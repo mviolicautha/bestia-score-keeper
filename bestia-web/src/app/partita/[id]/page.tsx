@@ -14,6 +14,7 @@ import {
   Flag,
   History,
   LayoutGrid,
+  Eye,
   Link2,
   LogOut,
   MoreHorizontal,
@@ -85,6 +86,7 @@ type SheetKind =
   | "share"
   | "menu"
   | "invite"
+  | "watch"
   | "report"
   | "split"
   | { player: PlayerId }
@@ -687,6 +689,17 @@ export default function GamePage() {
         <ReportSheet state={state} history={game.history} times={game.events.map((e) => e.at)} title={game.meta?.title} onClose={() => setSheet(null)} />
       )}
       {sheet === "invite" && game.meta?.code && <InviteSheet code={game.meta.code} title={game.meta.title} onClose={() => setSheet(null)} />}
+      {sheet === "watch" && game.meta?.code && (
+        <InviteSheet
+          code={game.meta.code}
+          title={game.meta.title}
+          onClose={() => setSheet(null)}
+          path="/guarda/"
+          heading="Invita a guardare"
+          intro="Manda il link a chi non gioca, anche se è lontano: vede la partita in diretta, si siede in platea e manda le reazioni."
+          shareText={`Guarda la partita in diretta (codice ${game.meta.code})`}
+        />
+      )}
       {typeof sheet === "object" &&
         sheet !== null &&
         "approve" in sheet &&
@@ -1229,6 +1242,7 @@ function EndSheet({ open, onClose, state, run }: { open: boolean; onClose: () =>
 function ShareSheet({ onClose, onPick, canInvite }: { onClose: () => void; onPick: (s: SheetKind) => void; canInvite: boolean }) {
   const items: { icon: React.ReactNode; label: string; detail: string; target: SheetKind }[] = [
     ...(canInvite ? [{ icon: <QrCode size={19} />, label: "Invita giocatori", detail: "QR e codice per seguire dal telefono", target: "invite" as const }] : []),
+    ...(canInvite ? [{ icon: <Eye size={19} />, label: "Invita a guardare", detail: "Per chi non gioca: segue e reagisce dalla platea", target: "watch" as const }] : []),
     { icon: <Tv size={19} />, label: "Vista TV", detail: "Classifica da proiettare", target: "tv" },
     { icon: <Share2 size={19} />, label: "Resoconto", detail: "Da mandare nel gruppo WhatsApp", target: "report" },
   ];

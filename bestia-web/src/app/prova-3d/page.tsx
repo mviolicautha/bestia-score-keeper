@@ -6,6 +6,7 @@ import { activePlayers, EngineError, maxSplitHands, replay, type GameEvent, type
 import { catalog, randomCharacter, type CharacterConfig } from "@/lib/avatar/catalog";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
 import { characterKey } from "@/lib/avatar/store";
+import type { Fan } from "@/lib/fans";
 import { REACTIONS } from "@/lib/reactions";
 import { Table3D, type Table3DHandle } from "@/components/tavolo3d";
 import { Character3D, CLIPS, isCostume, EXPRESSIONS, type ExprId, loadAssets, type Assets, type Look } from "@/components/tavolo3d/characters3d";
@@ -38,6 +39,10 @@ const PEOPLE: Record<string, CharacterConfig> = {
 };
 const NAMES = [...Object.keys(PEOPLE), "Bartolomeo Colleoni", "Sara"];
 const CHARACTERS = Object.fromEntries(Object.entries(PEOPLE).map(([name, c]) => [characterKey(name), c]));
+/** Chi guarda dalla platea, un nome per poltrona. */
+const FANS: Fan[] = ["Zia Pina", "Beppe", "Lucia", "Il cugino di Bergamo", "Gianni", "Teresa", "Rocco", "Marta", "Ugo", "Silvia", "Dino", "Carmela"].map((name, i) => ({
+  id: `platea:${i}`, name, since: i * 7, character: i % 3 === 2 ? null : (Object.values(PEOPLE)[i % 8] ?? null),
+}));
 const sit = (n: number): GameEvent => ({ type: "player_added", playerId: `g${n}`, name: NAMES[n] });
 
 /** Serata finta con le regole vere del motore: al tavolo 3D arrivano gli stessi dati della vista TV. */
@@ -176,7 +181,7 @@ function WholeTable({ children }: { children: React.ReactNode }) {
   const [people, setPeople] = useState(CHARACTERS);
   const [seatOf, setSeatOf] = useState("");
   const [note, setNote] = useState("");
-  const [band, setBand] = useState(false), [dancer, setDancer] = useState(false), [prize, setPrize] = useState(false);
+  const [band, setBand] = useState(false), [dancer, setDancer] = useState(false), [prize, setPrize] = useState(false), [fans, setFans] = useState(0);
   const players = activePlayers(state), split = maxSplitHands(state);
   /** Aggiunge un evento; se il motore non lo accetta dice perché. */
   const add = (event: GameEvent) => {
@@ -197,7 +202,7 @@ function WholeTable({ children }: { children: React.ReactNode }) {
   return (
     <CharacterOverrides value={people}>
       <div className="min-h-0 flex-1">
-        <Table3D state={state} history={history} seatOf={seatOf || null} band={band} dancer={dancer} prize={prize} onReady={setHandle} onFail={() => setNote("Il 3D non parte su questo dispositivo.")} onSlow={() => setNote("Su questo dispositivo il 3D va a scatti.")} />
+        <Table3D state={state} history={history} seatOf={seatOf || null} band={band} dancer={dancer} prize={prize} fans={FANS.slice(0, fans)} onReady={setHandle} onFail={() => setNote("Il 3D non parte su questo dispositivo.")} onSlow={() => setNote("Su questo dispositivo il 3D va a scatti.")} />
       </div>
       <Panel>
         {children}
@@ -223,8 +228,9 @@ function WholeTable({ children }: { children: React.ReactNode }) {
           <button className={btn(band)} aria-pressed={band} onClick={() => setBand(!band)}>🎷 Band</button>
           <button className={btn(dancer)} aria-pressed={dancer} onClick={() => setDancer(!dancer)}>💃 Ballerina</button>
           <button className={btn(prize)} aria-pressed={prize} onClick={() => setPrize(!prize)}>🏍️ Moto in palio</button>
+          <button className={btn(fans > 0)} onClick={() => setFans((fans + 1) % (FANS.length + 1))}>👀 Platea: {fans}</button>
           {REACTIONS.map((r) => (
-            <button key={r.id} className={btn(false)} disabled={!handle} onClick={() => players.forEach((p) => handle?.react(p.id, r.id))}>{r.emoji} {r.label}</button>
+            <button key={r.id} className={btn(false)} disabled={!handle} onClick={() => [...players, ...FANS].forEach((p) => handle?.react(p.id, r.id))}>{r.emoji} {r.label}</button>
           ))}
         </Row>
       </Panel>

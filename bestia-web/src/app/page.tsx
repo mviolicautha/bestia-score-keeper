@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ChevronRight, Crown, Plus, Share, Trash2, X } from "lucide-react";
+import { ChevronRight, Crown, Eye, Plus, Share, Trash2, X } from "lucide-react";
 import { useAccount } from "@/lib/useAccount";
 import { getGroups, type GroupSummary } from "@/lib/groups";
 import { formatCents, replay, type GameState } from "@/engine";
@@ -11,7 +11,8 @@ import { getRepository, type GameMeta } from "@/lib/repository";
 import { Button, Sheet } from "@/components/Sheet";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import { getOnline, type PlayingGame } from "@/lib/online";
+import { getOnline, type GameToWatch, type PlayingGame } from "@/lib/online";
+import { useGamesToWatch } from "@/lib/useGamesToWatch";
 import { getHistory, type HistoryEntry } from "@/lib/history";
 import { CodeEntry } from "@/components/CodeEntry";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -94,6 +95,8 @@ export default function Home() {
   const [groupId, setGroupId] = useState<string>("");
   const registered = !!account?.username;
   const [playing, setPlaying] = useState<PlayingCard[]>([]);
+  // le compagnie sono solo di chi ha un account
+  const watchable = useGamesToWatch(registered);
   const [history, setHistory] = useState<HistoryEntry[] | null>(null);
   useEffect(() => {
     let alive = true;
@@ -203,13 +206,16 @@ export default function Home() {
       ))}
 
       {/* La partita in corso è il motivo per cui si apre l'app: sta in cima, in grande. */}
-      {live > 0 && (
+      {live + watchable.length > 0 && (
         <section aria-label="In corso" className="mb-3 space-y-3">
           {playing.map((g) => (
             <PlayingGameCard key={g.id} game={g} />
           ))}
           {inProgress.map((g) => (
             <LiveCard key={g.id} game={g} onDelete={askDelete} />
+          ))}
+          {watchable.map((g) => (
+            <WatchCard key={g.id} game={g} />
           ))}
         </section>
       )}
@@ -230,7 +236,7 @@ export default function Home() {
 
       {isSupabaseConfigured && <CodeEntry className="mt-3" />}
 
-      {games?.length === 0 && playing.length === 0 && (
+      {games?.length === 0 && playing.length === 0 && watchable.length === 0 && (
         <p className="mt-10 text-center text-white/45">
           Nessuna partita ancora.
           <br />
@@ -242,7 +248,7 @@ export default function Home() {
 
       <p className="mt-10 text-center text-xs text-white/35">
         {isSupabaseConfigured
-          ? "Qui trovi le partite che conduci e quelle in cui sei seduto. Per seguire quella di un altro, inquadra il suo QR o inserisci il codice."
+          ? "Qui trovi le partite che conduci e quelle in cui sei seduto; quelle in diretta delle tue compagnie le puoi guardare. Per le altre, inquadra il QR o inserisci il codice."
           : "Le partite sono salvate su questo dispositivo. Account, inviti e storico condiviso arriveranno con il backend."}
       </p>
       <Disclaimer className="mt-6" />
@@ -451,6 +457,24 @@ function EndedList({ rows, withHistory, onDelete }: { rows: EndedRow[]; withHist
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Partita in diretta di una mia compagnia in cui non gioco: la guardo e basta. */
+function WatchCard({ game: g }: { game: GameToWatch }) {
+  return (
+    <Link href={`/guarda/${g.code}`} className="flex items-center gap-3 rounded-3xl bg-night-800 p-4 ring-1 ring-white/10 hover:bg-night-700">
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-gain">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-gain" aria-hidden />
+          <span className="truncate">In diretta{g.groupName && ` · ${g.groupName}`}</span>
+        </span>
+        <span className="mt-1 block truncate text-lg font-bold">{g.title}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1.5 rounded-xl bg-felt-600 px-4 py-2.5 font-bold">
+        <Eye size={18} /> Guarda
+      </span>
+    </Link>
   );
 }
 

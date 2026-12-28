@@ -4,6 +4,7 @@
  */
 import * as THREE from "three";
 import { activePlayers, type GameState, type HistoryEntry, type PlayerId, type PlayerState } from "@/engine";
+import { isFanId, type Fan } from "@/lib/fans";
 import { musicBars } from "@/lib/music";
 import { createDancer, type Dancer } from "./ballerina";
 import { createBand, type Band } from "./band";
@@ -11,6 +12,7 @@ import { Character3D, TABLE_IDLES, type Assets, type Look } from "./characters3d
 import { Queue } from "./coda";
 import { placeLabels, type Box, type Head, type Offset, type Shot } from "./etichette";
 import { plainLook } from "./look";
+import { createPlatea, type Platea } from "./platea";
 import { createPrize, type Prize } from "./premio";
 import { createPacer } from "./ritmo";
 import { around, isHand, tableNow, TableScene, type TableAction } from "./scena";
@@ -27,6 +29,9 @@ export interface TableInput {
   band: boolean;
   dancer: boolean;
   prize: boolean;
+  /** Chi guarda da fuori, seduto in platea. */
+  fans: readonly Fan[];
+  lookOfFan: (f: Fan) => Look;
 }
 /** Quello che le etichette dicono adesso: va di pari passo con la mano che si vede, non con l'ultima arrivata. */
 export interface Shown {
@@ -70,6 +75,8 @@ const BAND_VIEW = 0.45;
 const LAMP_UP = 0.95;
 /** Le lucine le passano sopra, e si guarda ancora un po' più in alto (metri). */
 const LIGHTS_UP = 0.5, PRIZE_VIEW = 0.12;
+/** Con la platea le lucine vanno dietro le poltrone (metri): se no passano davanti ai nomi. */
+const LIGHTS_BACK = { y: 0.75, z: -3.2 };
 /** Giro lento della camera davanti al tavolo (radianti). */
 const SWAY = 0.09;
 /** Quanto ci si può guardare attorno trascinando (radianti), e dopo quanto si torna al centro (secondi). */
@@ -152,10 +159,10 @@ export function createTable(
     }));
   };
 
-  // ---- Band, ballerina e moto in palio
+  // ---- Platea o band, ballerina e moto in palio
 
   /** Uno spettacolo sul fondo: arriva quando lo si vuole e se ne va quando non serve; se non si scarica si gioca senza. */
-  const act = <T extends Band | Dancer | Prize>(wanted: () => boolean, make: () => Promise<T>) => {
+  const act = <T extends Band | Dancer | Prize | Platea>(wanted: () => boolean, make: () => Promise<T>) => {
     let calling = false;
     const it = {
       on: null as T | null,
@@ -183,15 +190,28 @@ export function createTable(
     };
     return it;
   };
-  const band = act(() => input.band && !input.seatOf, () => createBand(assets, scene.environment, { bars: musicBars }));
+  const band = act(() => input.band && !input.seatOf && !input.fans.length, () => createBand(assets, scene.environment, { bars: musicBars }));
   const dancer = act(() => input.dancer && !input.seatOf, () => createDancer(assets, scene.environment, { bars: musicBars }));
   const prize = act(() => input.prize && !input.seatOf, async () => createPrize(scene.environment));
-  const acts = [band, dancer, prize];
-  const callActs = () => { for (const a of acts) void a.call(); };
+  /** La platea c'è anche per chi gioca dal telefono: la vede dall'altra parte del tavolo. */
+  const platea = act(() => input.fans.length > 0, async () => {
+    const it = createPlatea(assets, scene.environment);
+    seatFans(it);
+    return it;
+  });
+  /** Dal proprio posto se ne vedono meno: un telefono ha già tutto il tavolo da muovere. */
+  const seatFans = (it: Platea) => it.sit(input.fans.slice(0, input.seatOf ? 4 : undefined), input.lookOfFan);
+  const acts = [platea, band, dancer, prize];
+  const callActs = () => {
+    for (const a of acts) void a.call();
+    if (platea.on) seatFans(platea.on);
+  };
   /** Quanto la camera si è già alzata verso il palco, da 0 a 1. */
   let bandIn = 0;
   /** Quanto la lampada si è già alzata per lasciar vedere la moto, da 0 a 1. */
   let prizeIn = 0;
+  /** Quanto le lucine si sono già spostate dietro la platea, da 0 a 1. */
+  let plateaIn = 0;
 
 
   // ---- Quello che succede
@@ -221,8 +241,9 @@ export function createTable(
   };
 
   /** Reazioni arrivate mentre sopra c'era una scenetta: si vedono appena finisce (l'ultima di ognuno). */
-  const held = new Map<PlayerId, string>();
-  const react = (id: PlayerId, clip: string) => {
+  const held = new Map<string, { clip: string; emoji: string }>();
+  const react = (id: string, clip: string, emoji: string) => {
+    if (isFanId(id)) return platea.on?.gesture(id, clip, emoji);
     const seat = seats.get(id);
     if (!seat?.char) return;
     seat.reaction = clip;
@@ -281,7 +302,8 @@ export function createTable(
     table.hangLamp(lampOver(y, z) + LAMP_UP * up);
     table.signSize = Math.min(1.35, far);
     table.lights.rotation.y = 0;
-    table.lights.position.y = LIGHTS_UP * up;
+    const behind = smoothstep(plateaIn, 0, 1);
+    table.lights.position.set(0, Math.max(LIGHTS_UP * up, LIGHTS_BACK.y * behind), LIGHTS_BACK.z * behind);
   };
   const fromSeat = (seat: Seat) => {
     const { position, pitch, yaw, fov, signSize, room, back, r, y } = seatView({
@@ -293,7 +315,10 @@ export function createTable(
     table.hangLamp(back * lampOver(y, r));
     table.signSize = signSize;
     table.lights.rotation.y = room;
-    table.lights.position.y = 0;
+    platea.on?.face(room);
+    // Qui girano con la stanza: "dietro" è dalla parte opposta a chi guarda.
+    const behind = platea.on ? LIGHTS_BACK.z : 0;
+    table.lights.position.set(Math.sin(room) * behind, platea.on ? LIGHTS_BACK.y : 0, Math.cos(room) * behind);
   };
   const aim = (sway: number) => {
     const seat = me();
@@ -430,8 +455,9 @@ export function createTable(
       bandIn = calm.matches ? goal : clamp(bandIn + Math.sign(goal - bandIn) * (dt / 1.6), 0, 1);
       if (bandIn === goal) relabel = true;
     }
-    const lift = prize.on ? 1 : 0;
-    if (prizeIn !== lift) prizeIn = calm.matches ? lift : clamp(prizeIn + Math.sign(lift - prizeIn) * (dt / 1.6), 0, 1);
+    const move = (x: number, to: number) => (calm.matches || x === to ? to : clamp(x + Math.sign(to - x) * (dt / 1.6), 0, 1));
+    prizeIn = move(prizeIn, prize.on ? 1 : 0);
+    plateaIn = move(plateaIn, platea.on ? 1 : 0);
     glance(dt);
     prepare(dt);
     if (!look.drag && (look.idle += dt) > LOOK_BACK) look.to = glide(look.to, 0, 2, dt);
@@ -497,7 +523,7 @@ export function createTable(
       input = next;
       callActs();
       if (!next.paused && held.size) {
-        held.forEach((clip, id) => react(id, clip));
+        held.forEach(({ clip, emoji }, id) => react(id, clip, emoji));
         held.clear();
       }
       if (!queue.sync(next.history, next.state, performance.now())) void apply(next.state);
@@ -513,9 +539,9 @@ export function createTable(
     },
     /** Le etichette hanno cambiato scritte o misure. */
     measure() { relabel = true; },
-    gesture(id: PlayerId, clip: string) {
-      if (input.paused) held.set(id, clip);
-      else react(id, clip);
+    gesture(id: string, clip: string, emoji: string) {
+      if (input.paused) held.set(id, { clip, emoji });
+      else react(id, clip, emoji);
     },
     dispose() {
       closed = true;
@@ -530,6 +556,6 @@ export function createTable(
       view.dispose();
     },
   };
-  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, band: () => band.on, dancer: () => dancer.on, prize: () => prize.on, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
+  if (process.env.NODE_ENV !== "production") Object.assign(window, { __stage: { ...stage, view, renderer, scene, camera, table, seats, queue, platea: () => platea.on, band: () => band.on, dancer: () => dancer.on, prize: () => prize.on, shown: () => shown, step(dt: number) { step(dt, performance.now()); render(); } } });
   return stage;
 }

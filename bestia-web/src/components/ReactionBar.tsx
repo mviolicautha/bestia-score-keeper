@@ -17,6 +17,7 @@ export function ReactionBar({
   open,
   onOpenChange,
   onSend,
+  hint = "Si vedono sulla TV.",
 }: {
   /** Sopra una vista a schermo intero, invece che in fondo alla pagina. */
   over?: boolean;
@@ -24,6 +25,8 @@ export function ReactionBar({
   onOpenChange: (open: boolean) => void;
   /** false se non è partita. */
   onSend: (reaction: ReactionId) => boolean;
+  /** Dove si vedono. */
+  hint?: string;
 }) {
   /** L'emoji appena mandata: finché c'è, i pulsanti sono in pausa. */
   const [sent, setSent] = useState<string | null>(null);
@@ -64,7 +67,7 @@ export function ReactionBar({
         className="pointer-events-auto w-full max-w-lg rounded-3xl bg-night-800 p-3 shadow-2xl shadow-black/50 ring-1 ring-white/10"
       >
         <p role="status" className={`px-1 text-sm ${failed ? "font-semibold text-red-200" : "text-white/70"}`}>
-          {failed ? "Non sei collegato: riprova tra un attimo" : sent ? `${sent} Mandata!` : "Si vedono sulla TV."}
+          {failed ? "Non sei collegato: riprova tra un attimo" : sent ? `${sent} Mandata!` : hint}
         </p>
         <div className="my-2 h-1">{sent && <Cooldown />}</div>
         <ul className="grid grid-cols-5 gap-1.5">

@@ -85,7 +85,7 @@ export function labelFor(path: string): string {
   if (path === "/calendario") return "Calendario";
   if (path === "/account") return "Profilo";
   if (path === "/statistiche") return "Statistiche";
-  if (/^\/(partita|gioca)\//.test(path)) return "Partita";
+  if (/^\/(partita|gioca|guarda)\//.test(path)) return "Partita";
   return "Indietro";
 }
 

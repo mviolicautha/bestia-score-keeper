@@ -48,3 +48,24 @@ export function usePref<T extends string>(key: string, fallback: T, allowed: rea
   );
   return [value, set];
 }
+
+/** Come `usePref`, per un testo libero ("" = niente). */
+export function useTextPref(key: string): [string, (v: string) => void] {
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => read(key),
+    () => null,
+  );
+  const set = useCallback(
+    (v: string) => {
+      try {
+        window.localStorage.setItem(PREFIX + key, v);
+      } catch {
+        /* storage bloccato: vedi sopra */
+      }
+      listeners.forEach((fn) => fn());
+    },
+    [key],
+  );
+  return [raw ?? "", set];
+}

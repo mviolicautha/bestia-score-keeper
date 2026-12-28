@@ -6,14 +6,18 @@ import { useDisplayName } from "@/lib/aliases";
 import { useCharacterLookup } from "@/lib/avatar/overrides";
 import { dealerBadgeOf } from "@/lib/avatar/special";
 import { useCharacterStore } from "@/lib/avatar/store";
+import { withSpecial } from "@/lib/avatar/special";
+import type { Fan } from "@/lib/fans";
 import { REACTIONS } from "@/lib/reactions";
 import { loadAssets } from "./characters3d";
 import { lookOf } from "./look";
 import { createTable, type Shown, type TableStage } from "./tavolo";
 import type { Table3DProps } from "./types";
 
+const NOBODY: readonly Fan[] = [];
+
 /** Il tavolo 3D della partita. Il movimento sta in tavolo.ts; qui i dati che gli arrivano e le etichette sopra le teste. */
-export default function Table3D({ state, history, seatOf = null, zoom = 0, paused = false, band = false, dancer = false, prize = false, onReady, onFail, onSlow }: Table3DProps) {
+export default function Table3D({ state, history, seatOf = null, zoom = 0, paused = false, fans = NOBODY, band = false, dancer = false, prize = false, onReady, onFail, onSlow }: Table3DProps) {
   const lookup = useCharacterLookup();
   // `lookup` legge anche i personaggi di questo dispositivo: così si aggiorna quando cambiano.
   useCharacterStore();
@@ -21,7 +25,11 @@ export default function Table3D({ state, history, seatOf = null, zoom = 0, pause
   const [table, setTable] = useState<TableStage | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
 
-  const input = { state, history, seatOf, zoom, paused, band, dancer, prize, lookOf: (p: PlayerState) => lookOf(lookup(p.name), p.joinOrder) };
+  const input = { state, history, seatOf, zoom, paused, band, dancer, prize, fans,
+    lookOf: (p: PlayerState) => lookOf(lookup(p.name), p.joinOrder),
+    // senza personaggio: vestiti a caso ma sempre gli stessi, da quando si è seduto
+    lookOfFan: (f: Fan) => lookOf(withSpecial(f.name, f.character), Math.floor(Math.abs(f.since)) % 60),
+  };
   const slow = useEffectEvent(() => onSlow?.());
   const fail = useEffectEvent(() => onFail());
   /** La scheda grafica può buttare via la scena (telefono in standby, memoria piena): si rifà da capo, ma non all'infinito. */
@@ -36,7 +44,7 @@ export default function Table3D({ state, history, seatOf = null, zoom = 0, pause
   const open = useEffectEvent((assets: Parameters<typeof createTable>[2]) =>
     createTable(box.current!, overlay.current!, assets, input, { show: setShown, slow: () => slow(), fail: () => fail(), lost: () => lost() }));
   const ready = useEffectEvent((t: TableStage | null) =>
-    onReady?.(t && { react: (id, reaction) => { const r = REACTIONS.find((x) => x.id === reaction); if (r) t.gesture(id, r.gesture); } }));
+    onReady?.(t && { react: (id, reaction) => { const r = REACTIONS.find((x) => x.id === reaction); if (r) t.gesture(id, r.gesture, r.emoji); } }));
 
   useEffect(() => {
     let alive = true, stage: TableStage | undefined, onStage = false;
