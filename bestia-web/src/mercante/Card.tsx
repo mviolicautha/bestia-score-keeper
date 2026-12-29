@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- figure già pronte in due misure (WebP): non serve l'ottimizzazione di Next */
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
 import { CARDS } from "./cards";
 
@@ -61,28 +62,83 @@ export function CardBack({ deck, label, className = "" }: { deck: "rosso" | "blu
 }
 
 /** Carte in griglia: toccandone una si vede grande, con quello che vuol dire. */
-export function CardGrid({ cards, out = [], empty = "Ancora nessuna carta." }: { cards: number[]; out?: number[]; empty?: string }) {
+export function CardGrid({
+  cards,
+  out = [],
+  visible = () => true,
+  empty = "Ancora nessuna carta.",
+  shown = [],
+  busy = false,
+  onShow,
+}: {
+  cards: number[];
+  out?: number[];
+  /** Le altre restano coperte. */
+  visible?: (card: number) => boolean;
+  empty?: string;
+  /** Quelle che il proprietario mostra a tutti. */
+  shown?: number[];
+  busy?: boolean;
+  /** Se c'è, sotto ogni carta in gioco si sceglie se mostrarla. */
+  onShow?: (cards: number[], shown: boolean) => void;
+}) {
   const [zoom, setZoom] = useState<number | null>(null);
+  const alive = cards.filter((c) => !out.includes(c));
+  const allShown = alive.every((c) => shown.includes(c));
   // quelle ancora in gioco davanti
   const sorted = [...cards].sort((a, b) => Number(out.includes(a)) - Number(out.includes(b)));
   return (
     <>
-      <div className="grid grid-cols-3 gap-3">
-        {sorted.map((c) => (
-          <button key={c} type="button" onClick={() => setZoom(c)} className="block transition active:scale-95">
-            <Card card={c} dim={out.includes(c)} sizes="(max-width: 512px) 30vw, 150px" />
+      {onShow && alive.length > 0 && (
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <p className="text-xs text-white/50">Le vedi solo tu, finché non le mostri.</p>
+          <button type="button" disabled={busy} onClick={() => onShow(alive, !allShown)} className="shrink-0 text-xs font-bold text-gold-400 disabled:opacity-50">
+            {allShown ? "Copri tutte" : "Mostra tutte"}
           </button>
-        ))}
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-3">
+        {sorted.map((c, i) => {
+          if (!visible(c)) return <CardBack key={`coperta-${i}`} deck="rosso" />;
+          const on = shown.includes(c);
+          return (
+            <div key={c}>
+              <button type="button" onClick={() => setZoom(c)} className="block w-full transition active:scale-95">
+                <Card card={c} dim={out.includes(c)} sizes="(max-width: 512px) 30vw, 150px" />
+              </button>
+              {onShow && alive.includes(c) && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={on}
+                  aria-label={`${CARDS[c - 1].name}: mostra a tutti`}
+                  onClick={() => onShow([c], !on)}
+                  className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold ring-1 disabled:opacity-60 ${on ? "bg-gold-400 text-night-950 ring-gold-400" : "bg-night-800 text-white/70 ring-white/15"}`}
+                >
+                  {on ? <Eye size={14} /> : <EyeOff size={14} />}
+                  {on ? "Mostrata" : "Coperta"}
+                </button>
+              )}
+            </div>
+          );
+        })}
         {cards.length === 0 && <p className="col-span-3 text-sm text-white/50">{empty}</p>}
       </div>
-      <Sheet open={zoom !== null} onClose={() => setZoom(null)} title={zoom ? CARDS[zoom - 1].name : ""}>
-        {zoom && (
-          <>
-            <Card card={zoom} sizes="320px" className="mx-auto w-[min(20rem,42dvh)]" />
-            <p className="mt-4 text-center text-white/70">{CARDS[zoom - 1].meaning}</p>
-          </>
-        )}
-      </Sheet>
+      <CardZoom card={zoom} onClose={() => setZoom(null)} />
     </>
+  );
+}
+
+/** Una carta in grande, con quello che vuol dire. */
+export function CardZoom({ card, onClose }: { card: number | null; onClose: () => void }) {
+  return (
+    <Sheet open={card !== null} onClose={onClose} title={card ? CARDS[card - 1].name : ""}>
+      {card && (
+        <>
+          <Card card={card} sizes="320px" className="mx-auto w-[min(20rem,42dvh)]" />
+          <p className="mt-4 text-center text-white/70">{CARDS[card - 1].meaning}</p>
+        </>
+      )}
+    </Sheet>
   );
 }

@@ -84,6 +84,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
 - `0024_mercante_compagnie.sql`: partite di Mercante dentro le compagnie, che sono le stesse della Bestia e qui vengono solo
   lette. Le vedono tutti i membri e chi ha un account trova le sue carte senza codice. Va dopo la `0023`. Senza, il
   Mercante funziona ma non si può scegliere la compagnia.
+- `0025_mercante_carte_mostrate.sql`: nel Mercante ognuno tiene le sue carte coperte e decide dal telefono quali mostrare
+  a tutti. Va dopo la `0022`. Senza, le carte restano tutte coperte.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

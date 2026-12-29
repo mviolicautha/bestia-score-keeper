@@ -109,7 +109,9 @@ export type PhoneEvent =
   | { type: "bid"; playerId: string; lot: number; cents: number }
   | ({ type: "trade_offered"; id: string } & TradeTerms)
   | { type: "trade_accepted"; id: string; playerId: string }
-  | { type: "trade_closed"; id: string; playerId: string };
+  | { type: "trade_closed"; id: string; playerId: string }
+  /** Un giocatore scopre alcune sue carte davanti a tutti, o le ricopre. */
+  | { type: "cards_shown"; playerId: string; cards: number[]; shown: boolean };
 
 export type MercanteEvent = MasterEvent | PhoneEvent;
 export type StartedEvent = Extract<MercanteEvent, { type: "started" }>;
@@ -150,6 +152,8 @@ export interface MercanteState {
   foolRefund: boolean;
   /** Carte di ogni giocatore, nell'ordine in cui le ha avute. */
   hands: Record<string, number[]>;
+  /** Carte che chi le ha ha scelto di mostrare a tutti: all'inizio nessuna. */
+  shown: number[];
   /** Quante carte restano da vendere. */
   toSell: number;
   /** Numero del lotto all'asta adesso; null fuori dall'asta. */
@@ -286,6 +290,7 @@ function start(e: StartedEvent): MercanteState {
     split: e.split,
     foolRefund: e.foolRefund,
     hands,
+    shown: [],
     toSell: DECK_SIZE - dealt.length,
     lot: null,
     bids: [],
@@ -406,6 +411,7 @@ export function replay(events: MercanteEvent[]): MercanteState {
         const move = (from: string, to: string, cards: number[]) => {
           s.hands[from] = s.hands[from].filter((c) => !cards.includes(c));
           s.hands[to].push(...cards);
+          s.shown = s.shown.filter((c) => !cards.includes(c)); // decide il nuovo proprietario
         };
         move(t.playerId, t.to, t.give);
         move(t.to, t.playerId, t.take);
@@ -419,13 +425,20 @@ export function replay(events: MercanteEvent[]): MercanteState {
       case "trade_closed":
         s.trades = s.trades.filter((t) => !(t.id === e.id && (t.playerId === e.playerId || t.to === e.playerId)));
         break;
+      case "cards_shown": {
+        if (!s.hands[e.playerId] || !distinctCards(e.cards)) break;
+        const mine = e.cards.filter((c) => s.hands[e.playerId].includes(c));
+        s.shown = s.shown.filter((c) => !mine.includes(c));
+        if (e.shown === true) s.shown.push(...mine);
+        break;
+      }
     }
     refresh();
   }
   return s;
 }
 
-const PHONE_TYPES = ["bid", "trade_offered", "trade_accepted", "trade_closed"];
+const PHONE_TYPES = ["bid", "trade_offered", "trade_accepted", "trade_closed", "cards_shown"];
 /** Quante azioni ha fatto chi conduce: se cambia, qualcun altro ha mandato avanti la partita. */
 export const masterMoves = (events: MercanteEvent[]) => events.filter((e) => !PHONE_TYPES.includes(e.type)).length;
 
@@ -460,6 +473,13 @@ export function undoPoint(events: MercanteEvent[]): { keep: number; label: strin
 export function ownerOf(s: MercanteState, card: number): string | null {
   return s.players.find((p) => s.hands[p.id].includes(card))?.id ?? null;
 }
+
+/**
+ * Se tutti sanno di chi è questa carta: perché l'ha mostrata, perché è uscita o ha vinto, o perché la
+ * partita è finita. Altrimenti la vede solo chi ce l'ha.
+ */
+export const isFaceUp = (s: MercanteState, card: number) => s.phase === "fine" || s.shown.includes(card) || s.called.includes(card) || s.prizes.some((p) => p.card === card);
+export const canSee = (s: MercanteState, card: number, viewer: string | null) => isFaceUp(s, card) || (viewer !== null && ownerOf(s, card) === viewer);
 
 /** Carte ancora in gioco di un giocatore: quelle non ancora uscite a vuoto. */
 export const aliveCards = (s: MercanteState, playerId: string) => s.hands[playerId].filter((c) => !s.called.includes(c));

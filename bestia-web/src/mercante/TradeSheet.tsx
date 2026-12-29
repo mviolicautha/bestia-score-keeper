@@ -4,22 +4,27 @@ import { useState } from "react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { Button, Sheet } from "@/components/Sheet";
 import { Card } from "./Card";
-import { aliveCards, type MercanteState, type TradeTerms } from "./engine";
+import { CARDS } from "./cards";
+import { aliveCards, canSee, type MercanteState, type TradeTerms } from "./engine";
 import { field, nameIn } from "./parts";
 
 /**
  * Uno scambio: carte contro carte, contro soldi o tutti e due. Dal telefono `from` è chi lo usa;
- * chi conduce sceglie entrambi e lo registra già fatto.
+ * chi conduce sceglie entrambi e lo registra già fatto. Le carte coperte degli altri non si vedono: dal
+ * telefono si chiedono solo quelle mostrate, chi conduce scrive il numero che gli hanno detto.
  */
 export function TradeSheet({
   s,
   from,
+  viewer = from ?? null,
   onSubmit,
   onClose,
 }: {
   s: MercanteState;
   /** Chi propone; senza, si sceglie. */
   from?: string;
+  /** Chi guarda lo schermo: vede le sue carte e quelle mostrate. */
+  viewer?: string | null;
   /** null se è andata, altrimenti cosa non va. */
   onSubmit: (t: TradeTerms) => Promise<string | null>;
   onClose: () => void;
@@ -85,8 +90,8 @@ export function TradeSheet({
         setTo(id);
         setTake([]);
       })}
-      {a && <Picker title={me ? "Le carte che dai" : `${nameA} dà`} cards={aliveCards(s, a)} picked={give} onChange={setGive} />}
-      {a && to && <Picker title={`${nameB} dà`} cards={aliveCards(s, to)} picked={take} onChange={setTake} />}
+      {a && <Picker key={`dà-${a}`} title={me ? "Le carte che dai" : `${nameA} dà`} s={s} owner={a} viewer={viewer} byNumber={!me} picked={give} onChange={setGive} />}
+      {a && to && <Picker key={`riceve-${to}`} title={`${nameB} dà`} s={s} owner={to} viewer={viewer} byNumber={!me} picked={take} onChange={setTake} />}
       {a && to && (
         <>
           <p className="mt-5 text-sm text-white/60">Soldi (facoltativo)</p>
@@ -115,24 +120,90 @@ export function TradeSheet({
   );
 }
 
-function Picker({ title, cards, picked, onChange }: { title: string; cards: number[]; picked: number[]; onChange: (cards: number[]) => void }) {
+function Picker({
+  title,
+  s,
+  owner,
+  viewer,
+  byNumber,
+  picked,
+  onChange,
+}: {
+  title: string;
+  s: MercanteState;
+  owner: string;
+  viewer: string | null;
+  /** Le carte coperte si aggiungono scrivendone il numero. */
+  byNumber: boolean;
+  picked: number[];
+  onChange: (cards: number[]) => void;
+}) {
+  const [text, setText] = useState("");
+  const [wrong, setWrong] = useState<string | null>(null);
+  const alive = aliveCards(s, owner);
+  const visible = alive.filter((c) => canSee(s, c, viewer) || picked.includes(c));
+  const hidden = alive.length - visible.length;
+  const name = nameIn(s, owner);
+
+  function add() {
+    const card = Number(text);
+    if (!alive.includes(card)) return setWrong(`${name} non ha la carta ${text}`);
+    setWrong(null);
+    setText("");
+    if (!picked.includes(card)) onChange([...picked, card]);
+  }
+
   return (
     <fieldset className="mt-5">
       <legend className="text-sm text-white/60">
         {title}
         {picked.length > 0 && <strong className="text-gold-400"> · {picked.length}</strong>}
       </legend>
-      {cards.length === 0 && <p className="mt-1 text-sm text-white/40">Nessuna carta in gioco.</p>}
-      <div className="mt-2 grid grid-cols-5 gap-2">
-        {cards.map((c) => {
-          const on = picked.includes(c);
-          return (
-            <button key={c} type="button" aria-pressed={on} onClick={() => onChange(on ? picked.filter((x) => x !== c) : [...picked, c])} className={`rounded-md transition ${on ? "-translate-y-1 ring-4 ring-gold-400" : "opacity-75"}`}>
-              <Card card={c} sizes="90px" />
-            </button>
-          );
-        })}
-      </div>
+      {alive.length === 0 && <p className="mt-1 text-sm text-white/40">Nessuna carta in gioco.</p>}
+      {visible.length > 0 && (
+        <div className="mt-2 grid grid-cols-5 gap-2">
+          {visible.map((c) => {
+            const on = picked.includes(c);
+            return (
+              <button key={c} type="button" aria-pressed={on} onClick={() => onChange(on ? picked.filter((x) => x !== c) : [...picked, c])} className={`rounded-md transition ${on ? "-translate-y-1 ring-4 ring-gold-400" : "opacity-75"}`}>
+                <Card card={c} sizes="90px" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {hidden > 0 && !byNumber && (
+        <p className="mt-2 text-sm text-white/50">
+          {hidden === 1 ? `${name} ne ha una coperta: per chiederla, fattela mostrare.` : `${name} ne ha ${hidden} coperte: per chiederne una, fattela mostrare.`}
+        </p>
+      )}
+      {hidden > 0 && byNumber && (
+        <form
+          className="mt-2 flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
+        >
+          <span className="flex-1 text-sm text-white/50">{hidden === 1 ? "1 coperta" : `${hidden} coperte`}: scrivi il numero</span>
+          <input
+            aria-label={`Numero della carta coperta di ${name}`}
+            inputMode="numeric"
+            placeholder={`1-${CARDS.length}`}
+            value={text}
+            onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 2))}
+            className={`${field.replace("mt-1 w-full", "w-20")} tabular py-2 text-center font-black`}
+          />
+          <Button type="submit" variant="secondary" className="px-3 py-2 text-sm" disabled={text === ""}>
+            Aggiungi
+          </Button>
+        </form>
+      )}
+      {wrong && (
+        <p role="alert" className="mt-1 text-sm font-semibold text-loss">
+          {wrong}
+        </p>
+      )}
     </fieldset>
   );
 }

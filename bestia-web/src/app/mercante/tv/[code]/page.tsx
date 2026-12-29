@@ -12,7 +12,7 @@ import { Avatar } from "@/components/ui";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
-import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
+import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
 import { Notice, countCards, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
@@ -141,7 +141,7 @@ function Stage({ s }: { s: MercanteState }) {
             <span key={sale.lot} className="mt-[1vh] flex justify-center gap-[0.6em]">
               {sale.cards.map((c, i) => (
                 <span key={c} className="w-[8vh] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.35}s` }}>
-                  <Card card={c} sizes="8vh" />
+                  {isFaceUp(s, c) ? <Card card={c} sizes="8vh" /> : <CardBack deck="rosso" />}
                 </span>
               ))}
             </span>
@@ -224,18 +224,25 @@ function Stage({ s }: { s: MercanteState }) {
   );
 }
 
-/** Tutte e quaranta: coperte se ancora da vendere, spente se uscite. */
+/**
+ * Tutte e quaranta, spente se uscite. Durante l'asta sono scoperte solo quelle mostrate: le altre non
+ * dicono se sono nel mazzo o in mano a qualcuno. Finita l'asta sono tutte in gioco e si scoprono, ma
+ * il nome di chi ce l'ha resta solo su quelle mostrate.
+ */
 function Board({ s }: { s: MercanteState }) {
   const latest = s.called.at(-1);
   return (
     <ul aria-label="Tutte le carte" className="grid min-h-0 grid-cols-10 place-content-center gap-x-[0.45vw] gap-y-[0.9vh]">
       {Array.from({ length: DECK_SIZE }, (_, i) => i + 1).map((c) => {
-        const owner = ownerOf(s, c);
+        const owner = s.shown.includes(c) && !s.called.includes(c) ? nameIn(s, ownerOf(s, c)) : null;
         const out = s.called.includes(c);
         const prize = s.prizes.some((p) => p.card === c);
         return (
           <li key={c} className={`relative mx-auto w-full max-w-[9.6vh] ${prize ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
-            {owner ? <Card card={c} dim={out} sizes="10vh" className={c === latest && s.phase === "conta" ? "ring-4 ring-loss" : ""} /> : <CardBack deck="rosso" label={String(c)} />}
+            {s.phase !== "asta" || owner ? <Card card={c} dim={out} sizes="10vh" className={c === latest && s.phase === "conta" ? "ring-4 ring-loss" : ""} /> : <CardBack deck="rosso" label={String(c)} />}
+            {owner && s.phase !== "fine" && (
+              <span className="absolute inset-x-[6%] top-[62%] truncate rounded-full bg-gold-400 px-[0.4em] text-center text-[0.72em] font-black leading-[1.5] text-night-950 shadow">{owner}</span>
+            )}
           </li>
         );
       })}

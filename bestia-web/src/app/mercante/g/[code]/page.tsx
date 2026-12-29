@@ -20,7 +20,7 @@ import { CARDS } from "@/mercante/cards";
 import { Card, CardGrid } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { PRIZES, aliveCards, canTrade, ownerOf, type MercanteState } from "@/mercante/engine";
-import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, field, nameIn, seatIn } from "@/mercante/parts";
+import { Accounts, Notice, Pot, OthersCards, PrizeList, TradeRow, countCards, field, nameIn, seatIn } from "@/mercante/parts";
 import { TradeSheet } from "@/mercante/TradeSheet";
 import { useMercante, useMercanteCode, type MercanteHandle } from "@/mercante/useMercante";
 
@@ -153,7 +153,7 @@ function Player({ m, s, me, run }: { m: MercanteHandle; s: MercanteState; me: st
           <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Scambi</h2>
           <ul className="space-y-2">
             {mine.map((t) => (
-              <TradeRow key={t.id} s={s} trade={t}>
+              <TradeRow key={t.id} s={s} trade={t} viewer={me}>
                 <Button variant="ghost" className="flex-1 py-2 text-sm" disabled={m.busy} onClick={() => void run(m.play({ type: "trade_closed", id: t.id, playerId: me }))}>
                   {t.to === me ? "Rifiuta" : "Ritira la proposta"}
                 </Button>
@@ -179,8 +179,15 @@ function Player({ m, s, me, run }: { m: MercanteHandle; s: MercanteState; me: st
             </button>
           )}
         </div>
-        <CardGrid cards={s.hands[me]} out={s.called} />
+        <CardGrid
+          cards={s.hands[me]}
+          out={s.called}
+          shown={s.shown}
+          busy={m.busy}
+          onShow={s.phase === "fine" ? undefined : (cards, shown) => void run(m.play({ type: "cards_shown", playerId: me, cards, shown }))}
+        />
       </section>
+      {s.phase !== "fine" && <OthersCards s={s} me={me} />}
       {dressing && (
         <CharacterEditor
           name={name}

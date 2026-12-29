@@ -34,6 +34,7 @@ const MESSAGES: Record<string, string> = {
   not_master: "Solo chi conduce può farlo",
   not_seated: "Prima scegli chi sei",
   ended: "La partita è finita",
+  bad_event: "Per mostrare le carte va eseguito 0025_mercante_carte_mostrate.sql (vedi SUPABASE.md)",
   not_member: "Non fai parte di questa compagnia",
   not_in_group: "Uno dei giocatori non è più nella compagnia: riapri «Nuova partita»",
 };

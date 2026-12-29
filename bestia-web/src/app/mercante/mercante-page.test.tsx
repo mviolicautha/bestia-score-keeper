@@ -73,7 +73,9 @@ async function openAll() {
       </div>
     </>,
   );
-  await screen.findByText("Tocca il tuo nome", { exact: false });
+  await within(screen.getByTestId("telefono")).findByText(/Tocca il tuo nome/);
+  await within(screen.getByTestId("banco")).findByRole("region", { name: /Asta|Premi in palio/ });
+  await within(screen.getByTestId("tv")).findByTestId("piatto");
   const [desk, phone, tv] = ["banco", "telefono", "tv"].map((id) => within(screen.getByTestId(id)));
   return { desk, phone, tv };
 }
@@ -107,6 +109,10 @@ describe("Mercante in Fiera", () => {
     await user.click(screen.getByRole("button", { name: /Aggiudicato a Bruno per 4,00/ }));
 
     const dialog = await screen.findByRole("dialog", { name: "Aggiudicato a Bruno!" });
+    // si sa quante sono, non quali: quelle le vede solo Bruno, che qui non ha un telefono
+    expect(dialog).toHaveTextContent(lot.length === 1 ? "1 carta per" : `${lot.length} carte per`);
+    expect(within(dialog).queryAllByRole("img")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Sono Bruno: fammele vedere" }));
     expect(within(dialog).getAllByRole("img")).toHaveLength(lot.length);
     expect(screen.getByTestId("piatto")).toHaveTextContent("19,00");
     await user.click(screen.getByRole("button", { name: "Prossimo lotto" }));
@@ -141,17 +147,91 @@ describe("Mercante in Fiera", () => {
     expect(state().sales[0]).toMatchObject({ playerId: "p1", cents: 300, cards: lot });
     expect(tv.getByTestId("piatto")).toHaveTextContent("18,00");
     const board = tv.getByRole("list", { name: "Tutte le carte" });
-    expect(within(board).getAllByRole("img")).toHaveLength(9 + lot.length);
+    expect(within(board).queryAllByRole("img")).toHaveLength(0);
+    expect(within(stage).queryAllByRole("img", { name: new RegExp(lot.map(nameOf).join("|")) })).toHaveLength(0);
+  });
+
+  it("le carte partono coperte e ognuno sceglie quali mostrare, su TV, banco e telefoni", async () => {
+    const { store, game } = await newGame();
+    const { desk, phone, tv } = await openAll();
+    await user.click(phone.getByRole("button", { name: /Bruno/ }));
+    const board = within(tv.getByRole("list", { name: "Tutte le carte" }));
+    const [first, second] = state().hands.p1;
+    const others = within(await phone.findByRole("region", { name: "Carte degli altri" }));
+    expect(others.queryAllByRole("button")).toHaveLength(0);
+    expect(others.getAllByText("3 coperte")).toHaveLength(2);
+    expect(board.queryAllByRole("img")).toHaveLength(0);
+
+    const toggle = (c: number) => phone.getByRole("button", { name: `${nameOf(c)}: mostra a tutti` });
+    await user.click(toggle(first));
+    await waitFor(() => expect(toggle(first)).toHaveAttribute("aria-pressed", "true"));
+    expect(toggle(second)).toHaveAttribute("aria-pressed", "false");
+    expect(board.getAllByRole("img").map((x) => x.getAttribute("aria-label"))).toEqual([nameOf(first)]);
+    expect(board.getByText("Bruno")).toBeInTheDocument();
+
+    // quelle mostrate dagli altri si vedono sul telefono e sul banco
+    await store.append(game.id, [{ type: "cards_shown", playerId: "p2", cards: [state().hands.p2[0]], shown: true }], saved().events.length, false);
+    expect(await others.findByRole("img", { name: nameOf(state().hands.p2[0]) })).toBeInTheDocument();
+    await user.click(desk.getByRole("button", { name: /Carla.*1 mostrata/ }));
+    const sheet = within(screen.getByRole("dialog", { name: "Carte di Carla" }));
+    expect(sheet.getAllByRole("img").map((x) => x.getAttribute("aria-label"))).toEqual([nameOf(state().hands.p2[0])]);
+    await user.keyboard("{Escape}");
+
+    await user.click(phone.getByRole("button", { name: "Mostra tutte" }));
+    await waitFor(() => expect(board.getAllByRole("img")).toHaveLength(4));
+    await user.click(phone.getByRole("button", { name: "Copri tutte" }));
+    await waitFor(() => expect(board.getAllByRole("img")).toHaveLength(1));
+  });
+
+  it("chi conduce non vede le carte coperte di uno scambio tra altri", async () => {
+    const { store, game } = await newGame();
+    const [give, take] = [state().hands.p1[0], state().hands.p2[0]];
+    await store.append(
+      game.id,
+      [
+        { type: "cards_shown", playerId: "p2", cards: [take], shown: true },
+        { type: "trade_offered", id: "t", playerId: "p1", to: "p2", give: [give], take: [take], cents: 0 },
+      ],
+      1,
+      false,
+    );
+    render(<MercanteGamePage />);
+    await screen.findByLabelText(`Bruno dà una carta coperta, Carla dà ${nameOf(take)}`);
+    expect(screen.queryByRole("img", { name: nameOf(give) })).toBeNull();
+  });
+
+  it("chi conduce registra uno scambio di carte coperte scrivendo il numero, senza vedere le altre", async () => {
+    await newGame();
+    render(<MercanteGamePage />);
+    await user.click(await screen.findByRole("button", { name: "Registra uno scambio" }));
+    const sheet = within(screen.getByRole("dialog", { name: "Registra uno scambio" }));
+    await user.click(within(sheet.getByRole("radiogroup", { name: "Chi dà" })).getByRole("radio", { name: "Bruno" }));
+    await user.click(within(sheet.getByRole("radiogroup", { name: "Con chi" })).getByRole("radio", { name: "Carla" }));
+    expect(sheet.queryAllByRole("img")).toHaveLength(0);
+    const [card, wrong] = [state().hands.p1[0], state().hands.p2[0]];
+    const number = sheet.getByLabelText("Numero della carta coperta di Bruno");
+    await user.type(number, `${wrong}{Enter}`);
+    expect(sheet.getByRole("alert")).toHaveTextContent(`Bruno non ha la carta ${wrong}`);
+    await user.clear(number);
+    await user.type(number, `${card}{Enter}`);
+    expect(sheet.getAllByRole("img")).toHaveLength(1);
+    await user.click(sheet.getByRole("button", { name: "Fatto: registra" }));
+    await waitFor(() => expect(state().hands.p2).toContain(card));
   });
 
   it("uno scambio proposto dal telefono si accetta anche a voce, dal banco", async () => {
-    await newGame();
+    const { store, game } = await newGame();
     const { desk, phone } = await openAll();
     await user.click(phone.getByRole("button", { name: /Bruno/ }));
     await user.click(await phone.findByRole("button", { name: "Scambia" }));
     const [mine, theirs] = [state().hands.p1[0], state().hands.p2[0]];
     const sheet = within(screen.getByRole("dialog", { name: "Proponi uno scambio" }));
     await user.click(sheet.getByRole("radio", { name: "Carla" }));
+    // si chiedono solo le carte mostrate
+    expect(sheet.queryByRole("button", { name: nameOf(theirs) })).toBeNull();
+    expect(sheet.getByText(/Carla ne ha 3 coperte/)).toBeInTheDocument();
+    await store.append(game.id, [{ type: "cards_shown", playerId: "p2", cards: [theirs], shown: true }], saved().events.length, false);
+    await sheet.findByRole("button", { name: nameOf(theirs) });
     await user.click(sheet.getByRole("button", { name: nameOf(mine) }));
     await user.click(sheet.getByRole("button", { name: nameOf(theirs) }));
     await user.type(sheet.getByLabelText("Soldi (€)"), "1,50");
@@ -160,6 +240,7 @@ describe("Mercante in Fiera", () => {
 
     await user.click(desk.getByRole("button", { name: "Carla accetta" }));
     await waitFor(() => expect(state().hands.p1).toContain(theirs));
+    expect(state().shown).toEqual([]); // adesso è di Bruno: decide lui
     expect(state().hands.p2).toContain(mine);
     expect(state().tradeNet).toEqual({ p0: 0, p1: -150, p2: 150 });
     expect(state().potCents).toBe(1500);
@@ -208,7 +289,7 @@ describe("Mercante in Fiera", () => {
     await screen.findByLabelText("collegato dal telefono", { selector: "li:nth-child(3) *" });
     await user.click(screen.getByRole("button", { name: /Carla.*speso/ }));
     let sheet = within(screen.getByRole("dialog", { name: "Carte di Carla" }));
-    expect(sheet.getByText(/sul suo telefono/)).toBeInTheDocument();
+    expect(sheet.getByText(/vede le sue carte sul suo telefono/)).toBeInTheDocument();
     expect(sheet.queryAllByRole("img")).toHaveLength(0);
     await user.keyboard("{Escape}");
 
@@ -216,11 +297,13 @@ describe("Mercante in Fiera", () => {
     await user.click(screen.getByRole("button", { name: /Bruno.*speso/ }));
     sheet = within(screen.getByRole("dialog", { name: "Carte di Bruno" }));
     expect(sheet.queryAllByRole("img")).toHaveLength(0);
-    await user.click(sheet.getByRole("button", { name: "Sono Bruno: mostra le carte" }));
+    await user.click(sheet.getByRole("button", { name: "Sono Bruno: fammele vedere" }));
     expect(sheet.getAllByRole("img")).toHaveLength(3);
+    await user.click(sheet.getByRole("button", { name: `${nameOf(state().hands.p1[1])}: mostra a tutti` }));
+    await waitFor(() => expect(state().shown).toEqual([state().hands.p1[1]]));
     await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /Bruno.*speso/ }));
-    expect(within(screen.getByRole("dialog", { name: "Carte di Bruno" })).queryAllByRole("img")).toHaveLength(0);
+    expect(within(screen.getByRole("dialog", { name: "Carte di Bruno" })).getAllByRole("img")).toHaveLength(1);
   });
 
   it("chi conduce non aggiudica alla cieca se intanto è arrivata un'offerta più alta", async () => {

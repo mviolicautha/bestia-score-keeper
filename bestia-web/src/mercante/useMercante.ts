@@ -92,6 +92,8 @@ export interface MasterActions {
   trade: (terms: TradeTerms) => Promise<string | null>;
   acceptTrade: (id: string) => Promise<string | null>;
   closeTrade: (id: string) => Promise<string | null>;
+  /** Mostra o ricopre le carte di chi non ha un telefono. */
+  show: (playerId: string, cards: number[], shown: boolean) => Promise<string | null>;
   undo: () => Promise<string | null>;
 }
 
@@ -236,6 +238,7 @@ export function useMercante(id: string | null): MercanteHandle {
           const t = s.trades.find((x) => x.id === tradeId);
           return t ? [{ type: "trade_closed", id: tradeId, playerId: t.playerId }] : [];
         }),
+      show: (playerId, cards, shown) => append(() => [{ type: "cards_shown", playerId, cards, shown }]),
       undo: () => {
         const shown = undoPoint(latest.current?.events ?? [])?.keep;
         return write(async ({ events }) => {

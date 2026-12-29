@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { ArrowLeftRight, ArrowRight, Trophy } from "lucide-react";
 import { formatCents } from "@/engine/money";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "./cards";
-import { Card, CardBack } from "./Card";
-import { PRIZES, PRIZE_LABEL, balanceOf, nextPrizes, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
+import { Card, CardBack, CardZoom } from "./Card";
+import { PRIZES, PRIZE_LABEL, aliveCards, balanceOf, isFaceUp, nextPrizes, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
 
 /** Pezzi usati sia da chi conduce sia dai telefoni dei giocatori. */
 
@@ -14,7 +15,6 @@ export const field = "mt-1 w-full rounded-xl bg-night-900 px-4 py-3 outline-none
 export const nameIn = (s: MercanteState, id: string | null) => s.players.find((p) => p.id === id)?.name ?? "";
 export const seatIn = (s: MercanteState, id: string) => s.players.findIndex((p) => p.id === id);
 export const countCards = (n: number) => (n === 1 ? "1 carta" : `${n} carte`);
-export const cardNames = (cards: number[]) => cards.map((c) => CARDS[c - 1].name).join(", ");
 /** 1250 → "12,50", come lo si scriverebbe a mano. */
 export const euroText = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace(".", ","));
 
@@ -110,15 +110,64 @@ export function Accounts({ s }: { s: MercanteState }) {
   );
 }
 
+/** Cosa mostrano gli altri: le carte scoperte in piccolo, di quelle coperte solo quante sono. */
+export function OthersCards({ s, me }: { s: MercanteState; me: string }) {
+  const [zoom, setZoom] = useState<number | null>(null);
+  return (
+    <section aria-label="Carte degli altri" className="mt-8">
+      <h2 className="mb-2 font-bold">Carte degli altri</h2>
+      <ul className="overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
+        {s.players
+          .filter((p) => p.id !== me)
+          .map((p) => {
+            const alive = aliveCards(s, p.id);
+            const up = alive.filter((c) => isFaceUp(s, c));
+            const down = alive.length - up.length;
+            return (
+              <li key={p.id} className="border-b border-white/5 px-4 py-2.5 last:border-0">
+                <span className="flex items-center gap-3">
+                  <Avatar name={p.name} seat={seatIn(s, p.id)} size="sm" />
+                  <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
+                  <span className="text-xs text-white/55">{alive.length === 0 ? "nessuna in gioco" : down === 0 ? "tutte mostrate" : down === 1 ? "1 coperta" : `${down} coperte`}</span>
+                </span>
+                {up.length > 0 && (
+                  <span className="mt-2 grid grid-cols-5 gap-2">
+                    {up.map((c) => (
+                      <button key={c} type="button" onClick={() => setZoom(c)} className="block transition active:scale-95">
+                        <Card card={c} sizes="80px" />
+                      </button>
+                    ))}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+      </ul>
+      <CardZoom card={zoom} onClose={() => setZoom(null)} />
+    </section>
+  );
+}
+
 /** "Bruno dà I Pici a Carla per La Mota + 2,00 €", con i pulsanti che servono a chi guarda. */
-export function TradeRow({ s, trade: t, children }: { s: MercanteState; trade: Trade; children: React.ReactNode }) {
+export function TradeRow({
+  s,
+  trade: t,
+  viewer,
+  children,
+}: {
+  s: MercanteState;
+  trade: Trade;
+  /** Chi guarda: se lo scambio non è suo, le carte coperte restano coperte. */
+  viewer: string | null;
+  children: React.ReactNode;
+}) {
+  const sees = (c: number) => viewer === t.playerId || viewer === t.to || isFaceUp(s, c);
+  const said = (cards: number[]) => cards.map((c) => (sees(c) ? CARDS[c - 1].name : "una carta coperta")).join(", ") || "niente";
   const [a, b] = [nameIn(s, t.playerId), nameIn(s, t.to)];
   const side = (cards: number[], pays: number) => (
     <span className="flex min-w-0 flex-1 flex-col items-center gap-1">
       <span className="flex justify-center gap-1">
-        {cards.map((c) => (
-          <Card key={c} card={c} className="w-12" sizes="48px" />
-        ))}
+        {cards.map((c, i) => (sees(c) ? <Card key={c} card={c} className="w-12" sizes="48px" /> : <CardBack key={`coperta-${i}`} deck="rosso" className="w-12" />))}
       </span>
       {pays > 0 && <span className="tabular font-black text-gold-400">{formatCents(pays)}</span>}
       {cards.length === 0 && pays <= 0 && <span className="text-xs text-white/40">niente</span>}
@@ -129,7 +178,7 @@ export function TradeRow({ s, trade: t, children }: { s: MercanteState; trade: T
       <p className="mb-2 text-center text-sm">
         <strong>{a}</strong> propone a <strong>{b}</strong>
       </p>
-      <div className="flex items-center gap-2" aria-label={`${a} dà ${cardNames(t.give) || "niente"}, ${b} dà ${cardNames(t.take) || "niente"}`}>
+      <div className="flex items-center gap-2" aria-label={`${a} dà ${said(t.give)}, ${b} dà ${said(t.take)}`}>
         {side(t.give, t.cents)}
         <ArrowLeftRight size={20} className="shrink-0 text-white/40" />
         {side(t.take, -t.cents)}

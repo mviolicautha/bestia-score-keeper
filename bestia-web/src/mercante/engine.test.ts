@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DECK_SIZE, MercanteError, SPLITS, aliveCards, balanceOf, callsAhead, cardsLeft, deal, isValidSplit, lotCards, nextPrizeCards, nextPrizes, prizeAmounts, replay,
+  DECK_SIZE, MercanteError, SPLITS, aliveCards, balanceOf, callsAhead, canSee, cardsLeft, deal, isValidSplit, lotCards, nextPrizeCards, nextPrizes, prizeAmounts, replay,
   splitNameOf, transfersOf, undoPoint,
   type MercanteEvent, type Secret, type Split,
 } from "./engine";
@@ -180,6 +180,23 @@ describe("scambi", () => {
     u.add({ type: "trade_offered", id: "x", playerId: owner, to: owner === "p0" ? "p1" : "p0", give: [out], take: [], cents: -100 });
     expect(u.s.trades).toHaveLength(1);
     expect(u.call().s.trades).toEqual([]);
+  });
+
+  it("le carte partono coperte; le mostra solo chi le ha, e passando di mano tornano coperte", () => {
+    const t = new Table();
+    const [a, b] = [t.s.hands.p0[0], t.s.hands.p1[0]];
+    expect(t.s.shown).toEqual([]);
+    expect([canSee(t.s, a, "p0"), canSee(t.s, a, "p1"), canSee(t.s, a, null)]).toEqual([true, false, false]);
+    t.add({ type: "cards_shown", playerId: "p0", cards: [a, b], shown: true });
+    expect(t.s.shown).toEqual([a]);
+    expect(canSee(t.s, a, "p1")).toBe(true);
+    // dati storti dal telefono: nessun effetto
+    t.add({ type: "cards_shown", playerId: "p0", cards: "ciao" as never, shown: true }, { type: "cards_shown", playerId: "boh", cards: [a], shown: false });
+    expect(t.s.shown).toEqual([a]);
+    t.add(offer(t), { type: "trade_accepted", id: "t1", playerId: "p1" });
+    expect(t.s.shown).toEqual([]);
+    t.add({ type: "cards_shown", playerId: "p1", cards: [a], shown: true }, { type: "cards_shown", playerId: "p1", cards: [a], shown: false });
+    expect(canSee(t.s, a, "p0")).toBe(false);
   });
 
   it("proposte impossibili o storte si ignorano", () => {

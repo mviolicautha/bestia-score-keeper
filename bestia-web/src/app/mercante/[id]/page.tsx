@@ -13,7 +13,7 @@ import { Avatar, ConfirmDialog, Toast, haptic, type ConfirmRequest, type ToastMe
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack, CardGrid } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
-import { PRIZE_LABEL, aliveCards, canTrade, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split } from "@/mercante/engine";
+import { PRIZE_LABEL, aliveCards, canTrade, isFaceUp, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split } from "@/mercante/engine";
 import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, euroText, nameIn, seatIn } from "@/mercante/parts";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import type { GameInfo } from "@/mercante/store";
@@ -65,6 +65,12 @@ export default function MercanteGamePage() {
     haptic();
     setSale(done);
   };
+
+  const closeSale = () => {
+    setSale(null);
+    setPassed(null);
+  };
+  const saleOpen = sale !== null && (sale.playerId === me || passed === sale.playerId);
 
   return (
     <Faces s={s} snap={snap}>
@@ -123,7 +129,13 @@ export default function MercanteGamePage() {
                 Non sono {nameIn(s, me)}
               </button>
             </div>
-            <CardGrid cards={s.hands[me]} out={s.called} />
+            <CardGrid
+              cards={s.hands[me]}
+              out={s.called}
+              shown={s.shown}
+              busy={busy}
+              onShow={s.phase === "fine" ? undefined : (cards, shown) => void run(play({ type: "cards_shown", playerId: me, cards, shown }))}
+            />
           </section>
         ) : (
           <section aria-label="Chi sei tu?" className="mt-8 rounded-2xl bg-night-800 p-4 ring-1 ring-white/5">
@@ -152,7 +164,7 @@ export default function MercanteGamePage() {
             {s.trades.length === 0 && <p className="text-sm text-white/40">Nessuna proposta aperta.</p>}
             <ul className="space-y-2">
               {s.trades.map((t) => (
-                <TradeRow key={t.id} s={s} trade={t}>
+                <TradeRow key={t.id} s={s} trade={t} viewer={me}>
                   <Button variant="ghost" className="flex-1 py-2 text-sm" disabled={busy} onClick={() => void run(master.closeTrade(t.id))}>
                     Rifiutato
                   </Button>
@@ -169,6 +181,7 @@ export default function MercanteGamePage() {
         <ul className="overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
           {s.players.map((p) => {
             const alive = aliveCards(s, p.id).length;
+            const shown = aliveCards(s, p.id).filter((c) => s.shown.includes(c)).length;
             return (
               <li key={p.id} className="border-b border-white/5 last:border-0">
                 <button onClick={() => setOpen(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5">
@@ -179,7 +192,7 @@ export default function MercanteGamePage() {
                   </span>
                   <span className="text-right text-xs text-white/55">
                     <span className="block font-bold text-white/85">{s.called.length > 0 ? `${alive} su ${s.hands[p.id].length} in gioco` : countCards(alive)}</span>
-                    speso {formatCents(s.spent[p.id])}
+                    {s.phase !== "fine" && shown > 0 && `${shown === 1 ? "1 mostrata" : `${shown} mostrate`} · `}speso {formatCents(s.spent[p.id])}
                   </span>
                 </button>
               </li>
@@ -192,8 +205,8 @@ export default function MercanteGamePage() {
           </Link>
         )}
 
-        {/* il compratore scopre solo adesso quante carte ha preso */}
-        <Sheet open={sale !== null} onClose={() => setSale(null)} title={sale ? `Aggiudicato a ${nameIn(s, sale.playerId)}!` : ""}>
+        {/* il compratore scopre solo adesso quante carte ha preso; quali sono, lo vede solo lui */}
+        <Sheet open={sale !== null} onClose={closeSale} title={sale ? `Aggiudicato a ${nameIn(s, sale.playerId)}!` : ""}>
           {sale && (
             <>
               <p className="text-center text-white/70">
@@ -202,11 +215,19 @@ export default function MercanteGamePage() {
               <div className="mt-4 flex justify-center gap-3">
                 {sale.cards.map((c, i) => (
                   <span key={c} className="w-[30%] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.25}s` }}>
-                    <Card card={c} sizes="160px" />
+                    {saleOpen || isFaceUp(s, c) ? <Card card={c} sizes="160px" /> : <CardBack deck="rosso" />}
                   </span>
                 ))}
               </div>
-              <Button className="mt-6 w-full" onClick={() => setSale(null)}>
+              {!saleOpen &&
+                (snap.seats.includes(sale.playerId) ? (
+                  <p className="mt-4 text-center text-sm text-white/60">{nameIn(s, sale.playerId)} {sale.cards.length === 1 ? "la" : "le"} vede sul suo telefono.</p>
+                ) : (
+                  <Button variant="secondary" className="mt-4 w-full" onClick={() => setPassed(sale.playerId)}>
+                    Sono {nameIn(s, sale.playerId)}: fammele vedere
+                  </Button>
+                ))}
+              <Button className="mt-6 w-full" onClick={closeSale}>
                 {s.phase === "asta" ? "Prossimo lotto" : "Vai ai premi"}
               </Button>
             </>
@@ -221,19 +242,24 @@ export default function MercanteGamePage() {
           title={open ? `Carte di ${nameIn(s, open)}` : ""}>
           {open && (
             <>
-              {/* chi conduce gioca: le carte degli altri non si aprono con un tocco distratto */}
-              {open === me || s.phase === "fine" || passed === open ? (
-                <CardGrid cards={s.hands[open]} out={s.called} />
-              ) : snap.seats.includes(open) ? (
-                <p className="text-white/70">{nameIn(s, open)} ha le sue carte sul suo telefono: da qui non si vedono.</p>
+              {/* chi conduce gioca: degli altri vede solo le carte mostrate, come tutti */}
+              {s.phase !== "fine" && passed === open ? (
+                <CardGrid cards={s.hands[open]} out={s.called} shown={s.shown} busy={busy} onShow={(cards, shown) => void run(master.show(open, cards, shown))} />
               ) : (
+                <CardGrid cards={s.hands[open]} out={s.called} visible={(c) => open === me || isFaceUp(s, c)} />
+              )}
+              {open !== me && passed !== open && s.hands[open].some((c) => !isFaceUp(s, c)) && (
                 <>
-                  <p className="text-white/70">
-                    {nameIn(s, open)} non ha collegato un telefono. Per fargli vedere le sue carte passagli questo.
+                  <p className="mt-4 text-sm text-white/60">
+                    {snap.seats.includes(open)
+                      ? `${nameIn(s, open)} vede le sue carte sul suo telefono e da lì decide quali mostrare.`
+                      : `${nameIn(s, open)} non ha collegato un telefono: per vedere le sue carte e scegliere quali mostrare, passagli questo.`}
                   </p>
-                  <Button className="mt-4 w-full" onClick={() => setPassed(open)}>
-                    Sono {nameIn(s, open)}: mostra le carte
-                  </Button>
+                  {!snap.seats.includes(open) && (
+                    <Button className="mt-4 w-full" onClick={() => setPassed(open)}>
+                      Sono {nameIn(s, open)}: fammele vedere
+                    </Button>
+                  )}
                 </>
               )}
               {snap.seats.includes(open) && open !== me && (
@@ -251,7 +277,7 @@ export default function MercanteGamePage() {
             </>
           )}
         </Sheet>
-        {trading && <TradeSheet s={s} onSubmit={master.trade} onClose={() => setTrading(false)} />}
+        {trading && <TradeSheet s={s} viewer={me} onSubmit={master.trade} onClose={() => setTrading(false)} />}
         {sharing && <Share game={game} online={online} onClose={() => setSharing(false)} />}
         <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
         <Toast toast={toast} onDone={clearToast} />
