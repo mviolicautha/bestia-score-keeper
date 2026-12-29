@@ -79,7 +79,7 @@ export default function Fair3D({ title, state, events, controls, corner, onFail,
         </div>
         <TopBar s={shown.state} title={title} controls={controls} />
         {stage && <Caption shown={shown} />}
-        {corner && <div data-taken className="absolute bottom-[1.2em] right-[1.2em] w-[21em]">{corner}</div>}
+        {corner && <div data-taken className="absolute bottom-[1.2em] right-[21cqw] w-[9.5em]">{corner}</div>}
       </div>
       {!stage && <Preparing />}
     </div>

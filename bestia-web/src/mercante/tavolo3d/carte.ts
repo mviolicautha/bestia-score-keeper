@@ -28,7 +28,7 @@ export const figure = (card: number, small: boolean) => {
 const family = () => getComputedStyle(document.body).fontFamily || "sans-serif";
 
 /** Il davanti, come nella carta 2D: figura, numero e nome. Senza figura si legge comunque. */
-function drawFace(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, card: number, img: HTMLImageElement | null) {
+export function drawFace(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, card: number, img: HTMLImageElement | null) {
   g.save();
   g.translate(x, y);
   g.fillStyle = PAPER;
@@ -68,7 +68,7 @@ function drawFace(g: CanvasRenderingContext2D, x: number, y: number, w: number, 
   g.restore();
 }
 
-function drawBack(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, deck: Deck, mark: string) {
+export function drawBack(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, deck: Deck, mark: string) {
   const [a, b] = BACKS[deck], m = w * 0.05;
   g.save();
   g.translate(x, y);

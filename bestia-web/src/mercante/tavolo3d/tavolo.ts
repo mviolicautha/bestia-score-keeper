@@ -14,6 +14,7 @@ import type { MercanteEvent, MercanteState, Player } from "../engine";
 import { createFair, MERCHANT } from "./fiera";
 import { Regia } from "./regia";
 import { FairScene, type Feeling, type Shown } from "./scena";
+import { createBoards } from "./tabellone";
 import type { Owned } from "./tele";
 
 export interface FairInput {
@@ -69,7 +70,7 @@ export function createStage(
   const view = createView(el, () => { newView(); if (running) render(); });
   const { renderer, scene, camera } = view, canvas = renderer.domElement;
   view.light("bassa");
-  const fair = createFair(scene, own), stools = createStools(), seats = new Map<string, Seat>();
+  const fair = createFair(scene, own), boards = createBoards(own), stools = createStools(), seats = new Map<string, Seat>();
   const regia = new Regia(input.events), calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pick = (f: Feeling) => GESTURES[f][Math.floor(Math.random() * GESTURES[f].length)];
 
@@ -84,9 +85,12 @@ export function createStage(
       const seat = id && seats.get(id);
       if (seat) close.at.copy(seat.group.position).setY(VIEW.at.y);
     },
-    show: (s) => on.show((shown = s)),
+    show: (s) => {
+      boards.show(s.state);
+      on.show((shown = s));
+    },
   });
-  scene.add(table.group);
+  scene.add(table.group, boards.group);
   fair.widen(table.seating.extra);
 
   // ---- Giocatori e mercante
@@ -184,16 +188,13 @@ export function createStage(
   // ---- Camera
 
   const target = new THREE.Vector3();
-  /** A partita finita il tavolo si sposta un po' a destra: a sinistra c'è la classifica (metri). */
-  let aside = 0;
-  const asideGoal = () => (shown.state.phase === "fine" ? 0.42 : 0);
+  /** In un riquadro stretto ci si allontana per tenere dentro tutti; in pochi ci si avvicina. */
+  const farOf = () => Math.max(1, 1.5 / camera.aspect) * (seats.size > 7 ? 1 + table.seating.extra / 3 : 0.97);
   const aim = (sway: number) => {
-    // In un riquadro stretto ci si allontana per tenere dentro tutti.
-    const far = Math.max(1, 1.5 / camera.aspect) * (1 + table.seating.extra / 3), k = THREE.MathUtils.smoothstep(close.k, 0, 1);
-    camera.fov = VIEW.fov - 5 * k;
+    const far = farOf(), k = THREE.MathUtils.smoothstep(close.k, 0, 1);
+    camera.fov = VIEW.fov - 1.5 * k;
     camera.position.set(Math.sin(sway) * VIEW.z * far, VIEW.y * far, Math.cos(sway) * VIEW.z * far);
     camera.lookAt(target.copy(VIEW.at).lerp(close.at, 0.28 * k));
-    camera.translateX(-aside * far);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   };
@@ -207,10 +208,13 @@ export function createStage(
     for (const s of seats?.values() ?? []) s.offset = undefined;
   };
   const v = new THREE.Vector3();
+  const project = (p: THREE.Vector3) => {
+    v.copy(p).project(camera);
+    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
+  };
   const headOf = (s: Seat): Head => {
     const p = around(s.angle, table.seating.radius - FACE.forward, FACE.y), scale = el.clientHeight / 2 / Math.tan(degToRad(camera.fov / 2)) / p.distanceTo(camera.position);
-    v.copy(p).project(camera);
-    return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight, r: FACE.r * scale, tall: (s.char?.tall ?? 0.2) * scale };
+    return { ...project(p), r: FACE.r * scale, tall: (s.char?.tall ?? 0.2) * scale };
   };
   const labels = () => [...(overlay.children as HTMLCollectionOf<HTMLElement>)].flatMap((node) => {
     const seat = seats.get(node.dataset.player ?? "");
@@ -226,21 +230,20 @@ export function createStage(
   };
   const layout = () => {
     relabel = false;
-    const all = labels(), kept = { k: close.k, aside };
+    const all = labels(), { k } = close;
     close.k = 0;
-    aside = asideGoal();
+    aim(0);
+    boards.place(camera, farOf());
+    const busy = [...taken(), ...boards.boxes(project)];
     // Il lotto in mezzo non va coperto.
     const shots = (calm.matches ? [0] : [0, -SWAY, SWAY]).map((sway): Shot => {
       aim(sway);
-      const { clientWidth: w, clientHeight: h } = el;
-      v.set(0, 1.05, 0).project(camera);
-      const x = ((v.x + 1) / 2) * w, y = ((1 - v.y) / 2) * h;
+      const { x, y } = project(new THREE.Vector3(0, 1.05, 0.1)), h = el.clientHeight;
       return { heads: all.map(({ seat }) => headOf(seat)), sign: { x0: x - h * 0.11, x1: x + h * 0.11, y0: y - h * 0.12, y1: y + h * 0.1 } };
     });
-    close.k = kept.k;
-    aside = kept.aside;
+    close.k = k;
     const sizes = all.map(({ node }) => ({ w: node.offsetWidth, h: node.offsetHeight }));
-    placeLabels(shots, sizes, { w: el.clientWidth, h: el.clientHeight }, all.map(({ seat }) => seat.target), taken()).forEach((o, i) => { all[i].seat.target = o ?? undefined; });
+    placeLabels(shots, sizes, { w: el.clientWidth, h: el.clientHeight }, all.map(({ seat }) => seat.target), busy).forEach((o, i) => { all[i].seat.target = o ?? undefined; });
   };
   const follow = (dt: number) => {
     for (const { node, seat } of labels()) {
@@ -250,7 +253,9 @@ export function createStage(
       o.dx = damp(o.dx, dx, 6, dt);
       o.dy = damp(o.dy, dy, 6, dt);
       const rise = Math.max(0, (seat.char?.headY ?? 0) - seat.restY - 0.04) * (head.r / FACE.r);
-      node.style.transform = `translate(${(head.x + o.dx).toFixed(1)}px, ${(head.y + o.dy - rise).toFixed(1)}px) translate(-50%, -50%)`;
+      // Con le ultime carte in fila in basso, chi siede davanti non ci deve finire sopra con il nome.
+      const lowest = shown.state.phase === "premi" ? el.clientHeight * 0.665 - node.offsetHeight / 2 : Infinity, y = Math.min(head.y + o.dy - rise, lowest);
+      node.style.transform = `translate(${(head.x + o.dx).toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   };
 
@@ -275,7 +280,9 @@ export function createStage(
     for (const s of [merchant, ...seats.values()]) s.char?.update(dt);
     if (relabel) layout();
     close.k = calm.matches ? 0 : clamp(close.k + (close.id ? dt : -dt) / 1.1, 0, 1);
-    aside = calm.matches ? asideGoal() : damp(aside, asideGoal(), 2, dt);
+    // I tabelloni restano ai bordi anche quando ci si avvicina a qualcuno.
+    aim(0);
+    boards.place(camera, farOf());
     aim(calm.matches ? 0 : Math.sin(elapsed * 0.13) * SWAY);
     table.update(dt);
     follow(dt);
@@ -316,6 +323,7 @@ export function createStage(
   canvas.addEventListener("webglcontextlost", contextLost);
 
   view.resize();
+  boards.show(input.state);
   const dressed = Promise.all([sitDown(), table.ready, dress(merchant, MERCHANT_LOOK, 1).then(() => merchant.char && brighten(merchant.char.root, scene.environment, own))]);
   const stage = {
     /** Tutti vestiti e carte disegnate (o quasi: quello che è lento da scaricare arriva dopo). */

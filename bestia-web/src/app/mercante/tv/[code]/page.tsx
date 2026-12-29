@@ -48,7 +48,7 @@ export default function MercanteTvPage() {
             state={s}
             events={snap.events}
             controls={toggle}
-            corner={join !== null && snap.seats.length < s.players.length ? <Join code={join} /> : null}
+            corner={join !== null && snap.seats.length < s.players.length ? <Join code={join} small /> : null}
             onFail={view.fail}
             onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))}
           />
@@ -338,7 +338,7 @@ function Players({ s, seats, join }: { s: MercanteState; seats: string[]; join: 
 }
 
 /** Finché manca qualcuno: il QR per collegare il telefono. */
-function Join({ code }: { code: string }) {
+function Join({ code, small = false }: { code: string; /** Sulla fiera 3D: solo QR e codice. */ small?: boolean }) {
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -349,6 +349,13 @@ function Join({ code }: { code: string }) {
       alive = false;
     };
   }, [code]);
+  if (small)
+    return (
+      <div className="rounded-[0.8em] bg-night-950/85 p-[0.5em] text-center ring-1 ring-white/15">
+        {qr && <img src={qr} alt="QR per collegare il telefono" className="w-full rounded-[0.4em]" />}
+        <p className="mt-[0.2em] font-mono text-[1.4em] font-black leading-tight tracking-[0.12em] text-gold-400">{code}</p>
+      </div>
+    );
   return (
     <div className="flex items-center gap-[0.9em] rounded-[1.2em] bg-black/40 p-[0.8em] ring-1 ring-white/10">
       {qr && <img src={qr} alt="QR per collegare il telefono" className="w-[13vh] shrink-0 rounded-[0.5em]" />}

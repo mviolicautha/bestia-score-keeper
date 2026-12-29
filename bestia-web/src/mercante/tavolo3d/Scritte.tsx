@@ -197,9 +197,13 @@ export function Caption({ shown: { state: s, moment: m, open, beat } }: { shown:
     const left = cardsLeft(s);
     if (left.length === 2) return <Pair s={s} both={left.map((card) => ({ id: ownerOf(s, card)!, card }))} title="Una è il primo premio, l'altra è del tonto" />;
     return (
-      <p className="absolute inset-x-0 bottom-[33cqh] text-center">
-        <span className="rounded-full bg-night-950/80 px-[1.1em] py-[0.35em] text-[1.2em] font-bold ring-1 ring-white/15">Le ultime {left.length} in gioco: ora i premi!</span>
-      </p>
+      <>
+        <p className="absolute inset-x-0 bottom-[33cqh] text-center">
+          <span className="rounded-full bg-night-950/80 px-[1.1em] py-[0.35em] text-[1.2em] font-bold ring-1 ring-white/15">Le ultime {left.length} in gioco: ora i premi!</span>
+        </p>
+        {/* qui sotto ci sono le carte: niente nomi */}
+        <div data-taken className="absolute bottom-[3cqh] left-1/2 h-[28cqh] w-[98cqh] -translate-x-1/2" />
+      </>
     );
   }
   return <Ranking s={s} />;
@@ -238,7 +242,7 @@ function Pair({ s, both, title }: { s: MercanteState; both: { id: string; card: 
 
 function Ranking({ s }: { s: MercanteState }) {
   return (
-    <section data-taken aria-label="Classifica" className="absolute bottom-[1.4em] left-[1.4em] w-[14.5em] animate-pop-in rounded-[1em] bg-night-950/80 p-[0.9em] ring-1 ring-white/15 motion-reduce:animate-none">
+    <section data-taken aria-label="Classifica" className="absolute bottom-[1.4em] left-[1.4em] w-[15em] animate-pop-in rounded-[1em] bg-night-950/80 p-[0.9em] ring-1 ring-white/15 motion-reduce:animate-none">
       <h2 className="text-[1.3em] font-black text-gold-400">Com&apos;è finita</h2>
       <ol className="mt-[0.3em]">
         {rankingOf(s).map((p) => {
