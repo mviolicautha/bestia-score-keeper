@@ -81,6 +81,9 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   senza telefoni collegati.
 - `0023_mercante_account.sql`: se chi conduceva una partita di Mercante elimina l'account, la partita resta a chi ci ha
   giocato (come nella Bestia). Va dopo la `0022`.
+- `0024_mercante_compagnie.sql`: partite di Mercante dentro le compagnie, che sono le stesse della Bestia e qui vengono solo
+  lette. Le vedono tutti i membri e chi ha un account trova le sue carte senza codice. Va dopo la `0023`. Senza, il
+  Mercante funziona ma non si può scegliere la compagnia.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:

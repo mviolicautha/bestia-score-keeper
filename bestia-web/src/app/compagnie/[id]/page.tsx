@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, Crown, Ellipsis, Eye, KeyRound, LogOut, Pencil, Plus, QrCode, RefreshCw, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
+import { ChevronRight, Crown, Ellipsis, Eye, KeyRound, LogOut, Pencil, QrCode, RefreshCw, ShoppingBasket, Spade, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
 import { getGroups, type GroupDetail, type GroupGame, type GroupMember } from "@/lib/groups";
 import { getHistory, type PlayerResult } from "@/lib/history";
 import { formatCents } from "@/engine";
@@ -16,6 +16,7 @@ import { InviteSheet } from "@/components/InviteSheet";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { AccountRequired, inputClass, MemberFace, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
+import { MercanteGroupSection } from "@/mercante/GroupSection";
 import { nicknamesFor } from "@/lib/gameView";
 import { WrappedCard } from "@/components/wrapped/WrappedCard";
 import { canPreviewWrapped, inWrappedSeason } from "@/lib/wrapped";
@@ -117,11 +118,15 @@ export default function GroupPage() {
         )}
       </div>
 
-      <div className="mt-5 flex gap-2">
-        <Button className="flex flex-1 items-center justify-center gap-2" onClick={() => router.push(`/?compagnia=${g.id}`)}>
-          <Plus size={20} /> Nuova partita
+      <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-white/40">Nuova partita</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Bestia" onClick={() => router.push(`/?compagnia=${g.id}`)}>
+          <Spade size={20} /> Bestia
         </Button>
-        <Button variant="secondary" className="flex flex-1 items-center justify-center gap-2" onClick={() => setInviting(true)}>
+        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Mercante in Fiera" onClick={() => router.push(`/mercante?compagnia=${g.id}`)}>
+          <ShoppingBasket size={20} /> Mercante
+        </Button>
+        <Button variant="secondary" className="col-span-2 flex items-center justify-center gap-2" onClick={() => setInviting(true)}>
           <QrCode size={20} /> Invita
         </Button>
       </div>
@@ -139,8 +144,8 @@ export default function GroupPage() {
             📊
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-black">Statistiche e premi</span>
-            <span className="block truncate text-xs text-white/70">Classifica, record e chi paga per tutti</span>
+            <span className="block font-black">Statistiche di Bestia</span>
+            <span className="block truncate text-xs text-white/70">Classifica, premi e chi paga per tutti</span>
           </span>
           <ChevronRight size={18} className="shrink-0 text-white/50" />
         </Link>
@@ -148,7 +153,7 @@ export default function GroupPage() {
 
       {games && games.length > 0 && (
         <section className="mt-7">
-          <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Partite</h2>
+          <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Partite di Bestia</h2>
           <ul className="space-y-2">
             {games.map((game) => {
               // in diretta e io non gioco: accanto c'è "Guarda"
@@ -192,6 +197,8 @@ export default function GroupPage() {
           </ul>
         </section>
       )}
+
+      <MercanteGroupSection groupId={g.id} />
 
       <section className="mt-7">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Membri</h2>

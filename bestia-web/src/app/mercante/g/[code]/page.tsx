@@ -65,7 +65,15 @@ function WhoAreYou({ m, s, run }: { m: MercanteHandle; s: MercanteState; run: Ru
     <>
       <p className="mt-6 text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Mercante in Fiera</p>
       <h1 className="text-2xl font-black">{m.snap!.game.title}</h1>
-      <p className="mb-4 mt-2 text-white/60">Tocca il tuo nome: su questo telefono vedrai le tue carte.</p>
+      {s.phase === "fine" && (
+        <>
+          <section aria-label="Premi" className="mt-4 rounded-3xl bg-night-800 p-4 ring-1 ring-gold-400/30">
+            <PrizeList s={s} />
+          </section>
+          <Accounts s={s} />
+        </>
+      )}
+      <p className="mb-4 mt-2 text-white/60">{s.phase === "fine" ? "Giocavi anche tu? Tocca il tuo nome per rivedere le tue carte." : "Tocca il tuo nome: su questo telefono vedrai le tue carte."}</p>
       <ul className="space-y-2">
         {s.players.map((p, i) => {
           const taken = m.snap!.seats.includes(p.id);

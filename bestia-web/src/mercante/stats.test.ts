@@ -21,9 +21,10 @@ function night(day: number, over: Partial<FinishedGame> & { price?: number; unti
   void _price;
   void _until;
   return {
-    game: { id: `g${day}`, code: "ABCDE", title: `Serata ${day}`, updatedAt: `2026-12-${String(day).padStart(2, "0")}T22:00:00Z`, ended: true, mine: false },
+    game: { id: `g${day}`, code: "ABCDE", title: `Serata ${day}`, updatedAt: `2026-12-${String(day).padStart(2, "0")}T22:00:00Z`, ended: true, mine: false, groupId: null },
     events,
     profiles: { p0: "u-anna" },
+    members: {},
     mySeat: "p0",
     ...rest,
   };

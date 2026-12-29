@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight, KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { GameSwitch } from "@/components/GameSwitch";
@@ -11,6 +11,7 @@ import { Avatar, ConfirmDialog, type ConfirmRequest } from "@/components/ui";
 import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
 import { characterKey, getCharacter } from "@/lib/avatar/store";
+import { getGroups, type GroupDetail, type GroupSummary } from "@/lib/groups";
 import { normalizeCode } from "@/lib/online";
 import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
@@ -40,6 +41,35 @@ export default function MercanteHome() {
   const [creating, setCreating] = useState(false);
   const [joining, setJoining] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
+  const router = useRouter();
+  const { account } = useAccount();
+  const registered = !!account?.username;
+  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  /** La compagnia da cui si arriva con "Nuova partita". */
+  const [wanted, setWanted] = useState("");
+
+  useEffect(() => {
+    const service = getGroups();
+    if (!service || !registered) return;
+    let alive = true;
+    service.listMine().then(
+      (list) => {
+        if (!alive) return;
+        setGroups(list);
+        const id = new URLSearchParams(window.location.search).get("compagnia");
+        if (id && list.some((g) => g.id === id)) {
+          setWanted(id);
+          setCreating(true);
+        }
+        // tolto dall'indirizzo: tornando indietro dalla partita creata non si riapre il modulo
+        if (id) router.replace("/mercante", { scroll: false });
+      },
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [registered, router]);
 
   const askDelete = (g: GameInfo) =>
     setConfirm({
@@ -91,7 +121,7 @@ export default function MercanteHome() {
               <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">{title}</h2>
               <ul className="space-y-2">
                 {list.map((g) => (
-                  <GameRow key={g.id} game={g} onDelete={() => askDelete(g)} />
+                  <GameRow key={g.id} game={g} group={groups.find((x) => x.id === g.groupId)?.name} onDelete={() => askDelete(g)} />
                 ))}
               </ul>
             </section>
@@ -110,7 +140,7 @@ export default function MercanteHome() {
       </p>
 
       <Sheet open={creating} onClose={() => setCreating(false)} title="Nuova partita">
-        <NewGame />
+        <NewGame groups={groups} initialGroup={wanted} />
       </Sheet>
       <Sheet open={joining} onClose={() => setJoining(false)} title="Entra con il codice">
         <JoinForm />
@@ -120,13 +150,14 @@ export default function MercanteHome() {
   );
 }
 
-function GameRow({ game: g, onDelete }: { game: GameInfo; onDelete: () => void }) {
+function GameRow({ game: g, group, onDelete }: { game: GameInfo; group: string | undefined; onDelete: () => void }) {
   return (
     <li className={`relative rounded-2xl bg-night-800 ring-1 ${g.ended ? "ring-white/5" : "ring-gold-400/30"}`}>
       <Link href={g.mine ? `/mercante/${g.id}` : `/mercante/g/${g.code}`} className="block p-4 pr-12">
         <span className="block truncate text-lg font-bold">{g.title}</span>
         <span className="block truncate text-xs text-white/50">
-          {g.mine ? "Conduci tu" : "Le tue carte"} · codice <span className="font-mono">{g.code}</span>
+          {group && `${group} · `}
+          {g.mine ? "Conduci tu" : g.playing === false ? "Guarda" : "Le tue carte"} · codice <span className="font-mono">{g.code}</span>
         </span>
       </Link>
       {g.mine && (
@@ -178,20 +209,39 @@ function Faced({ name, seat, look }: { name: string; seat: number; look?: Charac
   );
 }
 
-function NewGame() {
+function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGroup: string }) {
   const router = useRouter();
   const defaultTitle = `Mercante del ${new Date().toLocaleDateString("it-IT")}`;
   const [title, setTitle] = useState("");
   const [players, setPlayers] = useState<string[]>(lastPlayers);
   const [name, setName] = useState("");
   const { account } = useAccount();
-  const myName = tableNameOf(account);
-  const same = (a: string, b: string | null) => a.trim().toLowerCase() === b?.trim().toLowerCase();
+  const same = (a: string, b: string | null | undefined) => a.trim().toLowerCase() === b?.trim().toLowerCase();
+  const [error, setError] = useState<string | null>(null);
+  const [groupId, setGroupId] = useState(initialGroup);
+  const [detail, setDetail] = useState<GroupDetail | null>(null);
+  useEffect(() => {
+    if (!groupId) return;
+    let alive = true;
+    getGroups()
+      ?.get(groupId)
+      .then(
+        (g) => alive && setDetail(g),
+        () => alive && setError("Non riesco a leggere la compagnia: riprova"),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [groupId]);
+  const group = detail?.id === groupId ? detail : null;
+  // nella compagnia ognuno ha il nome che usa lì, che può non essere quello dell'account
+  const myName = group?.me?.name ?? tableNameOf(account);
+  const memberOf = (n: string) => group?.members.find((m) => same(n, m.name));
+  const lookOf = (n: string) => memberOf(n)?.character ?? (same(n, myName) ? account?.character : null);
   const [entry, setEntry] = useState("5");
   const [hand, setHand] = useState(3);
   const [split, setSplit] = useState<Split>([...SPLITS.equilibrato.split]);
   const [foolRefund, setFoolRefund] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const entryCents = parseEuroToCents(entry);
@@ -217,11 +267,19 @@ function NewGame() {
       replay([event]); // tavolo non valido: lancia prima di salvare
       const store = await getStore();
       // i personaggi creati qui viaggiano con la partita, così TV e telefoni li vedono subito
-      if (store.online) event.characters = Object.fromEntries(event.players.flatMap((p) => (getCharacter(p.name) ? [[p.id, getCharacter(p.name)!]] : [])));
-      const game = await store.create(title.trim() || defaultTitle, event, secret);
+      if (store.online)
+        event.characters = Object.fromEntries(
+          event.players.flatMap((p) => {
+            const look = memberOf(p.name)?.character ?? getCharacter(p.name);
+            return look ? [[p.id, look]] : [];
+          }),
+        );
+      const members = Object.fromEntries(event.players.flatMap((p) => (memberOf(p.name) ? [[p.id, memberOf(p.name)!.id]] : [])));
+      const game = await store.create(title.trim() || defaultTitle, event, secret, group && { groupId: group.id, members });
       // chi conduce e gioca prende subito il suo posto: personaggio e statistiche sono i suoi
+      // (nella compagnia ci pensa già il database, per tutti i membri con un account)
       const me = event.players.find((p) => same(p.name, myName));
-      if (store.online && me) await store.claim(game.id, me.id, getCharacter(me.name)).catch(() => null);
+      if (store.online && me && !members[me.id]) await store.claim(game.id, me.id, getCharacter(me.name)).catch(() => null);
       window.localStorage.setItem(LAST_PLAYERS, JSON.stringify(players));
       router.push(`/mercante/${game.id}`);
     } catch (e) {
@@ -236,6 +294,23 @@ function NewGame() {
         Nome della serata
       </label>
       <input id="m-title" maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={defaultTitle} className={field} />
+
+      {groups.length > 0 && (
+        <>
+          <label className="mt-5 block text-sm text-white/60" htmlFor="m-group">
+            Compagnia
+          </label>
+          <select id="m-group" value={groupId} onChange={(e) => setGroupId(e.target.value)} className={field}>
+            <option value="">Nessuna: partita al volo</option>
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-white/40">{groupId ? "La vedranno tutti i membri. Chi ha un account trova le sue carte nell'app." : "La vede solo chi gioca o ha il codice."}</p>
+        </>
+      )}
 
       <form
         className="mt-5"
@@ -257,13 +332,22 @@ function NewGame() {
       <ul className="mt-2 flex flex-wrap gap-2">
         {players.map((p, i) => (
           <li key={p} className="flex items-center gap-2 rounded-full bg-night-600 py-1 pl-1 pr-1 text-sm font-semibold">
-            <Faced name={p} seat={i} look={same(p, myName) ? account?.character : null} />
+            <Faced name={p} seat={i} look={lookOf(p)} />
             {p}
             <button type="button" onClick={() => setPlayers(players.filter((x) => x !== p))} aria-label={`Togli ${p}`} className="rounded-full p-1.5 text-white/50 hover:bg-white/10">
               <X size={14} />
             </button>
           </li>
         ))}
+        {group?.members
+          .filter((m) => !m.isMe && !players.some((p) => same(p, m.name)))
+          .map((m) => (
+            <li key={m.id}>
+              <button type="button" onClick={() => add(m.name)} aria-label={`Aggiungi ${m.name}`} className="flex h-10 items-center gap-1.5 rounded-full border border-dashed border-white/25 px-3 text-sm font-bold text-white/75">
+                <Plus size={15} /> {m.name}
+              </button>
+            </li>
+          ))}
         {myName && !players.some((p) => same(p, myName)) && (
           <li>
             <button type="button" onClick={() => add(myName)} className="flex h-10 items-center gap-1.5 rounded-full border border-dashed border-gold-400/60 px-3 text-sm font-bold text-gold-400">
@@ -314,7 +398,7 @@ function NewGame() {
           {error}
         </p>
       )}
-      <Button className="mt-6 w-full" disabled={players.length < MIN_PLAYERS || saving} onClick={() => void create()}>
+      <Button className="mt-6 w-full" disabled={players.length < MIN_PLAYERS || saving || (!!groupId && !group)} onClick={() => void create()}>
         {players.length < MIN_PLAYERS ? `Servono almeno ${MIN_PLAYERS} giocatori` : "Dai le carte"}
       </Button>
     </>

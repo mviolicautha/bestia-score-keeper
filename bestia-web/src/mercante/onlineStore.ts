@@ -4,7 +4,7 @@ import { normalizeCode } from "@/lib/online";
 import { onWake } from "@/lib/resilience";
 import { ensureUser } from "@/lib/supabase";
 import type { MercanteEvent, PhoneEvent, Secret, StartedEvent } from "./engine";
-import { ConflictError, SeatTakenError, type FinishedGame, type GameInfo, type MercanteStore, type Snapshot } from "./store";
+import { ConflictError, SeatTakenError, type FinishedGame, type GameInfo, type GroupTable, type MercanteStore, type Snapshot } from "./store";
 
 type DbError = { message: string; code?: string };
 interface Row {
@@ -16,10 +16,15 @@ interface Row {
   event_count: number;
   ended: boolean;
   updated_at: string;
+  /** Manca finché non si esegue 0024_mercante_compagnie.sql. */
+  group_id?: string | null;
 }
 
 /** Il database non ha (ancora) le tabelle del Mercante: 0022_mercante.sql non eseguito. */
 export const isMissingTable = (e: DbError) => ["PGRST205", "42P01"].includes(e.code ?? "") || /could not find the table|relation .* does not exist/i.test(e.message);
+
+/** Manca una funzione o una colonna: 0024_mercante_compagnie.sql non eseguito. */
+const isOutdated = (e: DbError) => isMissingTable(e) || ["PGRST202", "42703", "42883"].includes(e.code ?? "");
 
 const POLL_MS = 10_000;
 const PAGE = 1000; // il massimo di righe che Supabase restituisce in una volta
@@ -29,6 +34,8 @@ const MESSAGES: Record<string, string> = {
   not_master: "Solo chi conduce può farlo",
   not_seated: "Prima scegli chi sei",
   ended: "La partita è finita",
+  not_member: "Non fai parte di questa compagnia",
+  not_in_group: "Uno dei giocatori non è più nella compagnia: riapri «Nuova partita»",
 };
 
 function check<T>(res: { data: T; error: DbError | null }): T {
@@ -43,17 +50,33 @@ export class OnlineStore implements MercanteStore {
   readonly online = true;
   constructor(private readonly sb: SupabaseClient, private readonly user: () => Promise<string> = () => ensureUser()) {}
 
-  private info = (r: Row, me: string): GameInfo => ({ id: r.id, code: r.code, title: r.title, updatedAt: r.updated_at, ended: r.ended, mine: r.master_id === me });
+  private info = (r: Row, me: string): GameInfo => ({ id: r.id, code: r.code, title: r.title, updatedAt: r.updated_at, ended: r.ended, mine: r.master_id === me, groupId: r.group_id ?? null });
 
   async list() {
     const me = await this.user();
     const rows = check(await this.sb.from("mercante_games").select("*").order("updated_at", { ascending: false }).limit(50)) as Row[];
-    return rows.map((r) => this.info(r, me));
+    if (rows.length === 0) return [];
+    // nell'elenco ci sono anche le partite delle mie compagnie in cui non gioco
+    const seats = check(await this.sb.from("mercante_seats").select("game_id").eq("profile_id", me).in("game_id", rows.map((r) => r.id))) as { game_id: string }[];
+    const seated = new Set(seats.map((s) => s.game_id));
+    return rows.map((r) => ({ ...this.info(r, me), playing: seated.has(r.id) }));
   }
 
-  async create(title: string, event: StartedEvent, secret: Secret) {
+  async create(title: string, event: StartedEvent, secret: Secret, group?: GroupTable | null) {
     const me = await this.user();
-    return this.info(check(await this.sb.rpc("mercante_create", { p_title: title.slice(0, 60), p_event: event, p_secret: secret })) as Row, me);
+    const base = { p_title: title.slice(0, 60), p_event: event, p_secret: secret };
+    const res = await (group
+      ? this.sb.rpc("mercante_create_in_group", { ...base, p_group: group.groupId, p_members: group.members })
+      : this.sb.rpc("mercante_create", base));
+    if (group && res.error && isOutdated(res.error)) throw new Error("Per giocare con la compagnia va eseguito 0024_mercante_compagnie.sql (vedi SUPABASE.md)");
+    return this.info(check(res) as Row, me);
+  }
+
+  async groupGames(groupId: string) {
+    const me = await this.user();
+    const res = await this.sb.from("mercante_games").select("*").eq("group_id", groupId).order("updated_at", { ascending: false });
+    if (res.error && isOutdated(res.error)) return [];
+    return (check(res) as Row[]).map((r) => this.info(r, me));
   }
 
   async remove(id: string) {
@@ -151,27 +174,48 @@ export class OnlineStore implements MercanteStore {
     }
   }
 
-  async finished(): Promise<FinishedGame[]> {
+  /** giocatore → membro, per partita, e l'account di ogni membro che ne ha uno. */
+  private async people(ids: string[]) {
+    const res = await this.sb.from("mercante_players").select("game_id, player_id, member_id").in("game_id", ids);
+    if (res.error && isOutdated(res.error)) return { links: [], profileOf: new Map<string, string>() };
+    const links = (check(res) as { game_id: string; player_id: string; member_id: string | null }[]).filter((l) => l.member_id);
+    const memberIds = [...new Set(links.map((l) => l.member_id!))];
+    const members = memberIds.length ? (check(await this.sb.from("group_members").select("id, profile_id").in("id", memberIds)) as { id: string; profile_id: string | null }[]) : [];
+    return { links, profileOf: new Map(members.flatMap((m) => (m.profile_id ? [[m.id, m.profile_id] as const] : []))) };
+  }
+
+  async finished(groupId?: string): Promise<FinishedGame[]> {
     const me = await this.user();
-    const rows = await this.all<Row>((a, b) => this.sb.from("mercante_games").select("*").eq("ended", true).order("id").range(a, b));
+    const rows = groupId
+      ? ((await this.groupGames(groupId)).filter((g) => g.ended))
+      : (await this.all<Row>((a, b) => this.sb.from("mercante_games").select("*").eq("ended", true).order("id").range(a, b))).map((r) => this.info(r, me));
+    const linked = new Map<string, Record<string, string>>(rows.map((r) => [r.id, {}]));
     const events = new Map<string, MercanteEvent[]>(rows.map((r) => [r.id, []]));
     const profiles = new Map<string, Record<string, string>>(rows.map((r) => [r.id, {}]));
     for (let i = 0; i < rows.length; i += CHUNK) {
       const ids = rows.slice(i, i + CHUNK).map((r) => r.id);
-      const [list, seats] = await Promise.all([
+      const [list, seats, { links, profileOf }] = await Promise.all([
         this.all<{ game_id: string; event: MercanteEvent }>((a, b) =>
           this.sb.from("mercante_events").select("game_id, seq, event").in("game_id", ids).order("game_id").order("seq").range(a, b),
         ),
         this.all<{ game_id: string; player_id: string; profile_id: string }>((a, b) =>
           this.sb.from("mercante_seats").select("game_id, player_id, profile_id").in("game_id", ids).order("game_id").order("player_id").range(a, b),
         ),
+        this.people(ids),
       ]);
       for (const e of list) events.get(e.game_id)?.push(e.event);
       for (const s of seats) profiles.get(s.game_id)![s.player_id] = s.profile_id;
+      // il membro della compagnia vale più del telefono da cui si è giocato
+      for (const l of links) {
+        linked.get(l.game_id)![l.player_id] = l.member_id!;
+        const profile = profileOf.get(l.member_id!);
+        if (profile) profiles.get(l.game_id)![l.player_id] = profile;
+        else delete profiles.get(l.game_id)![l.player_id];
+      }
     }
     return rows.map((r) => {
       const seats = profiles.get(r.id)!;
-      return { game: this.info(r, me), events: events.get(r.id)!, profiles: seats, mySeat: Object.keys(seats).find((p) => seats[p] === me) ?? null };
+      return { game: r, events: events.get(r.id)!, profiles: seats, members: linked.get(r.id)!, mySeat: Object.keys(seats).find((p) => seats[p] === me) ?? null };
     });
   }
 

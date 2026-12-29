@@ -49,7 +49,7 @@ export class LocalStore implements MercanteStore {
     return t;
   }
 
-  private info = (g: Saved): GameInfo => ({ id: g.id, code: g.code, title: g.title, updatedAt: g.updatedAt, ended: g.ended, mine: true });
+  private info = (g: Saved): GameInfo => ({ id: g.id, code: g.code, title: g.title, updatedAt: g.updatedAt, ended: g.ended, mine: true, groupId: null });
 
   async list() {
     return this.read().map(this.info).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -127,10 +127,15 @@ export class LocalStore implements MercanteStore {
     /* l'editor l'ha già salvato su questo dispositivo */
   }
 
-  async finished(): Promise<FinishedGame[]> {
+  async groupGames() {
+    return []; // le compagnie esistono solo online
+  }
+
+  async finished(groupId?: string): Promise<FinishedGame[]> {
+    if (groupId) return [];
     return this.read()
       .filter((g) => g.ended)
-      .map((g) => ({ game: this.info(g), events: g.events, profiles: {}, mySeat: null }));
+      .map((g) => ({ game: this.info(g), events: g.events, profiles: {}, members: {}, mySeat: null }));
   }
 
   subscribe(_id: string | null, onChange: () => void) {

@@ -15,6 +15,10 @@ export interface GameInfo {
   ended: boolean;
   /** Conduco io da questo dispositivo (o da un altro con il mio account). */
   mine: boolean;
+  /** Ho un posto al tavolo. Si sa solo nell'elenco delle partite. */
+  playing?: boolean;
+  /** La compagnia della partita: la stessa della Bestia. null: partita al volo. */
+  groupId: string | null;
 }
 
 export interface Snapshot {
@@ -33,10 +37,18 @@ export interface Snapshot {
 export interface FinishedGame {
   game: GameInfo;
   events: MercanteEvent[];
-  /** giocatore → profilo di chi giocava da quel posto. */
+  /** giocatore → profilo di chi giocava da quel posto, o del membro della compagnia. */
   profiles: Record<string, string>;
+  /** giocatore → membro della compagnia. */
+  members: Record<string, string>;
   /** Il mio giocatore, se ho preso posto. */
   mySeat: string | null;
+}
+
+/** La compagnia in cui creare la partita e chi è, tra i giocatori, ogni membro. */
+export interface GroupTable {
+  groupId: string;
+  members: Record<string, string>;
 }
 
 /** La partita è andata avanti mentre si salvava: si rilegge e si riprova. */
@@ -48,7 +60,7 @@ export interface MercanteStore {
   /** false: solo questo dispositivo, senza telefoni né TV su altri schermi. */
   readonly online: boolean;
   list(): Promise<GameInfo[]>;
-  create(title: string, event: StartedEvent, secret: Secret): Promise<GameInfo>;
+  create(title: string, event: StartedEvent, secret: Secret, group?: GroupTable | null): Promise<GameInfo>;
   remove(id: string): Promise<void>;
   /** Apre una partita dal codice; null se non esiste. */
   open(code: string): Promise<string | null>;
@@ -64,8 +76,10 @@ export interface MercanteStore {
   release(id: string, playerId: string): Promise<void>;
   /** Salva il mio personaggio nel profilo: vale anche nella Bestia. */
   saveCharacter(character: CharacterConfig | null): Promise<void>;
-  /** Tutte le partite finite che vedo. */
-  finished(): Promise<FinishedGame[]>;
+  /** Le partite di una compagnia, dalla più recente. */
+  groupGames(groupId: string): Promise<GameInfo[]>;
+  /** Tutte le partite finite che vedo, o solo quelle di una compagnia. */
+  finished(groupId?: string): Promise<FinishedGame[]>;
   subscribe(id: string | null, onChange: () => void): () => void;
 }
 

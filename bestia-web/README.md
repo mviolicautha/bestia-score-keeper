@@ -27,7 +27,7 @@ senza configurazione l'app salva tutto in locale.
 | `src/app/partita/[id]/` | Schermata del master: giocatori, passa, gioca mano (vincitori → bestie), società, messa, cronologia, fine partita. |
 | `src/app/tv/[id]/` | Vista da proiettare: classifica, andamento, piatto, ultime mani; a fine partita mostra chi paga chi. |
 | `src/app/mercante/` | L'altro gioco, il Mercante in Fiera: partite, banco di chi conduce (`[id]`), telefono del giocatore (`g/[code]`), TV (`tv/[code]`), `statistiche`. |
-| `src/mercante/` | Motore, salvataggi, statistiche e pezzi del Mercante. Chiavi, tabelle e regole sono sue; in comune con la Bestia ci sono account, personaggi (`Faces.tsx`), rivalità (`rivalsOf` in `src/lib/stats.ts`) e "chi paga chi". Le figure (`public/mercante/`) si rifanno con [`mercante-pipeline`](../mercante-pipeline). |
+| `src/mercante/` | Motore, salvataggi, statistiche e pezzi del Mercante. Con la Bestia ha in comune solo account, personaggi e compagnie: partite, tabelle e statistiche sono sue (`stats.ts`, `groupStats.ts`), e quelle della Bestia non le leggono. La classifica generale di una compagnia (`overallOf`) prende i due saldi già calcolati e li somma. Le figure (`public/mercante/`) si rifanno con [`mercante-pipeline`](../mercante-pipeline). |
 | `src/components/GameSwitch.tsx` | Il selettore Bestia / Mercante in cima a partite e statistiche. |
 | `src/app/g/[code]/` | Pagina che si apre dal QR del master: "Sono io" (prendo il posto di un giocatore) o "Chiedo di sedermi" (solo online). |
 | `src/app/gioca/[id]/` | Vista del giocatore sul proprio telefono: saldo, avvisi (tocca a te fare le carte, ultima mano), tavolo, conti finali personali. |

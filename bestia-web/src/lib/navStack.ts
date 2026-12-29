@@ -76,7 +76,7 @@ export function labelFor(path: string): string {
   if (path === "/") return "Partite";
   if (path === "/storico") return "Storico";
   if (path === "/compagnie") return "Compagnie";
-  if (/^\/compagnie\/[^/]+\/statistiche$/.test(path)) return "Statistiche";
+  if (/^\/compagnie\/[^/]+\/statistiche(\/|$)/.test(path)) return "Statistiche";
   if (/^\/compagnie\/[^/]+\/vetrina\//.test(path)) return "Vetrina";
   if (/^\/compagnie\/[^/]+$/.test(path)) return "Compagnia";
   if (path === "/bustine") return "Bustine";
