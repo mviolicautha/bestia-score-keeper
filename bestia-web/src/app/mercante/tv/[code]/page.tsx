@@ -8,12 +8,15 @@ import { Gavel } from "lucide-react";
 import { formatCents } from "@/engine/money";
 import { normalizeCode } from "@/lib/online";
 import { displayHost } from "@/lib/tvLink";
+import { Passing } from "@/components/Passing";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
 import { Notice, countCards, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
+import { Fair3D, MAX_AT_TABLE } from "@/mercante/tavolo3d";
+import { Toggle3D, useFair3D } from "@/mercante/tavolo3d/interruttore";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
 /**
@@ -25,10 +28,44 @@ export default function MercanteTvPage() {
   const code = normalizeCode(useParams<{ code: string }>().code ?? "");
   const found = useMercanteCode(code);
   const { status, snap, state: s, online } = useMercante(found.id);
+  const view = useFair3D();
+  const [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
 
   if (found.status === "error" || status === "error") return <Notice title="Non riesco ad aprire la partita" href="/mercante/tv" link="Riprova">Controlla la connessione della TV.</Notice>;
   if (found.status === "missing" || status === "missing") return <Notice title={`Nessuna partita con il codice ${code}`} href="/mercante/tv" link="Scrivi un altro codice" />;
   if (!s || !snap) return <div className="grid h-dvh place-items-center bg-night-950 text-[2.5vw] text-white/60">Apro la partita…</div>;
+
+  const join = online && s.phase === "asta" ? code : null;
+  const fits = s.players.length <= MAX_AT_TABLE;
+  const toggle = fits && <Toggle3D on={view.on} onToggle={view.toggle} />;
+  if (view.on && fits)
+    return (
+      <main className="fixed inset-0 bg-night-950 text-[clamp(10px,1.15vw,30px)]">
+        <Faces s={s} snap={snap}>
+          <Fair3D
+            key={snap.game.id}
+            title={snap.game.title}
+            state={s}
+            events={snap.events}
+            controls={toggle}
+            corner={join !== null && snap.seats.length < s.players.length ? <Join code={join} /> : null}
+            onFail={view.fail}
+            onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))}
+          />
+        </Faces>
+        {slow === "ora" && (
+          <Passing ms={20000} onDone={() => setSlow("già detto")} className={notice}>
+            <span>La fiera 3D va a scatti su questo dispositivo.</span>
+            <button onClick={view.toggle} className={noticeButton}>
+              Torna allo schermo normale
+            </button>
+            <button onClick={() => setSlow("già detto")} className={noticeButton}>
+              Continua così
+            </button>
+          </Passing>
+        )}
+      </main>
+    );
 
   const inPlay = s.called.length === 0 ? null : DECK_SIZE - s.called.length;
   return (
@@ -38,6 +75,7 @@ export default function MercanteTvPage() {
           <p className="text-[0.8em] font-semibold uppercase tracking-[0.3em] text-gold-400">Mercante in Fiera</p>
           <h1 className="truncate text-[1.7em] font-black leading-tight">{snap.game.title}</h1>
         </div>
+        {toggle}
         <Count label="Da vendere" value={s.toSell} show={s.phase === "asta"} />
         <Count label="Ancora in gioco" value={inPlay ?? DECK_SIZE} show={s.phase !== "asta"} />
         <Count label="Prima dei premi" value={s.callsLeft} show={s.phase === "conta"} />
@@ -55,12 +93,21 @@ export default function MercanteTvPage() {
         <div className="grid min-h-0 flex-1 grid-cols-[25%_1fr_20%] gap-[1.2vw]">
           <Stage s={s} />
           <Board s={s} />
-          <Players s={s} seats={snap.seats} join={online && s.phase === "asta" ? code : null} />
+          <Players s={s} seats={snap.seats} join={join} />
         </div>
       </Faces>
+      {view.failed && (
+        <Passing ms={7000} onDone={view.clearFailed} className={notice}>
+          La fiera 3D non parte su questo dispositivo: torno allo schermo normale.
+        </Passing>
+      )}
     </main>
   );
 }
+
+const notice =
+  "fixed inset-x-0 bottom-[1em] z-10 mx-auto flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-[0.6em] rounded-[1em] bg-night-900/95 px-[1em] py-[0.6em] text-center font-semibold shadow-2xl ring-1 ring-white/10";
+const noticeButton = "rounded-full bg-white/10 px-[0.8em] py-[0.3em] font-bold outline-none hover:bg-white/15 focus-visible:ring-4 focus-visible:ring-white";
 
 function Count({ label, value, show }: { label: string; value: number; show: boolean }) {
   if (!show) return null;
