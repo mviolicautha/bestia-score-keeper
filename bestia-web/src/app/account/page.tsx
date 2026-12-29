@@ -253,7 +253,8 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
 
       <ul className="mt-5 divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
         <Row icon={<UserRound size={18} />} label="Personaggio" onClick={openCharacter} />
-        <Row icon={<BarChart3 size={18} />} label="Statistiche e rivalità" onClick={() => router.push("/statistiche")} />
+        <Row icon={<BarChart3 size={18} />} label="Statistiche Bestia" onClick={() => router.push("/statistiche")} />
+        <Row icon={<BarChart3 size={18} />} label="Statistiche Mercante" onClick={() => router.push("/mercante/statistiche")} />
       </ul>
 
       <GiftKeys ask={setConfirm} show={show} />
@@ -481,7 +482,7 @@ function CareerStrip() {
     <Link
       href="/storico"
       className="mt-3 flex items-center gap-2 rounded-2xl bg-night-800 p-2 pr-3 ring-1 ring-white/5 hover:bg-night-700"
-      aria-label={`Le tue partite: ${totals.played} giocate, ${totals.won} in attivo, saldo ${formatCents(totals.total, { signed: true })}`}
+      aria-label={`Le tue partite di Bestia: ${totals.played} giocate, ${totals.won} in attivo, saldo ${formatCents(totals.total, { signed: true })}`}
     >
       <span className="grid flex-1 grid-cols-3 gap-2 text-center">
         <Stat label="Giocate" value={String(totals.played)} />

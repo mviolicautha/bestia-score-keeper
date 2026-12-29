@@ -16,6 +16,7 @@ import { useGamesToWatch } from "@/lib/useGamesToWatch";
 import { getHistory, type HistoryEntry } from "@/lib/history";
 import { CodeEntry } from "@/components/CodeEntry";
 import { Disclaimer } from "@/components/Disclaimer";
+import { GameSwitch } from "@/components/GameSwitch";
 import { FestiveLights, Snowfall } from "@/components/Festive";
 import { useFestive } from "@/lib/season";
 import { leaderOf } from "@/lib/gameView";
@@ -181,6 +182,7 @@ export default function Home() {
     <main className="relative z-10 mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       {festive && <Snowfall />}
       {festive && <FestiveLights />}
+      <GameSwitch current="bestia" page="partite" className="mb-5" />
       <header className="mb-6 flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">{festive ? "❄ Bestia · Buone feste" : "♠ Bestia"}</p>

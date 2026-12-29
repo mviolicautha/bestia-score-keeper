@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { GroupStatsSwitch } from "@/components/GameSwitch";
 import { BackLink } from "@/components/nav";
 import { formatCents } from "@/engine";
 import { getGroups, type GroupDetail } from "@/lib/groups";
@@ -53,6 +54,7 @@ export default function GroupStatsPage() {
       <BackLink fallback={`/compagnie/${id}`} />
       <h1 className="text-3xl font-black">Statistiche</h1>
       {data && <p className="mt-1 text-sm text-white/50">{data.group.name}</p>}
+      <GroupStatsSwitch groupId={id} current="bestia" />
 
       <div className="mt-6">
         {account !== undefined && !registered ? (

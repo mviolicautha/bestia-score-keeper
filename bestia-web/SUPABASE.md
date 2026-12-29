@@ -75,6 +75,17 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
 - `0021_natale_in_bestia.sql`: il pulsante con cui l'account `vio` pubblica "Natale in Bestia" (il wrapped della
   stagione) dalla pagina Profilo, prima dell'uscita automatica del 26 dicembre 2026 alle 20. È facoltativo: senza,
   il pulsante non compare e il wrapped esce comunque da solo a quell'ora.
+- `0022_mercante.sql`: l'altro gioco, il **Mercante in Fiera** (`/mercante`), con la vista TV e i telefoni dei
+  giocatori. Crea solo tabelle e funzioni sue (`mercante_…`) e non cambia niente della Bestia; account e personaggi sono
+  gli stessi dei due giochi. Finché non lo esegui, il Mercante funziona lo stesso ma solo sul dispositivo di chi conduce,
+  senza telefoni collegati.
+- `0023_mercante_account.sql`: se chi conduceva una partita di Mercante elimina l'account, la partita resta a chi ci ha
+  giocato (come nella Bestia). Va dopo la `0022`.
+- `0024_mercante_compagnie.sql`: partite di Mercante dentro le compagnie, che sono le stesse della Bestia e qui vengono solo
+  lette. Le vedono tutti i membri e chi ha un account trova le sue carte senza codice. Va dopo la `0023`. Senza, il
+  Mercante funziona ma non si può scegliere la compagnia.
+- `0025_mercante_carte_mostrate.sql`: nel Mercante ognuno tiene le sue carte coperte e decide dal telefono quali mostrare
+  a tutti. Va dopo la `0022`. Senza, le carte restano tutte coperte.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:
