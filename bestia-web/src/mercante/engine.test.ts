@@ -100,6 +100,16 @@ describe("asta", () => {
     expect([...sizes].sort()).toEqual([1, 2, 3]);
   });
 
+  it("la grandezza dei lotti è a caso, con le tre possibilità alla pari", () => {
+    const count: Record<number, number> = {};
+    for (let i = 0; i < 300; i++) {
+      const { secret } = deal({ players: [{ id: "a", name: "A" }, { id: "b", name: "B" }], entryCents: 500, handSize: 3, split: [...SPLITS.equilibrato.split], foolRefund: false });
+      for (const n of secret.lots) count[n] = (count[n] ?? 0) + 1;
+    }
+    expect(Object.keys(count)).toEqual(["1", "2", "3"]);
+    for (const n of Object.values(count)) expect(Math.abs(n / (300 * 40) - 1 / 3)).toBeLessThan(0.03); // 7 volte lo scarto tipico
+  });
+
   it("se nessuno offre le carte tornano in fondo al mazzo, senza perdersi", () => {
     const t = new Table();
     const first = t.lot;

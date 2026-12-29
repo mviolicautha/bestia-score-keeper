@@ -187,6 +187,42 @@ describe("Mercante in Fiera", () => {
     expect(saved().ended).toBe(true);
   });
 
+  it("chi conduce gioca: dal banco ha le sue carte e offre, ma non apre quelle degli altri", async () => {
+    const { store, game } = await newGame();
+    render(<MercanteGamePage />);
+    await user.click(await screen.findByRole("button", { name: "Sono Anna" }));
+    const mine = await screen.findByRole("region", { name: "Le mie carte" });
+    for (const c of state().hands.p0) expect(within(mine).getByRole("img", { name: nameOf(c) })).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole("group", { name: "La mia offerta" })).getByRole("button", { name: /Offri 2,00/ }));
+    await waitFor(() => expect(state().bids[0]).toMatchObject({ playerId: "p0", cents: 200 }));
+    expect(await screen.findByRole("button", { name: /Aggiudicato a Anna per 2,00/ })).toBeEnabled();
+
+    // Carla ha il suo telefono: le sue carte non si vedono da qui
+    const load = store.load.bind(store);
+    vi.spyOn(store, "load").mockImplementation(async (id) => {
+      const snap = await load(id);
+      return snap && { ...snap, seats: ["p0", "p2"] };
+    });
+    await store.append(game.id, [{ type: "unsold" }], saved().events.length, false);
+    await screen.findByLabelText("collegato dal telefono", { selector: "li:nth-child(3) *" });
+    await user.click(screen.getByRole("button", { name: /Carla.*speso/ }));
+    let sheet = within(screen.getByRole("dialog", { name: "Carte di Carla" }));
+    expect(sheet.getByText(/sul suo telefono/)).toBeInTheDocument();
+    expect(sheet.queryAllByRole("img")).toHaveLength(0);
+    await user.keyboard("{Escape}");
+
+    // Bruno no: gli si passa questo, e se lo si richiude le carte tornano coperte
+    await user.click(screen.getByRole("button", { name: /Bruno.*speso/ }));
+    sheet = within(screen.getByRole("dialog", { name: "Carte di Bruno" }));
+    expect(sheet.queryAllByRole("img")).toHaveLength(0);
+    await user.click(sheet.getByRole("button", { name: "Sono Bruno: mostra le carte" }));
+    expect(sheet.getAllByRole("img")).toHaveLength(3);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /Bruno.*speso/ }));
+    expect(within(screen.getByRole("dialog", { name: "Carte di Bruno" })).queryAllByRole("img")).toHaveLength(0);
+  });
+
   it("chi conduce non aggiudica alla cieca se intanto è arrivata un'offerta più alta", async () => {
     const { store, game } = await newGame();
     render(<MercanteGamePage />);

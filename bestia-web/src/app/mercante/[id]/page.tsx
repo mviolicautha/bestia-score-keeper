@@ -23,13 +23,18 @@ import { useMercante, type MasterActions } from "@/mercante/useMercante";
 /** Fa un'azione, mostra l'errore se c'è; true se è andata. */
 type Run = (action: Promise<string | null>) => Promise<boolean>;
 
-/** Il banco: lo usa chi conduce. Vende i lotti, gira le carte, scopre i premi. */
+/**
+ * Il banco: lo usa chi conduce, che di solito gioca anche lui. Vende i lotti, gira le carte, scopre
+ * i premi e, dalla stessa pagina, vede le sue carte e fa le sue offerte.
+ */
 export default function MercanteGamePage() {
   const { id } = useParams<{ id: string }>();
-  const { status, snap, state: s, online, busy, undoLabel, master, release } = useMercante(id);
+  const { status, snap, state: s, online, busy, undoLabel, master, release, claim, play } = useMercante(id);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [sale, setSale] = useState<Sale | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  /** Il giocatore senza telefono a cui è stato passato questo. */
+  const [passed, setPassed] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [trading, setTrading] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -39,6 +44,7 @@ export default function MercanteGamePage() {
   if (status === "error") return <Notice title="Non riesco a leggere la partita">Controlla la connessione e riprova.</Notice>;
   if (!s || !snap) return <Notice title="Partita non trovata">È stata eliminata, o sta su un altro dispositivo.</Notice>;
   const game = snap.game;
+  const me = s.players.some((p) => p.id === snap.mySeat) ? snap.mySeat : null;
   if (!snap.secret)
     return (
       <Notice title="Questa partita la conduce un altro" href={`/mercante/g/${game.code}`} link="Vai alle mie carte">
@@ -84,7 +90,15 @@ export default function MercanteGamePage() {
 
         {s.phase === "asta" && (
           // la chiave riparte da zero a ogni lotto: nessun compratore o prezzo rimasto da prima
-          <Auction key={s.lot} s={s} busy={busy} onSell={sell} onUnsold={() => void run(master.unsold())} />
+          <Auction
+            key={s.lot}
+            s={s}
+            me={me}
+            busy={busy}
+            onBid={(cents) => void run(play({ type: "bid", playerId: me!, lot: s.lot!, cents }))}
+            onSell={sell}
+            onUnsold={() => void run(master.unsold())}
+          />
         )}
         {s.phase === "conta" && <Calling s={s} busy={busy} run={run} master={master} />}
         {(s.phase === "premi" || s.phase === "fine") && (
@@ -100,6 +114,32 @@ export default function MercanteGamePage() {
           </section>
         )}
         {s.phase === "fine" && <Accounts s={s} />}
+
+        {me ? (
+          <section aria-label="Le mie carte" className="mt-8">
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Le mie carte</h2>
+              <button onClick={() => void run(release(me))} disabled={busy} className="truncate text-xs text-white/45 underline">
+                Non sono {nameIn(s, me)}
+              </button>
+            </div>
+            <CardGrid cards={s.hands[me]} out={s.called} />
+          </section>
+        ) : (
+          <section aria-label="Chi sei tu?" className="mt-8 rounded-2xl bg-night-800 p-4 ring-1 ring-white/5">
+            <h2 className="font-bold">Giochi anche tu? Chi sei?</h2>
+            <p className="mt-1 text-sm text-white/55">Tocca il tuo nome: qui sotto avrai le tue carte e potrai offrire.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {s.players
+                .filter((p) => !snap.seats.includes(p.id))
+                .map((p) => (
+                  <button key={p.id} disabled={busy} onClick={() => void run(claim(p.id))} aria-label={`Sono ${p.name}`} className="flex items-center gap-2 rounded-full bg-night-600 py-1 pl-1 pr-3 text-sm font-semibold hover:bg-night-700">
+                    <Avatar name={p.name} seat={seatIn(s, p.id)} size="sm" /> {p.name}
+                  </button>
+                ))}
+            </div>
+          </section>
+        )}
 
         {canTrade(s) && (
           <section aria-label="Scambi" className="mt-8">
@@ -146,9 +186,9 @@ export default function MercanteGamePage() {
             );
           })}
         </ul>
-        {online && (
+        {online && me && (
           <Link href={`/mercante/g/${game.code}`} className="mt-3 block text-center text-sm font-semibold text-gold-400">
-            Gioco anch&apos;io: apri le mie carte
+            Apri la mia pagina da giocatore
           </Link>
         )}
 
@@ -172,11 +212,31 @@ export default function MercanteGamePage() {
             </>
           )}
         </Sheet>
-        <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? `Carte di ${nameIn(s, open)}` : ""}>
+        <Sheet
+          open={open !== null}
+          onClose={() => {
+            setOpen(null);
+            setPassed(null);
+          }}
+          title={open ? `Carte di ${nameIn(s, open)}` : ""}>
           {open && (
             <>
-              <CardGrid cards={s.hands[open]} out={s.called} />
-              {snap.seats.includes(open) && (
+              {/* chi conduce gioca: le carte degli altri non si aprono con un tocco distratto */}
+              {open === me || s.phase === "fine" || passed === open ? (
+                <CardGrid cards={s.hands[open]} out={s.called} />
+              ) : snap.seats.includes(open) ? (
+                <p className="text-white/70">{nameIn(s, open)} ha le sue carte sul suo telefono: da qui non si vedono.</p>
+              ) : (
+                <>
+                  <p className="text-white/70">
+                    {nameIn(s, open)} non ha collegato un telefono. Per fargli vedere le sue carte passagli questo.
+                  </p>
+                  <Button className="mt-4 w-full" onClick={() => setPassed(open)}>
+                    Sono {nameIn(s, open)}: mostra le carte
+                  </Button>
+                </>
+              )}
+              {snap.seats.includes(open) && open !== me && (
                 <Button
                   variant="ghost"
                   className="mt-4 w-full text-sm"
@@ -231,7 +291,22 @@ function Share({ game, online, onClose }: { game: GameInfo; online: boolean; onC
   );
 }
 
-function Auction({ s, busy, onSell, onUnsold }: { s: MercanteState; busy: boolean; onSell: (playerId: string, cents: number) => Promise<void>; onUnsold: () => void }) {
+function Auction({
+  s,
+  me,
+  busy,
+  onBid,
+  onSell,
+  onUnsold,
+}: {
+  s: MercanteState;
+  /** Il giocatore di chi conduce, se gioca. */
+  me: string | null;
+  busy: boolean;
+  onBid: (cents: number) => void;
+  onSell: (playerId: string, cents: number) => Promise<void>;
+  onUnsold: () => void;
+}) {
   const top = s.bids[0];
   // finché chi conduce non tocca niente vale l'offerta più alta dai telefoni; a voce si corregge
   const [chosen, setBuyer] = useState<string | null>(null);
@@ -263,7 +338,7 @@ function Auction({ s, busy, onSell, onUnsold }: { s: MercanteState; busy: boolea
 
       {top && (
         <div className="mt-4 rounded-2xl bg-night-900 p-3 ring-1 ring-gain/40" aria-live="polite">
-          <p className="text-xs font-semibold uppercase tracking-widest text-gain">Offerta più alta dai telefoni</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-gain">Offerta più alta</p>
           <p className="flex items-baseline justify-between gap-2">
             <span className="truncate text-lg font-bold">{nameIn(s, top.playerId)}</span>
             <span className="tabular text-2xl font-black text-gold-400">{formatCents(top.cents)}</span>
@@ -279,6 +354,35 @@ function Auction({ s, busy, onSell, onUnsold }: { s: MercanteState; busy: boolea
               Usa questa offerta
             </button>
           )}
+        </div>
+      )}
+
+      {me && (
+        // un'offerta come quelle dei telefoni: la vedono tutti prima che il lotto sia aggiudicato
+        <div role="group" aria-label="La mia offerta" className="mt-4">
+          <p className="mb-2 text-sm text-white/60">{top?.playerId === me ? "La tua offerta è la più alta" : "Offri tu"}</p>
+          <div className="grid grid-cols-3 gap-2">
+            {[50, 100, 200].map((by) => {
+              const value = (top?.cents ?? 0) + by;
+              return (
+                <Button
+                  key={by}
+                  variant="secondary"
+                  className="tabular px-1 py-2.5"
+                  disabled={busy || top?.playerId === me}
+                  aria-label={`Offri ${formatCents(value)}`}
+                  onClick={() => {
+                    // l'offerta appena fatta deve essere quella compilata qui sotto
+                    setBuyer(null);
+                    setPrice(null);
+                    onBid(value);
+                  }}
+                >
+                  {formatCents(value)}
+                </Button>
+              );
+            })}
+          </div>
         </div>
       )}
 
