@@ -11,6 +11,7 @@ import { displayHost } from "@/lib/tvLink";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
+import { Faces } from "@/mercante/Faces";
 import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
 import { Notice, countCards, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
@@ -48,13 +49,15 @@ export default function MercanteTvPage() {
         </div>
       </header>
 
-      <Prizes s={s} />
+      <Faces s={s} snap={snap}>
+        <Prizes s={s} />
 
-      <div className="grid min-h-0 flex-1 grid-cols-[25%_1fr_20%] gap-[1.2vw]">
-        <Stage s={s} />
-        <Board s={s} />
-        <Players s={s} seats={snap.seats} join={online && s.phase === "asta" ? code : null} />
-      </div>
+        <div className="grid min-h-0 flex-1 grid-cols-[25%_1fr_20%] gap-[1.2vw]">
+          <Stage s={s} />
+          <Board s={s} />
+          <Players s={s} seats={snap.seats} join={online && s.phase === "asta" ? code : null} />
+        </div>
+      </Faces>
     </main>
   );
 }
@@ -66,6 +69,19 @@ function Count({ label, value, show }: { label: string; value: number; show: boo
       <p className="text-[0.8em] font-semibold uppercase tracking-widest text-white/65">{label}</p>
       <p className="tabular text-[2.4em] font-black leading-none">{value}</p>
     </div>
+  );
+}
+
+/** Faccia e nome di un giocatore, su una riga. `className` dà la grandezza del testo: la faccia la segue. */
+function Who({ s, id, className = "" }: { s: MercanteState; id: string | null; className?: string }) {
+  if (!id) return null;
+  return (
+    <span className={`flex max-w-full items-center justify-center gap-[0.35em] font-black leading-tight ${className}`}>
+      <span className="shrink-0 text-[0.6em]">
+        <Avatar name={nameIn(s, id)} seat={seatIn(s, id)} size="lg" />
+      </span>
+      <span className="truncate">{nameIn(s, id)}</span>
+    </span>
   );
 }
 
@@ -114,7 +130,7 @@ function Stage({ s }: { s: MercanteState }) {
           <p key={top?.cents ?? 0} className="tabular animate-pop-in text-[3.6em] font-black leading-none text-gold-400 motion-reduce:animate-none">
             {top ? formatCents(top.cents) : "Chi offre?"}
           </p>
-          {top && <p className="mt-[0.2em] text-[1.6em] font-bold">{nameIn(s, top.playerId)}</p>}
+          {top && <Who s={s} id={top.playerId} className="mt-[0.4em] text-[1.8em]" />}
         </div>
         {sale && (
           <div className="mt-[2vh] w-full border-t border-white/10 pt-[1.4vh]">
@@ -146,7 +162,7 @@ function Stage({ s }: { s: MercanteState }) {
               <span className={`mt-[0.6vh] block w-[12vh] animate-card-settle motion-reduce:animate-none ${r === first ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
                 <Card card={r.card} sizes="12vh" />
               </span>
-              <p className="mt-[0.8vh] w-full truncate text-[1.5em] font-black leading-tight">{nameIn(s, r.playerId)}</p>
+              <Who s={s} id={r.playerId} className="mt-[1vh] text-[1.1em]" />
             </div>
           ))}
         </div>
@@ -176,7 +192,7 @@ function Stage({ s }: { s: MercanteState }) {
               <span className="block w-[17vh] animate-card-settle motion-reduce:animate-none">
                 <Card card={c} sizes="17vh" />
               </span>
-              <p className="mt-[1.2vh] w-full truncate text-[1.5em] font-black leading-tight">{nameIn(s, ownerOf(s, c))}</p>
+              <Who s={s} id={ownerOf(s, c)} className="mt-[1.4vh] text-[1.5em]" />
             </div>
           ))}
         </div>
@@ -201,7 +217,7 @@ function Stage({ s }: { s: MercanteState }) {
         <Card card={card} sizes="25vh" />
       </span>
       <div aria-live="polite">
-        <p className="mt-[1.4vh] text-[1.8em] font-black leading-tight">{prize ? `${nameIn(s, prize.playerId)}!` : `Era di ${nameIn(s, ownerOf(s, card))}`}</p>
+        <Who s={s} id={prize ? prize.playerId : ownerOf(s, card)} className="mt-[1.6vh] text-[1.8em]" />
         <p className="text-white/60">«{CARDS[card - 1].meaning}»</p>
       </div>
     </section>
@@ -230,7 +246,8 @@ function Board({ s }: { s: MercanteState }) {
 function Players({ s, seats, join }: { s: MercanteState; seats: string[]; join: string | null }) {
   const waiting = join !== null && seats.length < s.players.length;
   // in tanti le righe si stringono: ci devono stare tutti, anche con il QR sotto
-  const faces = s.players.length <= (waiting ? 5 : 8);
+  const n = s.players.length;
+  const faces = n <= (waiting ? 5 : 8) ? "" : n <= (waiting ? 11 : 16) ? "text-[0.58em]" : null;
   return (
     <aside className="flex min-h-0 flex-col gap-[1.2vh]">
       <ul aria-label="Giocatori" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[1.2em] bg-black/30 ring-1 ring-white/10">
@@ -242,7 +259,11 @@ function Players({ s, seats, join }: { s: MercanteState; seats: string[]; join: 
               key={p.id}
               className={`flex max-h-[8.5vh] min-h-0 flex-1 items-center gap-[0.6em] border-b border-white/5 px-[0.9em] leading-none ${s.bids[0]?.playerId === p.id ? "bg-gold-400/20" : ""} ${alive === 0 && s.called.length > 0 ? "opacity-40" : ""}`}
             >
-              {faces && <Avatar name={p.name} seat={seatIn(s, p.id)} size="lg" />}
+              {faces !== null && (
+                <span className={faces}>
+                  <Avatar name={p.name} seat={seatIn(s, p.id)} size="lg" />
+                </span>
+              )}
               <span className="min-w-0 flex-1 truncate text-[1.15em] font-bold">{p.name}</span>
               <span className="whitespace-nowrap text-[0.8em] text-white/55">{won > 0 ? formatCents(won) : alive === 1 ? "carta" : "carte"}</span>
               <span className="tabular w-[1.4em] text-right text-[1.4em] font-black">{alive}</span>

@@ -1,3 +1,4 @@
+import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import type { MercanteEvent, PhoneEvent, Secret, StartedEvent } from "./engine";
 import { LocalStore } from "./localStore";
@@ -24,6 +25,18 @@ export interface Snapshot {
   /** Giocatori collegati da un telefono. */
   seats: string[];
   mySeat: string | null;
+  /** Il personaggio nel profilo di chi è collegato, per giocatore. Lo stesso della Bestia. */
+  faces: Record<string, CharacterConfig>;
+}
+
+/** Una partita finita, per le statistiche. */
+export interface FinishedGame {
+  game: GameInfo;
+  events: MercanteEvent[];
+  /** giocatore → profilo di chi giocava da quel posto. */
+  profiles: Record<string, string>;
+  /** Il mio giocatore, se ho preso posto. */
+  mySeat: string | null;
 }
 
 /** La partita è andata avanti mentre si salvava: si rilegge e si riprova. */
@@ -46,8 +59,13 @@ export interface MercanteStore {
   undo(id: string, keep: number, expected: number): Promise<void>;
   /** Offerte e scambi dal telefono: il giocatore è sempre quello del posto preso. */
   play(id: string, event: PhoneEvent): Promise<void>;
-  claim(id: string, playerId: string): Promise<void>;
+  /** `character`: quello già creato su questo telefono, per chi non ne ha ancora uno nel profilo. */
+  claim(id: string, playerId: string, character?: CharacterConfig | null): Promise<void>;
   release(id: string, playerId: string): Promise<void>;
+  /** Salva il mio personaggio nel profilo: vale anche nella Bestia. */
+  saveCharacter(character: CharacterConfig | null): Promise<void>;
+  /** Tutte le partite finite che vedo. */
+  finished(): Promise<FinishedGame[]>;
   subscribe(id: string | null, onChange: () => void): () => void;
 }
 

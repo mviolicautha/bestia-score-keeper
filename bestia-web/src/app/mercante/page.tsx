@@ -3,13 +3,17 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
+import { ChevronRight, KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
-import { BackLink } from "@/components/nav";
+import { GameSwitch } from "@/components/GameSwitch";
 import { Button, Sheet } from "@/components/Sheet";
-import { ConfirmDialog, type ConfirmRequest } from "@/components/ui";
+import { Avatar, ConfirmDialog, type ConfirmRequest } from "@/components/ui";
+import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
+import { CharacterOverrides } from "@/lib/avatar/overrides";
+import { characterKey, getCharacter } from "@/lib/avatar/store";
 import { normalizeCode } from "@/lib/online";
 import { GAME_CODE_LENGTH } from "@/lib/tvLink";
+import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { DECK_SIZE, MAX_PLAYERS, MIN_PLAYERS, SPLITS, deal, maxHandSize, replay, type Split } from "@/mercante/engine";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import { Card } from "@/mercante/Card";
@@ -40,7 +44,7 @@ export default function MercanteHome() {
   const askDelete = (g: GameInfo) =>
     setConfirm({
       title: "Eliminare la partita?",
-      message: `"${g.title}" verrà eliminata per tutti. Non si può annullare.`,
+      message: `"${g.title}" verrà eliminata per tutti${g.ended ? ", anche dalle statistiche" : ""}. Non si può annullare.`,
       confirmLabel: "Elimina",
       danger: true,
       onConfirm: () => void remove(g.id),
@@ -48,9 +52,9 @@ export default function MercanteHome() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <BackLink fallback="/" />
-      <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Un altro gioco</p>
-      <h1 className="text-2xl font-black leading-tight">Mercante in Fiera</h1>
+      <GameSwitch current="mercante" page="partite" className="mb-5" />
+      <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Mercante in Fiera</p>
+      <h1 className="text-2xl font-black leading-tight">Partite</h1>
       <div aria-hidden className="relative mx-auto mb-8 mt-5 h-44 w-72">
         {FAN.map((card, i) => (
           <span key={card} className="absolute left-1/2 top-3 -ml-12 w-24 origin-[50%_190%]" style={{ transform: `rotate(${(i - 2) * 13}deg)` }}>
@@ -77,11 +81,28 @@ export default function MercanteHome() {
       )}
 
       {games?.length === 0 && <p className="mt-10 text-center text-white/45">Nessuna partita ancora.</p>}
-      <ul className="mt-6 space-y-3">
-        {games?.map((g) => (
-          <GameRow key={g.id} game={g} onDelete={() => askDelete(g)} />
-        ))}
-      </ul>
+      {[
+        { title: "In corso", list: games?.filter((g) => !g.ended) ?? [] },
+        { title: "Finite", list: games?.filter((g) => g.ended) ?? [] },
+      ].map(
+        ({ title, list }) =>
+          list.length > 0 && (
+            <section key={title} aria-label={title} className="mt-7">
+              <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">{title}</h2>
+              <ul className="space-y-2">
+                {list.map((g) => (
+                  <GameRow key={g.id} game={g} onDelete={() => askDelete(g)} />
+                ))}
+              </ul>
+            </section>
+          ),
+      )}
+      {games?.some((g) => g.ended) && (
+        <Link href="/mercante/statistiche" className="mt-3 flex items-center justify-between rounded-2xl bg-night-800 px-4 py-3 text-sm font-semibold ring-1 ring-white/5 hover:bg-night-700">
+          <span>📊 Le tue statistiche del Mercante</span>
+          <ChevronRight size={18} className="text-white/30" />
+        </Link>
+      )}
 
       <p className="mt-10 text-center text-xs text-white/35">
         {online === false && "Le partite sono salvate solo su questo dispositivo: telefoni e TV non si collegano. "}
@@ -101,10 +122,9 @@ export default function MercanteHome() {
 
 function GameRow({ game: g, onDelete }: { game: GameInfo; onDelete: () => void }) {
   return (
-    <li className="relative rounded-3xl bg-night-800 ring-1 ring-white/10">
+    <li className={`relative rounded-2xl bg-night-800 ring-1 ${g.ended ? "ring-white/5" : "ring-gold-400/30"}`}>
       <Link href={g.mine ? `/mercante/${g.id}` : `/mercante/g/${g.code}`} className="block p-4 pr-12">
-        <span className={`text-xs font-semibold uppercase tracking-widest ${g.ended ? "text-white/40" : "text-gain"}`}>{g.ended ? "Finita" : "In corso"}</span>
-        <span className="mt-1 block truncate text-lg font-bold">{g.title}</span>
+        <span className="block truncate text-lg font-bold">{g.title}</span>
         <span className="block truncate text-xs text-white/50">
           {g.mine ? "Conduci tu" : "Le tue carte"} · codice <span className="font-mono">{g.code}</span>
         </span>
@@ -149,12 +169,24 @@ function JoinForm() {
   );
 }
 
+/** La faccina di un giocatore; `look` è quella del mio profilo, se il giocatore sono io. */
+function Faced({ name, seat, look }: { name: string; seat: number; look?: CharacterConfig | null }) {
+  return (
+    <CharacterOverrides value={isEmpty(look) ? {} : { [characterKey(name)]: look! }}>
+      <Avatar name={name} seat={seat} size="sm" />
+    </CharacterOverrides>
+  );
+}
+
 function NewGame() {
   const router = useRouter();
   const defaultTitle = `Mercante del ${new Date().toLocaleDateString("it-IT")}`;
   const [title, setTitle] = useState("");
   const [players, setPlayers] = useState<string[]>(lastPlayers);
   const [name, setName] = useState("");
+  const { account } = useAccount();
+  const myName = tableNameOf(account);
+  const same = (a: string, b: string | null) => a.trim().toLowerCase() === b?.trim().toLowerCase();
   const [entry, setEntry] = useState("5");
   const [hand, setHand] = useState(3);
   const [split, setSplit] = useState<Split>([...SPLITS.equilibrato.split]);
@@ -167,13 +199,13 @@ function NewGame() {
   const handSize = Math.min(hand, maxHand);
   const toSell = DECK_SIZE - handSize * players.length;
 
-  function add() {
-    const n = name.trim();
+  function add(who = name) {
+    const n = who.trim();
     if (!n) return;
     if (players.some((p) => p.toLowerCase() === n.toLowerCase())) return setError(`${n} c'è già`);
     if (players.length >= MAX_PLAYERS) return setError(`Al massimo ${MAX_PLAYERS} giocatori`);
     setPlayers([...players, n]);
-    setName("");
+    if (who === name) setName("");
     setError(null);
   }
 
@@ -184,7 +216,12 @@ function NewGame() {
       const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund });
       replay([event]); // tavolo non valido: lancia prima di salvare
       const store = await getStore();
+      // i personaggi creati qui viaggiano con la partita, così TV e telefoni li vedono subito
+      if (store.online) event.characters = Object.fromEntries(event.players.flatMap((p) => (getCharacter(p.name) ? [[p.id, getCharacter(p.name)!]] : [])));
       const game = await store.create(title.trim() || defaultTitle, event, secret);
+      // chi conduce e gioca prende subito il suo posto: personaggio e statistiche sono i suoi
+      const me = event.players.find((p) => same(p.name, myName));
+      if (store.online && me) await store.claim(game.id, me.id, getCharacter(me.name)).catch(() => null);
       window.localStorage.setItem(LAST_PLAYERS, JSON.stringify(players));
       router.push(`/mercante/${game.id}`);
     } catch (e) {
@@ -218,14 +255,22 @@ function NewGame() {
         </div>
       </form>
       <ul className="mt-2 flex flex-wrap gap-2">
-        {players.map((p) => (
-          <li key={p} className="flex items-center gap-1 rounded-full bg-night-600 py-1 pl-3 pr-1 text-sm font-semibold">
+        {players.map((p, i) => (
+          <li key={p} className="flex items-center gap-2 rounded-full bg-night-600 py-1 pl-1 pr-1 text-sm font-semibold">
+            <Faced name={p} seat={i} look={same(p, myName) ? account?.character : null} />
             {p}
             <button type="button" onClick={() => setPlayers(players.filter((x) => x !== p))} aria-label={`Togli ${p}`} className="rounded-full p-1.5 text-white/50 hover:bg-white/10">
               <X size={14} />
             </button>
           </li>
         ))}
+        {myName && !players.some((p) => same(p, myName)) && (
+          <li>
+            <button type="button" onClick={() => add(myName)} className="flex h-10 items-center gap-1.5 rounded-full border border-dashed border-gold-400/60 px-3 text-sm font-bold text-gold-400">
+              <Plus size={15} /> {myName} (tu)
+            </button>
+          </li>
+        )}
       </ul>
 
       <div className="mt-5 grid grid-cols-2 gap-3">

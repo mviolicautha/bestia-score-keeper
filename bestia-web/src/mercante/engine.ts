@@ -1,4 +1,5 @@
 import { simplifyDebts, type Transfer } from "@/engine/settle";
+import type { CharacterConfig } from "@/lib/avatar/catalog";
 
 /**
  * Motore del Mercante in Fiera. Puro e separato da quello della Bestia (`src/engine`), da cui
@@ -86,6 +87,8 @@ export type MasterEvent =
       /** Il tonto si riprende l'ingresso (dal piatto); altrimenti il suo è un premio simbolico. */
       foolRefund: boolean;
       hands: Record<string, number[]>;
+      /** Personaggi salvati sul dispositivo di chi conduce, per giocatore: valgono finché non arriva il suo profilo. */
+      characters?: Record<string, CharacterConfig>;
     }
   | { type: "sold"; playerId: string; cents: number; cards: number[] }
   /** Nessuno ha offerto: le carte tornano in fondo al mazzo. */
@@ -169,6 +172,8 @@ export interface MercanteState {
   won: Record<string, number>;
   /** Soldi presi (o dati, se negativi) negli scambi tra giocatori. */
   tradeNet: Record<string, number>;
+  /** Scambi conclusi da ognuno. */
+  tradeCount: Record<string, number>;
 }
 
 export class MercanteError extends Error {}
@@ -294,6 +299,7 @@ function start(e: StartedEvent): MercanteState {
     spent: Object.fromEntries(e.players.map((p) => [p.id, e.entryCents])),
     won: Object.fromEntries(e.players.map((p) => [p.id, 0])),
     tradeNet: Object.fromEntries(e.players.map((p) => [p.id, 0])),
+    tradeCount: Object.fromEntries(e.players.map((p) => [p.id, 0])),
   };
 }
 
@@ -405,6 +411,8 @@ export function replay(events: MercanteEvent[]): MercanteState {
         move(t.to, t.playerId, t.take);
         s.tradeNet[t.playerId] -= t.cents;
         s.tradeNet[t.to] += t.cents;
+        s.tradeCount[t.playerId]++;
+        s.tradeCount[t.to]++;
         s.trades = s.trades.filter((x) => x !== t);
         break;
       }

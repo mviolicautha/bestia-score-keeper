@@ -1,6 +1,6 @@
 import { newId } from "@/lib/repository";
 import type { MercanteEvent, PhoneEvent, Secret, StartedEvent } from "./engine";
-import { ConflictError, SeatTakenError, type GameInfo, type MercanteStore, type Snapshot } from "./store";
+import { ConflictError, SeatTakenError, type GameInfo, type FinishedGame, type MercanteStore, type Snapshot } from "./store";
 
 const KEY = "mercante:games";
 const TAB_KEY = "mercante:scheda";
@@ -83,6 +83,7 @@ export class LocalStore implements MercanteStore {
       secret: g.secret,
       seats: Object.keys(g.seats),
       mySeat: Object.keys(g.seats).find((p) => g.seats[p] === tab) ?? null,
+      faces: {}, // qui i personaggi sono già quelli salvati sul dispositivo
     };
   }
 
@@ -120,6 +121,16 @@ export class LocalStore implements MercanteStore {
 
   async release(id: string, playerId: string) {
     this.change(id, (g) => ({ seats: Object.fromEntries(Object.entries(g.seats).filter(([p]) => p !== playerId)) }));
+  }
+
+  async saveCharacter() {
+    /* l'editor l'ha già salvato su questo dispositivo */
+  }
+
+  async finished(): Promise<FinishedGame[]> {
+    return this.read()
+      .filter((g) => g.ended)
+      .map((g) => ({ game: this.info(g), events: g.events, profiles: {}, mySeat: null }));
   }
 
   subscribe(_id: string | null, onChange: () => void) {

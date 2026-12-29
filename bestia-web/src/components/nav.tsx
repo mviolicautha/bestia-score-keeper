@@ -61,10 +61,10 @@ type Tab = "partite" | "compagnie" | "collezione" | "profilo";
 /** La scheda di una pagina; null dove la barra non si mostra (partita, TV, codici…). */
 export function tabOf(path: string | null): Tab | null {
   if (!path) return null;
-  if (path === "/" || path === "/storico") return "partite";
+  if (path === "/" || path === "/storico" || path === "/mercante") return "partite";
   if (path === "/compagnie" || path.startsWith("/compagnie/")) return "compagnie";
   if (["/bustine", "/armadietto", "/obiettivi", "/calendario"].includes(path)) return "collezione";
-  if (path === "/account" || path === "/statistiche") return "profilo";
+  if (["/account", "/statistiche", "/mercante/statistiche"].includes(path)) return "profilo";
   return null;
 }
 

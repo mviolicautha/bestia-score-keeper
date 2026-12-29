@@ -84,8 +84,10 @@ export function labelFor(path: string): string {
   if (path === "/obiettivi") return "Obiettivi";
   if (path === "/calendario") return "Calendario";
   if (path === "/account") return "Profilo";
-  if (path === "/statistiche") return "Statistiche";
+  if (path === "/statistiche" || path === "/mercante/statistiche") return "Statistiche";
+  if (path === "/mercante") return "Mercante";
   if (/^\/(partita|gioca|guarda)\//.test(path)) return "Partita";
+  if (/^\/mercante\/(g\/)?[^/]+$/.test(path) && path !== "/mercante/tv") return "Partita";
   return "Indietro";
 }
 
@@ -102,6 +104,7 @@ const ARIA: Record<string, string> = {
   Calendario: "Torna al calendario",
   Profilo: "Torna al profilo",
   Partita: "Torna alla partita",
+  Mercante: "Torna al Mercante in Fiera",
 };
 
 /** Etichetta per chi usa lo screen reader ("Torna alle partite"). */

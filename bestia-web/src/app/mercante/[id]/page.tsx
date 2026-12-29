@@ -12,6 +12,7 @@ import { Button, Sheet } from "@/components/Sheet";
 import { Avatar, ConfirmDialog, Toast, haptic, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack, CardGrid } from "@/mercante/Card";
+import { Faces } from "@/mercante/Faces";
 import { PRIZE_LABEL, aliveCards, canTrade, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split } from "@/mercante/engine";
 import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, euroText, nameIn, seatIn } from "@/mercante/parts";
 import { SplitPicker } from "@/mercante/SplitPicker";
@@ -60,140 +61,142 @@ export default function MercanteGamePage() {
   };
 
   return (
-    <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
-      <header className="mb-4 flex items-center gap-1">
-        <BackLink fallback="/mercante" variant="icon" />
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{game.title}</h1>
-        <button onClick={() => setSharing(true)} aria-label="TV e telefoni" className="flex items-center gap-1 rounded-full bg-night-600 px-3 py-2 text-sm font-bold hover:bg-night-700">
-          <Tv size={17} />
-          <Smartphone size={15} />
-        </button>
-        <button
-          onClick={() => undoLabel && setConfirm({ title: "Annullare?", message: `Si annulla ${undoLabel}.`, confirmLabel: "Annulla l'azione", onConfirm: () => void run(master.undo()) })}
-          disabled={!undoLabel || busy}
-          aria-label="Annulla l'ultima azione"
-          className="rounded-full p-2.5 text-white/70 hover:bg-white/10 disabled:opacity-25"
-        >
-          <RotateCcw size={20} />
-        </button>
-      </header>
+    <Faces s={s} snap={snap}>
+      <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
+        <header className="mb-4 flex items-center gap-1">
+          <BackLink fallback="/mercante" variant="icon" />
+          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{game.title}</h1>
+          <button onClick={() => setSharing(true)} aria-label="TV e telefoni" className="flex items-center gap-1 rounded-full bg-night-600 px-3 py-2 text-sm font-bold hover:bg-night-700">
+            <Tv size={17} />
+            <Smartphone size={15} />
+          </button>
+          <button
+            onClick={() => undoLabel && setConfirm({ title: "Annullare?", message: `Si annulla ${undoLabel}.`, confirmLabel: "Annulla l'azione", onConfirm: () => void run(master.undo()) })}
+            disabled={!undoLabel || busy}
+            aria-label="Annulla l'ultima azione"
+            className="rounded-full p-2.5 text-white/70 hover:bg-white/10 disabled:opacity-25"
+          >
+            <RotateCcw size={20} />
+          </button>
+        </header>
 
-      <Pot s={s} />
+        <Pot s={s} />
 
-      {s.phase === "asta" && (
-        // la chiave riparte da zero a ogni lotto: nessun compratore o prezzo rimasto da prima
-        <Auction key={s.lot} s={s} busy={busy} onSell={sell} onUnsold={() => void run(master.unsold())} />
-      )}
-      {s.phase === "conta" && <Calling s={s} busy={busy} run={run} master={master} />}
-      {(s.phase === "premi" || s.phase === "fine") && (
-        <section aria-label="Premi" className="rounded-3xl bg-night-800 p-4 ring-1 ring-gold-400/30">
-          <PrizeList s={s} />
-          {s.phase === "premi" && (
-            <Button className="mt-4 w-full" disabled={busy} onClick={() => void run(master.revealPrize())}>
-              Scopri: {nextPrizes(s)
-                .map((p) => PRIZE_LABEL[p].toLowerCase())
-                .join(" e ")}
-            </Button>
-          )}
-        </section>
-      )}
-      {s.phase === "fine" && <Accounts s={s} />}
-
-      {canTrade(s) && (
-        <section aria-label="Scambi" className="mt-8">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Scambi</h2>
-            <button onClick={() => setTrading(true)} className="flex items-center gap-1.5 text-sm font-bold text-gold-400">
-              <ArrowLeftRight size={15} /> Registra uno scambio
-            </button>
-          </div>
-          {s.trades.length === 0 && <p className="text-sm text-white/40">Nessuna proposta aperta.</p>}
-          <ul className="space-y-2">
-            {s.trades.map((t) => (
-              <TradeRow key={t.id} s={s} trade={t}>
-                <Button variant="ghost" className="flex-1 py-2 text-sm" disabled={busy} onClick={() => void run(master.closeTrade(t.id))}>
-                  Rifiutato
-                </Button>
-                <Button className="flex-1 py-2 text-sm" disabled={busy} onClick={() => void run(master.acceptTrade(t.id))}>
-                  {nameIn(s, t.to)} accetta
-                </Button>
-              </TradeRow>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Carte dei giocatori</h2>
-      <ul className="overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
-        {s.players.map((p) => {
-          const alive = aliveCards(s, p.id).length;
-          return (
-            <li key={p.id} className="border-b border-white/5 last:border-0">
-              <button onClick={() => setOpen(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5">
-                <Avatar name={p.name} seat={seatIn(s, p.id)} size="sm" />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold">
-                  <span className="truncate">{p.name}</span>
-                  {snap.seats.includes(p.id) && <Smartphone size={14} className="shrink-0 text-gain" aria-label="collegato dal telefono" />}
-                </span>
-                <span className="text-right text-xs text-white/55">
-                  <span className="block font-bold text-white/85">{s.called.length > 0 ? `${alive} su ${s.hands[p.id].length} in gioco` : countCards(alive)}</span>
-                  speso {formatCents(s.spent[p.id])}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {online && (
-        <Link href={`/mercante/g/${game.code}`} className="mt-3 block text-center text-sm font-semibold text-gold-400">
-          Gioco anch&apos;io: apri le mie carte
-        </Link>
-      )}
-
-      {/* il compratore scopre solo adesso quante carte ha preso */}
-      <Sheet open={sale !== null} onClose={() => setSale(null)} title={sale ? `Aggiudicato a ${nameIn(s, sale.playerId)}!` : ""}>
-        {sale && (
-          <>
-            <p className="text-center text-white/70">
-              {countCards(sale.cards.length)} per <strong className="text-gold-400">{formatCents(sale.cents)}</strong>
-            </p>
-            <div className="mt-4 flex justify-center gap-3">
-              {sale.cards.map((c, i) => (
-                <span key={c} className="w-[30%] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.25}s` }}>
-                  <Card card={c} sizes="160px" />
-                </span>
-              ))}
-            </div>
-            <Button className="mt-6 w-full" onClick={() => setSale(null)}>
-              {s.phase === "asta" ? "Prossimo lotto" : "Vai ai premi"}
-            </Button>
-          </>
+        {s.phase === "asta" && (
+          // la chiave riparte da zero a ogni lotto: nessun compratore o prezzo rimasto da prima
+          <Auction key={s.lot} s={s} busy={busy} onSell={sell} onUnsold={() => void run(master.unsold())} />
         )}
-      </Sheet>
-      <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? `Carte di ${nameIn(s, open)}` : ""}>
-        {open && (
-          <>
-            <CardGrid cards={s.hands[open]} out={s.called} />
-            {snap.seats.includes(open) && (
-              <Button
-                variant="ghost"
-                className="mt-4 w-full text-sm"
-                onClick={() => {
-                  void run(release(open));
-                  setOpen(null);
-                }}
-              >
-                Scollega il suo telefono
+        {s.phase === "conta" && <Calling s={s} busy={busy} run={run} master={master} />}
+        {(s.phase === "premi" || s.phase === "fine") && (
+          <section aria-label="Premi" className="rounded-3xl bg-night-800 p-4 ring-1 ring-gold-400/30">
+            <PrizeList s={s} />
+            {s.phase === "premi" && (
+              <Button className="mt-4 w-full" disabled={busy} onClick={() => void run(master.revealPrize())}>
+                Scopri: {nextPrizes(s)
+                  .map((p) => PRIZE_LABEL[p].toLowerCase())
+                  .join(" e ")}
               </Button>
             )}
-          </>
+          </section>
         )}
-      </Sheet>
-      {trading && <TradeSheet s={s} onSubmit={master.trade} onClose={() => setTrading(false)} />}
-      {sharing && <Share game={game} online={online} onClose={() => setSharing(false)} />}
-      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
-      <Toast toast={toast} onDone={clearToast} />
-    </main>
+        {s.phase === "fine" && <Accounts s={s} />}
+
+        {canTrade(s) && (
+          <section aria-label="Scambi" className="mt-8">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Scambi</h2>
+              <button onClick={() => setTrading(true)} className="flex items-center gap-1.5 text-sm font-bold text-gold-400">
+                <ArrowLeftRight size={15} /> Registra uno scambio
+              </button>
+            </div>
+            {s.trades.length === 0 && <p className="text-sm text-white/40">Nessuna proposta aperta.</p>}
+            <ul className="space-y-2">
+              {s.trades.map((t) => (
+                <TradeRow key={t.id} s={s} trade={t}>
+                  <Button variant="ghost" className="flex-1 py-2 text-sm" disabled={busy} onClick={() => void run(master.closeTrade(t.id))}>
+                    Rifiutato
+                  </Button>
+                  <Button className="flex-1 py-2 text-sm" disabled={busy} onClick={() => void run(master.acceptTrade(t.id))}>
+                    {nameIn(s, t.to)} accetta
+                  </Button>
+                </TradeRow>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Carte dei giocatori</h2>
+        <ul className="overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
+          {s.players.map((p) => {
+            const alive = aliveCards(s, p.id).length;
+            return (
+              <li key={p.id} className="border-b border-white/5 last:border-0">
+                <button onClick={() => setOpen(p.id)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/5">
+                  <Avatar name={p.name} seat={seatIn(s, p.id)} size="sm" />
+                  <span className="flex min-w-0 flex-1 items-center gap-1.5 font-semibold">
+                    <span className="truncate">{p.name}</span>
+                    {snap.seats.includes(p.id) && <Smartphone size={14} className="shrink-0 text-gain" aria-label="collegato dal telefono" />}
+                  </span>
+                  <span className="text-right text-xs text-white/55">
+                    <span className="block font-bold text-white/85">{s.called.length > 0 ? `${alive} su ${s.hands[p.id].length} in gioco` : countCards(alive)}</span>
+                    speso {formatCents(s.spent[p.id])}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {online && (
+          <Link href={`/mercante/g/${game.code}`} className="mt-3 block text-center text-sm font-semibold text-gold-400">
+            Gioco anch&apos;io: apri le mie carte
+          </Link>
+        )}
+
+        {/* il compratore scopre solo adesso quante carte ha preso */}
+        <Sheet open={sale !== null} onClose={() => setSale(null)} title={sale ? `Aggiudicato a ${nameIn(s, sale.playerId)}!` : ""}>
+          {sale && (
+            <>
+              <p className="text-center text-white/70">
+                {countCards(sale.cards.length)} per <strong className="text-gold-400">{formatCents(sale.cents)}</strong>
+              </p>
+              <div className="mt-4 flex justify-center gap-3">
+                {sale.cards.map((c, i) => (
+                  <span key={c} className="w-[30%] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.25}s` }}>
+                    <Card card={c} sizes="160px" />
+                  </span>
+                ))}
+              </div>
+              <Button className="mt-6 w-full" onClick={() => setSale(null)}>
+                {s.phase === "asta" ? "Prossimo lotto" : "Vai ai premi"}
+              </Button>
+            </>
+          )}
+        </Sheet>
+        <Sheet open={open !== null} onClose={() => setOpen(null)} title={open ? `Carte di ${nameIn(s, open)}` : ""}>
+          {open && (
+            <>
+              <CardGrid cards={s.hands[open]} out={s.called} />
+              {snap.seats.includes(open) && (
+                <Button
+                  variant="ghost"
+                  className="mt-4 w-full text-sm"
+                  onClick={() => {
+                    void run(release(open));
+                    setOpen(null);
+                  }}
+                >
+                  Scollega il suo telefono
+                </Button>
+              )}
+            </>
+          )}
+        </Sheet>
+        {trading && <TradeSheet s={s} onSubmit={master.trade} onClose={() => setTrading(false)} />}
+        {sharing && <Share game={game} online={online} onClose={() => setSharing(false)} />}
+        <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+        <Toast toast={toast} onDone={clearToast} />
+      </main>
+    </Faces>
   );
 }
 

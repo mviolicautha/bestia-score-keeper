@@ -22,4 +22,21 @@ describe("partite online", () => {
     await expect(failing({ code: "", message: "TypeError: Failed to fetch" }).undo("g", 1, 2)).rejects.toThrow(/Connessione/);
     await expect(failing({ code: "23505", message: "duplicate key" }).claim("g", "p0")).rejects.toBeInstanceOf(SeatTakenError);
   });
+
+  it("prendendo posto non cambia il personaggio dell'account; lo mette solo a chi non ne ha", async () => {
+    const claimWith = async (saved: object | null) => {
+      const upsert = vi.fn(async () => ({ data: null, error: null }));
+      const sb = {
+        from: () => ({
+          insert: async () => ({ data: null, error: null }),
+          select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { character: saved }, error: null }) }) }),
+          upsert,
+        }),
+      } as unknown as SupabaseClient;
+      await new OnlineStore(sb, async () => "io").claim("g", "p0", { hair: "corti" });
+      return upsert;
+    };
+    expect(await claimWith({ hair: "ricci" })).not.toHaveBeenCalled();
+    expect(await claimWith(null)).toHaveBeenCalledWith(expect.objectContaining({ id: "io", character: { hair: "corti" } }));
+  });
 });

@@ -1,16 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { ArrowLeftRight, LogOut } from "lucide-react";
+import { ArrowLeftRight, LogOut, Shirt } from "lucide-react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { normalizeCode } from "@/lib/online";
 import { BackLink } from "@/components/nav";
 import { Button } from "@/components/Sheet";
 import { Avatar, Toast, haptic, type ToastMessage } from "@/components/ui";
+import { isEmpty } from "@/lib/avatar/catalog";
+import { editorAccess, useCollection } from "@/lib/avatar/collection";
+import { useCharacterFor } from "@/lib/avatar/overrides";
+import { getCharacter, saveCharacter } from "@/lib/avatar/store";
 import { newId } from "@/lib/repository";
+import { tableNameOf, useAccount } from "@/lib/useAccount";
+import { CharacterEditor } from "@/components/CharacterEditor";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardGrid } from "@/mercante/Card";
+import { Faces } from "@/mercante/Faces";
 import { PRIZES, aliveCards, canTrade, ownerOf, type MercanteState } from "@/mercante/engine";
 import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, field, nameIn, seatIn } from "@/mercante/parts";
 import { TradeSheet } from "@/mercante/TradeSheet";
@@ -40,7 +48,9 @@ export default function MercantePlayerPage() {
   const me = m.state.players.some((p) => p.id === m.snap!.mySeat) ? m.snap.mySeat : null;
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
-      {me ? <Player m={m} s={m.state} me={me} run={run} /> : <WhoAreYou m={m} s={m.state} run={run} />}
+      <Faces s={m.state} snap={m.snap}>
+        {me ? <Player m={m} s={m.state} me={me} run={run} /> : <WhoAreYou m={m} s={m.state} run={run} />}
+      </Faces>
       <Toast toast={toast} onDone={clearToast} />
     </main>
   );
@@ -49,6 +59,8 @@ export default function MercantePlayerPage() {
 type Run = (action: Promise<string | null>, done?: string) => Promise<string | null>;
 
 function WhoAreYou({ m, s, run }: { m: MercanteHandle; s: MercanteState; run: Run }) {
+  const { account } = useAccount();
+  const myName = tableNameOf(account)?.toLowerCase();
   return (
     <>
       <p className="mt-6 text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Mercante in Fiera</p>
@@ -57,12 +69,13 @@ function WhoAreYou({ m, s, run }: { m: MercanteHandle; s: MercanteState; run: Ru
       <ul className="space-y-2">
         {s.players.map((p, i) => {
           const taken = m.snap!.seats.includes(p.id);
+          const mine = !taken && p.name.trim().toLowerCase() === myName;
           return (
             <li key={p.id}>
               <button
                 disabled={taken || m.busy}
                 onClick={() => void run(m.claim(p.id))}
-                className="flex w-full items-center gap-3 rounded-2xl bg-night-800 p-3 text-left ring-1 ring-white/10 transition hover:ring-gold-400/50 disabled:opacity-45"
+                className={`flex w-full items-center gap-3 rounded-2xl bg-night-800 p-3 text-left transition hover:ring-gold-400/50 disabled:opacity-45 ${mine ? "ring-2 ring-gold-400" : "ring-1 ring-white/10"}`}
               >
                 <Avatar name={p.name} seat={i} />
                 <span className="min-w-0 flex-1 truncate text-lg font-bold">{p.name}</span>
@@ -72,20 +85,46 @@ function WhoAreYou({ m, s, run }: { m: MercanteHandle; s: MercanteState; run: Ru
           );
         })}
       </ul>
+      {account && !account.username && (
+        <p className="mt-6 text-center text-sm text-white/55">
+          Hai un account?{" "}
+          <Link href={`/account?next=${encodeURIComponent(`/mercante/g/${m.snap!.game.code}`)}`} className="font-bold text-gold-400">
+            Entra prima
+          </Link>
+          : porti il tuo personaggio e la serata va nelle tue statistiche.
+        </p>
+      )}
     </>
   );
 }
 
 function Player({ m, s, me, run }: { m: MercanteHandle; s: MercanteState; me: string; run: Run }) {
   const [trading, setTrading] = useState(false);
+  const [dressing, setDressing] = useState(false);
+  const access = editorAccess(useCollection(), true);
+  const name = nameIn(s, me);
+  const character = useCharacterFor(name);
   const alive = aliveCards(s, me);
   const mine = s.trades.filter((t) => t.to === me || t.playerId === me);
   return (
     <>
       <header className="mb-4 flex items-center gap-2">
         <BackLink fallback="/mercante" variant="icon" />
-        <Avatar name={nameIn(s, me)} seat={seatIn(s, me)} size="sm" />
-        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{nameIn(s, me)}</h1>
+        <button
+          onClick={() => {
+            // si parte dal personaggio che si vede al tavolo, non da quello vecchio di questo telefono
+            if (character && !isEmpty(character)) saveCharacter(name, character);
+            setDressing(true);
+          }}
+          aria-label="Il mio personaggio"
+          className="relative rounded-full"
+        >
+          <Avatar name={name} seat={seatIn(s, me)} />
+          <span className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full bg-night-600 text-white/80 ring-2 ring-night-900">
+            <Shirt size={11} />
+          </span>
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-black">{name}</h1>
         <button onClick={() => void run(m.release(me))} aria-label="Non sono io: cambia giocatore" className="rounded-full p-2.5 text-white/50 hover:bg-white/10">
           <LogOut size={18} />
         </button>
@@ -134,6 +173,15 @@ function Player({ m, s, me, run }: { m: MercanteHandle; s: MercanteState; me: st
         </div>
         <CardGrid cards={s.hands[me]} out={s.called} />
       </section>
+      {dressing && (
+        <CharacterEditor
+          name={name}
+          unlocked={access.unlocked}
+          collect={access.collect}
+          onClose={() => setDressing(false)}
+          onSaved={() => void run(m.saveCharacter(getCharacter(name)))}
+        />
+      )}
       {trading && (
         <TradeSheet
           s={s}

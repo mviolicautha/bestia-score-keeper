@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CharacterConfig } from "@/lib/avatar/catalog";
+import { getCharacter } from "@/lib/avatar/store";
 import { newId } from "@/lib/repository";
 import {
   MercanteError, callsAhead, lotCards, masterMoves, nextPrizeCards, replay, tradeProblem, undoPoint,
@@ -105,6 +107,8 @@ export interface MercanteHandle {
   master: MasterActions;
   play: (e: PhoneEvent) => Promise<string | null>;
   claim: (playerId: string) => Promise<string | null>;
+  /** Il mio personaggio, appena cambiato nell'editor: va nel profilo, quindi su TV e telefoni. */
+  saveCharacter: (character: CharacterConfig | null) => Promise<string | null>;
   release: (playerId: string) => Promise<string | null>;
 }
 
@@ -263,9 +267,16 @@ export function useMercante(id: string | null): MercanteHandle {
     [reload],
   );
   const play = useCallback((e: PhoneEvent) => simple((s) => s.play(id!, e)), [simple, id]);
-  const claim = useCallback((playerId: string) => simple((s) => s.claim(id!, playerId)), [simple, id]);
+  const claim = useCallback(
+    (playerId: string) => {
+      const name = state?.players.find((p) => p.id === playerId)?.name ?? "";
+      return simple((s) => s.claim(id!, playerId, getCharacter(name)));
+    },
+    [simple, id, state],
+  );
+  const saveCharacter = useCallback((c: CharacterConfig | null) => simple((s) => s.saveCharacter(c)), [simple]);
   const release = useCallback((playerId: string) => simple((s) => s.release(id!, playerId)), [simple, id]);
 
   const undoLabel = useMemo(() => (snap ? (undoPoint(snap.events)?.label ?? null) : null), [snap]);
-  return { status, snap, state, online: store?.online ?? false, busy, undoLabel, master, play, claim, release };
+  return { status, snap, state, online: store?.online ?? false, busy, undoLabel, master, play, claim, saveCharacter, release };
 }

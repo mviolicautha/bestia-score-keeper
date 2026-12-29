@@ -27,6 +27,9 @@ export function useAccount() {
   return { account, reload, accounts };
 }
 
+/** Il nome con cui questo account si siede al tavolo; null se non ne ha ancora uno. */
+export const tableNameOf = (a: Account | null | undefined): string | null => a?.displayName?.trim() || a?.username || null;
+
 /**
  * Dopo essere entrati, usciti o aver eliminato l'account si ricarica la pagina: così ogni parte
  * dell'app (partite, tempo reale, posti presi) riparte con l'utente giusto.

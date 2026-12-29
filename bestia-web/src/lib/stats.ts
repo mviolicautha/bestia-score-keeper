@@ -244,6 +244,72 @@ export function pairFlow(balances: Record<PlayerId, number>, from: PlayerId, to:
   return (loss * gain) / totalGain;
 }
 
+/** Una serata ridotta a chi c'era e com'è finita: basta per le rivalità, in qualunque gioco. */
+export interface RivalNight {
+  me: PlayerId;
+  players: { id: PlayerId; name: string; balanceCents: number }[];
+  /** Chi è ogni giocatore fuori da questa partita; chi manca vale per il suo nome. */
+  keyOf: Record<PlayerId, string>;
+}
+
+export const nameKey = (name: string) => `n:${name.trim().toLowerCase()}`;
+
+/** Testa a testa con ogni persona incontrata, da chi ho visto più spesso. */
+export function rivalsOf(nights: RivalNight[]): Rival[] {
+  const rivals = new Map<string, Rival>();
+  for (const { me, players, keyOf } of nights) {
+    const balances = Object.fromEntries(players.map((p) => [p.id, p.balanceCents]));
+    if (balances[me] === undefined) continue;
+    for (const other of players) {
+      if (other.id === me) continue;
+      const key = keyOf[other.id] ?? nameKey(other.name);
+      const r = rivals.get(key) ?? { key, name: other.name, together: 0, ahead: 0, behind: 0, netCents: 0 };
+      r.together++;
+      if (balances[me] > other.balanceCents) r.ahead++;
+      if (balances[me] < other.balanceCents) r.behind++;
+      r.netCents += pairFlow(balances, other.id, me) - pairFlow(balances, me, other.id);
+      rivals.set(key, r);
+    }
+  }
+
+  // chi in qualche partita era solo un nome si unisce alla persona con lo stesso nome, se è una sola
+  const byName = (name: string) => [...rivals.values()].filter((r) => !r.key.startsWith("n:") && r.name.trim().toLowerCase() === name);
+  for (const r of [...rivals.values()]) {
+    if (!r.key.startsWith("n:")) continue;
+    const same = byName(r.key.slice(2));
+    if (same.length !== 1) continue;
+    const t = same[0];
+    t.together += r.together;
+    t.ahead += r.ahead;
+    t.behind += r.behind;
+    t.netCents += r.netCents;
+    rivals.delete(r.key);
+  }
+  return [...rivals.values()]
+    .map((r) => ({ ...r, netCents: Math.round(r.netCents) }))
+    .sort((a, b) => b.together - a.together || Math.abs(b.netCents) - Math.abs(a.netCents) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Serate di fila, dai saldi della più recente alla più vecchia. `streak`: quelle in corso, in
+ * attivo (positivo) o in passivo (negativo); `longestWinStreak`: il record in attivo.
+ */
+export function streaksOf(balances: number[]): { streak: number; longestWinStreak: number } {
+  let longestWinStreak = 0;
+  let run = 0;
+  for (const b of balances) {
+    run = b > 0 ? run + 1 : 0;
+    longestWinStreak = Math.max(longestWinStreak, run);
+  }
+  let streak = 0;
+  for (const b of balances) {
+    const sign = Math.sign(b);
+    if (sign === 0 || (streak !== 0 && sign !== Math.sign(streak))) break;
+    streak += sign;
+  }
+  return { streak, longestWinStreak };
+}
+
 export function careerOf(games: CareerGame[], fmt: (cents: number, signed?: boolean) => string): CareerStats {
   const sorted = [...games].sort((a, b) => Date.parse(b.endedAt) - Date.parse(a.endedAt));
   const s: CareerStats = {
@@ -264,17 +330,8 @@ export function careerOf(games: CareerGame[], fmt: (cents: number, signed?: bool
     rivals: [],
   };
   const counts = new Map<NicknameId, number>();
-  const rivals = new Map<string, Rival>();
-  let streakOpen = true;
-  let run = 0;
-
-  // dalla più vecchia alla più recente per la striscia più lunga
-  for (const g of [...sorted].reverse()) {
-    const mine = g.state.players.find((p) => p.id === g.me);
-    if (!mine) continue;
-    run = mine.balanceCents > 0 ? run + 1 : 0;
-    s.longestWinStreak = Math.max(s.longestWinStreak, run);
-  }
+  const nights: RivalNight[] = [];
+  const balances: number[] = [];
 
   for (const g of sorted) {
     const analysis = analyzeNight(g.state, g.history);
@@ -293,51 +350,18 @@ export function careerOf(games: CareerGame[], fmt: (cents: number, signed?: bool
     s.bestie += me.bestie;
     if (me.soloPotCents > 0 && (!s.richestPot || me.soloPotCents > s.richestPot.cents)) s.richestPot = ref(me.soloPotCents);
 
-    // striscia attuale: si ferma alla prima serata di segno diverso
-    if (streakOpen) {
-      const sign = Math.sign(me.balanceCents);
-      if (sign === 0 || (s.streak !== 0 && sign !== Math.sign(s.streak))) streakOpen = false;
-      else s.streak += sign;
-    }
-
     const nick = nicknamesOf(analysis, fmt)[g.me];
     if (nick) {
       counts.set(nick.id, (counts.get(nick.id) ?? 0) + 1);
       if (!s.lastNickname) s.lastNickname = { ...nick, gameId: g.gameId, endedAt: g.endedAt };
     }
-
-    const balances = Object.fromEntries(analysis.players.map((p) => [p.id, p.balanceCents]));
-    for (const other of analysis.players) {
-      if (other.id === g.me) continue;
-      const key = g.keyOf[other.id] ?? `n:${other.name.trim().toLowerCase()}`;
-      const r = rivals.get(key) ?? { key, name: other.name, together: 0, ahead: 0, behind: 0, netCents: 0 };
-      r.together++;
-      if (me.balanceCents > other.balanceCents) r.ahead++;
-      if (me.balanceCents < other.balanceCents) r.behind++;
-      r.netCents += pairFlow(balances, other.id, g.me) - pairFlow(balances, g.me, other.id);
-      rivals.set(key, r);
-    }
-  }
-
-  // chi in qualche partita era solo un nome si unisce alla persona con lo stesso nome, se è una sola
-  const byName = (name: string) => [...rivals.values()].filter((r) => !r.key.startsWith("n:") && r.name.trim().toLowerCase() === name);
-  for (const r of [...rivals.values()]) {
-    if (!r.key.startsWith("n:")) continue;
-    const same = byName(r.key.slice(2));
-    if (same.length !== 1) continue;
-    const t = same[0];
-    t.together += r.together;
-    t.ahead += r.ahead;
-    t.behind += r.behind;
-    t.netCents += r.netCents;
-    rivals.delete(r.key);
+    nights.push({ me: g.me, players: analysis.players, keyOf: g.keyOf });
+    balances.push(me.balanceCents);
   }
 
   s.nicknameCounts = [...counts.entries()].map(([id, count]) => ({ id, count })).sort((a, b) => b.count - a.count);
-  s.rivals = [...rivals.values()]
-    .map((r) => ({ ...r, netCents: Math.round(r.netCents) }))
-    .sort((a, b) => b.together - a.together || Math.abs(b.netCents) - Math.abs(a.netCents) || a.name.localeCompare(b.name));
-  return s;
+  s.rivals = rivalsOf(nights);
+  return { ...s, ...streaksOf(balances) };
 }
 
 /** Le rivalità da mettere in evidenza: chi mi ha dato di più, a chi ho dato di più, l'avversario più pari. */
