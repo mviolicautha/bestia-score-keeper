@@ -6,7 +6,7 @@ import { formatCents } from "@/engine/money";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "./cards";
 import { Card, CardBack } from "./Card";
-import { PRIZES, PRIZE_LABEL, balanceOf, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
+import { PRIZES, PRIZE_LABEL, balanceOf, nextPrizes, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
 
 /** Pezzi usati sia da chi conduce sia dai telefoni dei giocatori. */
 
@@ -18,9 +18,7 @@ export const cardNames = (cards: number[]) => cards.map((c) => CARDS[c - 1].name
 /** 1250 → "12,50", come lo si scriverebbe a mano. */
 export const euroText = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace(".", ","));
 
-/** Dal primo in giù (si scoprono al contrario). */
-export const PRIZE_ROWS: Prize[] = [...PRIZES].reverse();
-export const prizeMark = (p: Prize) => (p === "tonto" ? "T" : String(PRIZE_ROWS.indexOf(p) + 1));
+export const prizeMark = (p: Prize) => (p === "tonto" ? "T" : String(PRIZES.indexOf(p) + 1));
 export const prizeWorth = (s: MercanteState, p: Prize) => (p === "tonto" && s.amounts.tonto === 0 ? "Simbolico" : formatCents(s.amounts[p]));
 
 export function Pot({ s }: { s: MercanteState }) {
@@ -39,13 +37,13 @@ export function Pot({ s }: { s: MercanteState }) {
 }
 
 export function PrizeList({ s }: { s: MercanteState }) {
-  const next = s.phase === "premi" ? PRIZES[s.prizes.length] : null;
+  const next = nextPrizes(s);
   return (
     <ul className="space-y-2">
-      {PRIZE_ROWS.map((prize) => {
+      {PRIZES.map((prize) => {
         const r = s.prizes.find((x) => x.prize === prize);
         return (
-          <li key={prize} className={`flex items-center gap-4 rounded-2xl p-2 ${prize === next ? "bg-white/5" : ""}`}>
+          <li key={prize} className={`flex items-center gap-4 rounded-2xl p-2 ${next.includes(prize) ? "bg-white/5" : ""}`}>
             <span key={r ? "su" : "giù"} className={`block w-16 shrink-0 ${r ? "animate-pop-in motion-reduce:animate-none" : ""}`}>
               {r ? <Card card={r.card} sizes="64px" /> : <CardBack deck="blu" label={prizeMark(prize)} />}
             </span>

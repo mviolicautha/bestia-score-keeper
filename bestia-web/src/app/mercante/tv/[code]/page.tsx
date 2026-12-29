@@ -4,15 +4,15 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
-import { Gavel, Trophy } from "lucide-react";
+import { Gavel } from "lucide-react";
 import { formatCents } from "@/engine/money";
 import { normalizeCode } from "@/lib/online";
 import { displayHost } from "@/lib/tvLink";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
-import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, ownerOf, type MercanteState } from "@/mercante/engine";
-import { Notice, PRIZE_ROWS, countCards, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
+import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
+import { Notice, countCards, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
 /**
@@ -70,13 +70,13 @@ function Count({ label, value, show }: { label: string; value: number; show: boo
 }
 
 function Prizes({ s }: { s: MercanteState }) {
-  const next = s.phase === "premi" ? PRIZES[s.prizes.length] : null;
+  const next = nextPrizes(s);
   return (
     <ul aria-label="I cinque premi" className="grid grid-cols-5 gap-[1.2vw]">
-      {PRIZE_ROWS.map((p) => {
+      {PRIZES.map((p) => {
         const r = s.prizes.find((x) => x.prize === p);
         return (
-          <li key={p} className={`flex items-center gap-[0.9em] rounded-[1em] p-[0.7em] ring-1 ${r ? "bg-black/45 ring-gold-400" : p === next ? "animate-pulse bg-black/35 ring-gold-400/80 motion-reduce:animate-none" : "bg-black/30 ring-white/10"}`}>
+          <li key={p} className={`flex items-center gap-[0.9em] rounded-[1em] p-[0.7em] ring-1 ${r ? "bg-black/45 ring-gold-400" : next.includes(p) ? "animate-pulse bg-black/35 ring-gold-400/80 motion-reduce:animate-none" : "bg-black/30 ring-white/10"}`}>
             <span key={r ? "su" : "giù"} className={`block w-[11.5vh] shrink-0 ${r ? "animate-pop-in motion-reduce:animate-none" : ""}`}>
               {r ? <Card card={r.card} sizes="12vh" /> : <CardBack deck="blu" label={prizeMark(p)} />}
             </span>
@@ -135,13 +135,22 @@ function Stage({ s }: { s: MercanteState }) {
     );
   }
   if (s.phase === "fine") {
-    const first = s.prizes.at(-1)!;
+    const [first, fool] = (["primo", "tonto"] as const).map((p) => s.prizes.find((r) => r.prize === p)!);
     return (
       <section aria-label="Fine" className={box}>
-        <Trophy className="h-[3em] w-[3em] text-gold-400" />
-        <p className="mt-[0.3em] text-[2.4em] font-black leading-tight">{nameIn(s, first.playerId)}</p>
-        <p className="text-[1.2em] text-white/70">primo premio con {CARDS[first.card - 1].name}</p>
-        <ol className="mt-[2vh] w-full space-y-[0.4em] overflow-hidden text-[1.15em]">
+        {/* le ultime due si girano insieme: qui si capisce chi ha vinto e chi fa il tonto */}
+        <div className="grid w-full grid-cols-2 gap-[1em]">
+          {[first, fool].map((r) => (
+            <div key={r.prize} className="flex min-w-0 flex-col items-center">
+              <p className={`text-[1em] font-bold ${r === first ? "text-gold-400" : "text-white/70"}`}>{PRIZE_LABEL[r.prize]}</p>
+              <span className={`mt-[0.6vh] block w-[12vh] animate-card-settle motion-reduce:animate-none ${r === first ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
+                <Card card={r.card} sizes="12vh" />
+              </span>
+              <p className="mt-[0.8vh] w-full truncate text-[1.5em] font-black leading-tight">{nameIn(s, r.playerId)}</p>
+            </div>
+          ))}
+        </div>
+        <ol className="mt-[1.4vh] w-full space-y-[0.15em] overflow-hidden text-[1.05em]">
           {rankingOf(s).slice(0, 8).map((p) => {
             const b = balanceOf(s, p.id);
             return (
@@ -155,6 +164,24 @@ function Stage({ s }: { s: MercanteState }) {
       </section>
     );
   }
+  const last = cardsLeft(s);
+  if (s.phase === "premi" && last.length === nextPrizes(s).length)
+    return (
+      <section aria-label="Estrazione" className={box}>
+        <h2 className="text-[1.8em] font-black leading-tight">Le ultime due carte</h2>
+        <p className="mt-[0.3em] text-white/70">Una è il primo premio, l&apos;altra è del tonto</p>
+        <div className="mt-[2.4vh] grid w-full grid-cols-2 gap-[1em]">
+          {last.map((c) => (
+            <div key={c} className="flex min-w-0 flex-col items-center">
+              <span className="block w-[17vh] animate-card-settle motion-reduce:animate-none">
+                <Card card={c} sizes="17vh" />
+              </span>
+              <p className="mt-[1.2vh] w-full truncate text-[1.5em] font-black leading-tight">{nameIn(s, ownerOf(s, c))}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    );
   const prize = s.prizes.at(-1);
   const card = prize?.card ?? s.called.at(-1);
   if (card === undefined)

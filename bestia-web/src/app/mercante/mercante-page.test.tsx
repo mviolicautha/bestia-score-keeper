@@ -180,7 +180,7 @@ describe("Mercante in Fiera", () => {
     expect(within(tv.getByRole("list", { name: "Tutte le carte" })).getByRole("img", { name: `${nameOf(out)}, uscita` })).toBeInTheDocument();
 
     await user.click(desk.getByRole("button", { name: "Salta ai premi" }));
-    for (const p of ["premio del tonto", "quarto premio", "terzo premio", "secondo premio", "primo premio"]) await user.click(await desk.findByRole("button", { name: `Scopri: ${p}` }));
+    for (const p of ["quarto premio", "terzo premio", "secondo premio", "primo premio e premio del tonto"]) await user.click(await desk.findByRole("button", { name: `Scopri: ${p}` }));
     expect(await desk.findByRole("region", { name: "Conti finali" })).toBeInTheDocument();
     expect(within(tv.getByRole("list", { name: "I cinque premi" })).getAllByRole("img")).toHaveLength(5);
     expect(state().phase).toBe("fine");

@@ -12,7 +12,7 @@ import { Button, Sheet } from "@/components/Sheet";
 import { Avatar, ConfirmDialog, Toast, haptic, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack, CardGrid } from "@/mercante/Card";
-import { PRIZES, PRIZE_LABEL, aliveCards, canTrade, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split } from "@/mercante/engine";
+import { PRIZE_LABEL, aliveCards, canTrade, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split } from "@/mercante/engine";
 import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, euroText, nameIn, seatIn } from "@/mercante/parts";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import type { GameInfo } from "@/mercante/store";
@@ -90,7 +90,9 @@ export default function MercanteGamePage() {
           <PrizeList s={s} />
           {s.phase === "premi" && (
             <Button className="mt-4 w-full" disabled={busy} onClick={() => void run(master.revealPrize())}>
-              Scopri: {PRIZE_LABEL[PRIZES[s.prizes.length]].toLowerCase()}
+              Scopri: {nextPrizes(s)
+                .map((p) => PRIZE_LABEL[p].toLowerCase())
+                .join(" e ")}
             </Button>
           )}
         </section>

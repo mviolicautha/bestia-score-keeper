@@ -14,9 +14,12 @@ export const DECK_SIZE = 40;
 export const MAX_LOT = 3;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 20;
-/** I premi, nell'ordine in cui si scoprono: dal tonto al primo. */
-export const PRIZES = ["tonto", "quarto", "terzo", "secondo", "primo"] as const;
+/** I premi, dal primo in giù. */
+export const PRIZES = ["primo", "secondo", "terzo", "quarto", "tonto"] as const;
 export type Prize = (typeof PRIZES)[number];
+/** Come si scoprono: le ultime due carte insieme, e una fa il primo e l'altra il tonto. */
+export const REVEALS: readonly (readonly Prize[])[] = [["quarto"], ["terzo"], ["secondo"], ["primo", "tonto"]];
+const REVEAL_ORDER = REVEALS.flat();
 
 export const PRIZE_LABEL: Record<Prize, string> = {
   primo: "Primo premio",
@@ -55,7 +58,7 @@ export interface Secret {
   deck: number[];
   /** Quante carte ha ogni lotto (da 1 a 3): nessuno lo sa finché non è venduto. */
   lots: number[];
-  /** Secondo mazzo, mescolato: le prime 5 sono i premi (come in PRIZES), le altre si girano una a una. */
+  /** Secondo mazzo, mescolato: le prime 5 sono i premi (come in REVEALS), le altre si girano una a una. */
   draw: number[];
 }
 
@@ -92,8 +95,8 @@ export type MasterEvent =
   | { type: "called"; card: number }
   /** Si saltano le carte non vincenti rimaste. */
   | { type: "calls_skipped"; cards: number[] }
-  /** Si scopre il prossimo premio. */
-  | { type: "prize_revealed"; card: number };
+  /** Si scopre il prossimo premio, o gli ultimi due insieme (vedi REVEALS). */
+  | { type: "prize_revealed"; cards: number[] };
 
 /**
  * Azioni che arrivano dai telefoni. Possono incrociarsi (due offerte insieme, uno scambio su una
@@ -228,7 +231,15 @@ export function lotCards(events: MercanteEvent[], secret: Secret): number[] {
 
 /** Le carte non vincenti ancora da girare, in ordine. */
 export const callsAhead = (s: MercanteState, secret: Secret) => secret.draw.slice(PRIZES.length + s.called.length);
-export const nextPrizeCard = (s: MercanteState, secret: Secret) => secret.draw[s.prizes.length];
+/** I premi che si scoprono adesso; nessuno fuori dalla fase dei premi. */
+export const nextPrizes = (s: MercanteState): readonly Prize[] => (s.phase === "premi" ? (REVEALS.find((r) => r[0] === REVEAL_ORDER[s.prizes.length]) ?? []) : []);
+export const nextPrizeCards = (s: MercanteState, secret: Secret) => secret.draw.slice(s.prizes.length, s.prizes.length + nextPrizes(s).length);
+/** Le carte ancora in ballo: né uscite né già premiate. */
+export const cardsLeft = (s: MercanteState) =>
+  Object.values(s.hands)
+    .flat()
+    .filter((c) => !s.called.includes(c) && !s.prizes.some((p) => p.card === c))
+    .sort((a, b) => a - b);
 
 const ROUND = 50;
 
@@ -363,11 +374,15 @@ export function replay(events: MercanteEvent[]): MercanteState {
       }
       case "prize_revealed": {
         if (s.phase !== "premi") throw new MercanteError("Non è il momento dei premi");
-        draw(e.card);
-        const prize = PRIZES[s.prizes.length];
-        const playerId = ownerOf(s, e.card)!;
-        s.prizes.push({ prize, card: e.card, cents: s.amounts[prize], playerId });
-        s.won[playerId] += s.amounts[prize];
+        const prizes = nextPrizes(s);
+        if (!distinctCards(e.cards) || e.cards.length !== prizes.length) throw new MercanteError("Premio non valido");
+        for (const [i, prize] of prizes.entries()) {
+          const card = e.cards[i];
+          draw(card);
+          const playerId = ownerOf(s, card)!;
+          s.prizes.push({ prize, card, cents: s.amounts[prize], playerId });
+          s.won[playerId] += s.amounts[prize];
+        }
         break;
       }
       case "bid":

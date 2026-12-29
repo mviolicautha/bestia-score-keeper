@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "@/lib/repository";
 import {
-  MercanteError, callsAhead, lotCards, masterMoves, nextPrizeCard, replay, tradeProblem, undoPoint,
+  MercanteError, callsAhead, lotCards, masterMoves, nextPrizeCards, replay, tradeProblem, undoPoint,
   type MercanteEvent, type MercanteState, type PhoneEvent, type Sale, type Secret, type Split, type TradeTerms,
 } from "./engine";
 import { ConflictError, SeatTakenError, getStore, type GameInfo, type MercanteStore, type Snapshot } from "./store";
@@ -209,7 +209,7 @@ export function useMercante(id: string | null): MercanteHandle {
       call: (change) =>
         append(({ s, secret }) => [...(change ? [{ type: "split_changed", ...change } as const] : []), { type: "called", card: callsAhead(s, secret)[0] }]),
       skipCalls: () => append(({ s, secret }) => [{ type: "calls_skipped", cards: callsAhead(s, secret) }]),
-      revealPrize: () => append(({ s, secret }) => [{ type: "prize_revealed", card: nextPrizeCard(s, secret) }]),
+      revealPrize: () => append(({ s, secret }) => [{ type: "prize_revealed", cards: nextPrizeCards(s, secret) }]),
       trade: (terms) => {
         const tradeId = newId();
         return append(({ s }) => {

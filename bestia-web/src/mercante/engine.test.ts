@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DECK_SIZE, MercanteError, PRIZES, SPLITS, aliveCards, balanceOf, callsAhead, deal, isValidSplit, lotCards, nextPrizeCard, prizeAmounts, replay,
+  DECK_SIZE, MercanteError, SPLITS, aliveCards, balanceOf, callsAhead, cardsLeft, deal, isValidSplit, lotCards, nextPrizeCards, nextPrizes, prizeAmounts, replay,
   splitNameOf, transfersOf, undoPoint,
   type MercanteEvent, type Secret, type Split,
 } from "./engine";
@@ -51,7 +51,7 @@ class Table {
     return this.add({ type: "calls_skipped", cards: callsAhead(this.s, this.secret) });
   }
   prize() {
-    return this.add({ type: "prize_revealed", card: nextPrizeCard(this.s, this.secret) });
+    return this.add({ type: "prize_revealed", cards: nextPrizeCards(this.s, this.secret) });
   }
 }
 
@@ -234,15 +234,32 @@ describe("premi", () => {
     expect(() => new Table().sellAll().call().add(change)).toThrow(/estrazione è iniziata/);
   });
 
-  it("si scoprono dal tonto al primo, e vince chi ha la carta", () => {
+  it("quarto, terzo, secondo; poi primo e tonto insieme, e vince chi ha la carta", () => {
     const t = new Table().sellAll().skip();
-    for (const [i, prize] of PRIZES.entries()) {
-      const r = t.prize().s.prizes[i];
-      expect(r.prize).toBe(prize);
-      expect(aliveCards(t.s, r.playerId)).toContain(r.card);
+    const steps: string[][] = [];
+    while (t.s.phase === "premi") {
+      const next = nextPrizes(t.s);
+      const before = t.s.prizes.length;
+      t.prize();
+      const shown = t.s.prizes.slice(before);
+      expect(shown.map((r) => r.prize)).toEqual(next);
+      for (const r of shown) expect(aliveCards(t.s, r.playerId)).toContain(r.card);
+      steps.push(shown.map((r) => r.prize));
     }
+    expect(steps).toEqual([["quarto"], ["terzo"], ["secondo"], ["primo", "tonto"]]);
     expect(t.s.phase).toBe("fine");
+    expect(nextPrizes(t.s)).toEqual([]);
     expect(() => t.prize()).toThrow(MercanteError);
+  });
+
+  it("prima dell'ultimo giro restano due carte, e non se ne scopre una sola", () => {
+    const t = new Table().sellAll().skip().prize().prize().prize();
+    expect(cardsLeft(t.s)).toEqual([...nextPrizeCards(t.s, t.secret)].sort((a, b) => a - b));
+    expect(cardsLeft(t.s)).toHaveLength(2);
+    expect(() => t.add({ type: "prize_revealed", cards: [cardsLeft(t.s)[0]] })).toThrow(/non valido/);
+    // annullare l'ultimo giro ricopre tutte e due
+    t.prize();
+    expect(undoPoint(t.events)).toEqual({ keep: t.events.length - 1, label: "il premio scoperto" });
   });
 
   it("la stessa carta non può uscire due volte", () => {
