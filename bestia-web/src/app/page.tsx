@@ -236,6 +236,14 @@ export default function Home() {
 
       {isSupabaseConfigured && <CodeEntry className="mt-3" />}
 
+      <Link href="/mercante" className="mt-3 flex items-center gap-3 rounded-2xl bg-night-800 px-4 py-3 ring-1 ring-white/10 hover:bg-night-700">
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold">Mercante in Fiera</span>
+          <span className="block text-xs text-white/50">L&apos;altro gioco: aste al buio e cinque premi</span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-white/40" />
+      </Link>
+
       {games?.length === 0 && playing.length === 0 && watchable.length === 0 && (
         <p className="mt-10 text-center text-white/45">
           Nessuna partita ancora.

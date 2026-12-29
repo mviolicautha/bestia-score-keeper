@@ -1,0 +1,213 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { route } from "@/test/setup-next";
+import { CARDS } from "@/mercante/cards";
+import { SPLITS, callsAhead, deal, lotCards, replay, type MercanteEvent, type Secret } from "@/mercante/engine";
+import { LocalStore } from "@/mercante/localStore";
+import { setStoreForTests, type GameInfo } from "@/mercante/store";
+import MercanteHome from "./page";
+import MercanteGamePage from "./[id]/page";
+import MercantePlayerPage from "./g/[code]/page";
+import MercanteTvPage from "./tv/[code]/page";
+
+vi.mock("next/navigation", async () => (await import("@/test/setup-next")).navigationMock);
+vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
+vi.mock("next/image", async () => ({ default: (await import("@/test/setup-next")).ImageMock }));
+
+interface Saved extends GameInfo {
+  events: MercanteEvent[];
+  secret: Secret;
+}
+const saved = (): Saved => JSON.parse(window.localStorage.getItem("mercante:games") ?? "[]")[0];
+const state = () => replay(saved().events);
+const user = userEvent.setup();
+const nameOf = (card: number) => CARDS[card - 1].name;
+
+beforeEach(() => {
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  route.pushed = [];
+  setStoreForTests(new LocalStore());
+});
+afterEach(() => {
+  cleanup();
+  setStoreForTests(null);
+});
+
+const players = ["Anna", "Bruno", "Carla"].map((name, i) => ({ id: `p${i}`, name }));
+
+/** Una partita a tre già salvata, con tre carte a testa e 5 € di ingresso. */
+async function newGame() {
+  const { event, secret } = deal({ players, entryCents: 500, handSize: 3, split: [...SPLITS.equilibrato.split], foolRefund: false });
+  const store = new LocalStore();
+  setStoreForTests(store);
+  const game = await store.create("Natale", event, secret);
+  route.id = game.id;
+  route.code = game.code;
+  return { store, game };
+}
+
+/** Tutti i lotti venduti ad Anna per 1 €. */
+async function sellAll(store: LocalStore, id: string) {
+  while (state().phase === "asta") {
+    const { events, secret } = saved();
+    await store.append(id, [{ type: "sold", playerId: "p0", cents: 100, cards: lotCards(events, secret) }], events.length, false);
+  }
+}
+
+/** Banco, telefono e TV nella stessa pagina, ognuno nel suo riquadro. */
+async function openAll() {
+  render(
+    <>
+      <div data-testid="banco">
+        <MercanteGamePage />
+      </div>
+      <div data-testid="telefono">
+        <MercantePlayerPage />
+      </div>
+      <div data-testid="tv">
+        <MercanteTvPage />
+      </div>
+    </>,
+  );
+  await screen.findByText("Tocca il tuo nome", { exact: false });
+  const [desk, phone, tv] = ["banco", "telefono", "tv"].map((id) => within(screen.getByTestId(id)));
+  return { desk, phone, tv };
+}
+
+describe("Mercante in Fiera", () => {
+  it("crea una partita con ingresso, carte iniziali e divisione scelti", async () => {
+    render(<MercanteHome />);
+    await user.click(screen.getByRole("button", { name: /Nuova partita/ }));
+    for (const n of ["Anna", "Bruno", "Carla"]) await user.type(screen.getByLabelText(/^Giocatori/), `${n}{Enter}`);
+    await user.clear(screen.getByLabelText(/Ingresso a testa/));
+    await user.type(screen.getByLabelText(/Ingresso a testa/), "2,50");
+    await user.click(screen.getByRole("button", { name: "Meno carte iniziali" }));
+    await user.click(screen.getByRole("radio", { name: "Aggressivo" }));
+    expect(screen.getByText(/7,50.*nel piatto e 34 carte/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Dai le carte" }));
+
+    await waitFor(() => expect(route.pushed).toEqual([`/mercante/${saved().id}`]));
+    expect(saved().events[0]).toMatchObject({ entryCents: 250, handSize: 2, split: [60, 25, 10, 5], foolRefund: false });
+  });
+
+  it("all'asta non dice quante carte ha il lotto: si scopre dopo averlo venduto", async () => {
+    await newGame();
+    render(<MercanteGamePage />);
+    const auction = await screen.findByRole("region", { name: "Asta" });
+    const lot = lotCards(saved().events, saved().secret);
+    expect(auction).toHaveTextContent("Da 1 a 3 carte");
+    expect(within(auction).queryAllByRole("img")).toHaveLength(0);
+
+    await user.click(screen.getByRole("radio", { name: /Bruno/ }));
+    await user.type(screen.getByLabelText(/Per quanto/), "4");
+    await user.click(screen.getByRole("button", { name: /Aggiudicato a Bruno per 4,00/ }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Aggiudicato a Bruno!" });
+    expect(within(dialog).getAllByRole("img")).toHaveLength(lot.length);
+    expect(screen.getByTestId("piatto")).toHaveTextContent("19,00");
+    await user.click(screen.getByRole("button", { name: "Prossimo lotto" }));
+    expect(screen.getByText("Lotto 2")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Annulla l'ultima azione" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Si annulla la vendita");
+    await user.click(screen.getByRole("button", { name: "Annulla l'azione" }));
+    await waitFor(() => expect(screen.getByTestId("piatto")).toHaveTextContent("15,00"));
+    expect(lotCards(saved().events, saved().secret)).toEqual(lot);
+  });
+
+  it("si offre dal telefono: la TV lo mostra e chi conduce aggiudica con un tocco", async () => {
+    await newGame();
+    const { desk, phone, tv } = await openAll();
+    await user.click(phone.getByRole("button", { name: /Bruno/ }));
+    await phone.findByRole("region", { name: "Le mie carte" });
+    const hand = state().hands.p1;
+    for (const c of hand) expect(phone.getByRole("img", { name: nameOf(c) })).toBeInTheDocument();
+
+    await user.type(phone.getByLabelText(/La tua offerta/), "3");
+    await user.click(phone.getByRole("button", { name: "Offri" }));
+    await phone.findByText("La tua offerta è la più alta");
+    const stage = tv.getByRole("region", { name: "Asta" });
+    expect(stage).toHaveTextContent("3,00");
+    expect(stage).toHaveTextContent("Bruno");
+    expect(state().potCents).toBe(1500);
+
+    const lot = lotCards(saved().events, saved().secret);
+    await user.click(desk.getByRole("button", { name: /Aggiudicato a Bruno per 3,00/ }));
+    await phone.findByText(/Il lotto 1 è tuo/);
+    expect(state().sales[0]).toMatchObject({ playerId: "p1", cents: 300, cards: lot });
+    expect(tv.getByTestId("piatto")).toHaveTextContent("18,00");
+    const board = tv.getByRole("list", { name: "Tutte le carte" });
+    expect(within(board).getAllByRole("img")).toHaveLength(9 + lot.length);
+  });
+
+  it("uno scambio proposto dal telefono si accetta anche a voce, dal banco", async () => {
+    await newGame();
+    const { desk, phone } = await openAll();
+    await user.click(phone.getByRole("button", { name: /Bruno/ }));
+    await user.click(await phone.findByRole("button", { name: "Scambia" }));
+    const [mine, theirs] = [state().hands.p1[0], state().hands.p2[0]];
+    const sheet = within(screen.getByRole("dialog", { name: "Proponi uno scambio" }));
+    await user.click(sheet.getByRole("radio", { name: "Carla" }));
+    await user.click(sheet.getByRole("button", { name: nameOf(mine) }));
+    await user.click(sheet.getByRole("button", { name: nameOf(theirs) }));
+    await user.type(sheet.getByLabelText("Soldi (€)"), "1,50");
+    await user.click(sheet.getByRole("button", { name: "Manda la proposta" }));
+    await phone.findByRole("button", { name: "Ritira la proposta" });
+
+    await user.click(desk.getByRole("button", { name: "Carla accetta" }));
+    await waitFor(() => expect(state().hands.p1).toContain(theirs));
+    expect(state().hands.p2).toContain(mine);
+    expect(state().tradeNet).toEqual({ p0: 0, p1: -150, p2: 150 });
+    expect(state().potCents).toBe(1500);
+  });
+
+  it("finite le carte si rivede la divisione, si gira e si scoprono i cinque premi, anche sulla TV", async () => {
+    const { store, game } = await newGame();
+    await sellAll(store, game.id);
+    const { desk, tv } = await openAll();
+
+    await user.click(desk.getByRole("radio", { name: "Conservativo" }));
+    await user.click(desk.getByRole("button", { name: "Più al quarto" }));
+    const out = callsAhead(state(), saved().secret)[0];
+    await user.click(desk.getByRole("button", { name: "Gira la prima carta" }));
+    expect(await desk.findByText(/Ne mancano 34/)).toBeInTheDocument();
+    expect(state().split).toEqual([26, 26, 23, 25]);
+    expect(within(tv.getByRole("region", { name: "Estrazione" })).getByRole("img", { name: nameOf(out) })).toBeInTheDocument();
+    expect(within(tv.getByRole("list", { name: "Tutte le carte" })).getByRole("img", { name: `${nameOf(out)}, uscita` })).toBeInTheDocument();
+
+    await user.click(desk.getByRole("button", { name: "Salta ai premi" }));
+    for (const p of ["premio del tonto", "quarto premio", "terzo premio", "secondo premio", "primo premio"]) await user.click(await desk.findByRole("button", { name: `Scopri: ${p}` }));
+    expect(await desk.findByRole("region", { name: "Conti finali" })).toBeInTheDocument();
+    expect(within(tv.getByRole("list", { name: "I cinque premi" })).getAllByRole("img")).toHaveLength(5);
+    expect(state().phase).toBe("fine");
+    expect(saved().ended).toBe(true);
+  });
+
+  it("chi conduce non aggiudica alla cieca se intanto è arrivata un'offerta più alta", async () => {
+    const { store, game } = await newGame();
+    render(<MercanteGamePage />);
+    await user.click(await screen.findByRole("radio", { name: /Anna/ }));
+    // un'altra offerta entra nel database, ma lo schermo non l'ha ancora vista
+    const append = store.append.bind(store);
+    vi.spyOn(store, "append").mockImplementationOnce(async (id, events, expected, ended) => {
+      await store.claim(game.id, "p1");
+      await store.play(game.id, { type: "bid", playerId: "p1", lot: 1, cents: 700 });
+      return append(id, events, expected, ended);
+    });
+    await user.click(screen.getByRole("button", { name: /Aggiudicato a Anna/ }));
+    expect(await screen.findByText(/È appena arrivata un'altra offerta/)).toBeInTheDocument();
+    expect(state().sales).toHaveLength(0);
+  });
+
+  it("non tocca le partite di Bestia salvate sul dispositivo", async () => {
+    window.localStorage.setItem("bestia:games", '[{"id":"x"}]');
+    await newGame();
+    render(<MercanteGamePage />);
+    await screen.findByRole("region", { name: "Asta" });
+    expect(window.localStorage.getItem("bestia:games")).toBe('[{"id":"x"}]');
+  });
+});
