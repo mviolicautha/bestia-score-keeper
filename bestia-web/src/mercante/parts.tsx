@@ -7,7 +7,7 @@ import { formatCents } from "@/engine/money";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "./cards";
 import { Card, CardBack, CardZoom } from "./Card";
-import { PRIZES, PRIZE_LABEL, aliveCards, balanceOf, isFaceUp, nextPrizes, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
+import { MAX_LOT, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, isFaceUp, nextPrizes, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
 
 /** Pezzi usati sia da chi conduce sia dai telefoni dei giocatori. */
 
@@ -15,6 +15,8 @@ export const field = "mt-1 w-full rounded-xl bg-night-900 px-4 py-3 outline-none
 export const nameIn = (s: MercanteState, id: string | null) => s.players.find((p) => p.id === id)?.name ?? "";
 export const seatIn = (s: MercanteState, id: string) => s.players.findIndex((p) => p.id === id);
 export const countCards = (n: number) => (n === 1 ? "1 carta" : `${n} carte`);
+/** Quante carte può avere il lotto all'asta: alla fine ne restano meno di tre. */
+export const lotSize = (s: MercanteState) => (s.toSell === 1 ? "L'ultima carta" : s.toSell === 2 ? "1 o 2 carte" : `Da 1 a ${MAX_LOT} carte`);
 /** 1250 → "12,50", come lo si scriverebbe a mano. */
 export const euroText = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace(".", ","));
 

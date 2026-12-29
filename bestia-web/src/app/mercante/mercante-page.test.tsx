@@ -306,6 +306,26 @@ describe("Mercante in Fiera", () => {
     expect(within(screen.getByRole("dialog", { name: "Carte di Bruno" })).getAllByRole("img")).toHaveLength(1);
   });
 
+  it("dallo storico chi conduce torna a un punto qualsiasi; le carte mostrate intanto restano mostrate", async () => {
+    const { store, game } = await newGame();
+    const mine = state().hands.p2[0];
+    for (const [playerId, cents] of [["p0", 100], ["p1", 200], ["p2", 300]] as const)
+      await store.append(game.id, [{ type: "sold", playerId, cents, cards: lotCards(saved().events, saved().secret) }], saved().events.length, false);
+    await store.append(game.id, [{ type: "cards_shown", playerId: "p2", cards: [mine], shown: true }], 4, false);
+    const second = state().sales[1].cards;
+    render(<MercanteGamePage />);
+    await user.click(await screen.findByRole("button", { name: "Storico" }));
+    const list = within(screen.getByRole("dialog", { name: "Storico" }));
+    expect(list.getAllByRole("listitem").map((x) => x.textContent!.match(/Lotto \d a \w+?(?=\d)/)?.[0])).toEqual(["Lotto 3 a Carla", "Lotto 2 a Bruno", "Lotto 1 a Anna"]);
+    await user.click(list.getByRole("button", { name: "Torna a prima di: Lotto 2 a Bruno" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("Si annulla «Lotto 2 a Bruno» e l'azione venuta dopo");
+    await user.click(screen.getByRole("button", { name: "Torna indietro" }));
+    await waitFor(() => expect(state().sales).toHaveLength(1));
+    await waitFor(() => expect(state().shown).toEqual([mine]));
+    expect(lotCards(saved().events, saved().secret)).toEqual(second); // torna all'asta lo stesso lotto
+    expect(await screen.findByText("Lotto 2")).toBeInTheDocument();
+  });
+
   it("chi conduce non aggiudica alla cieca se intanto è arrivata un'offerta più alta", async () => {
     const { store, game } = await newGame();
     render(<MercanteGamePage />);

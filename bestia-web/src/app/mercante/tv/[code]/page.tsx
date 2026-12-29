@@ -13,7 +13,7 @@ import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
-import { Notice, countCards, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
+import { Notice, countCards, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
 /**
@@ -108,21 +108,41 @@ function Prizes({ s }: { s: MercanteState }) {
   );
 }
 
+/** L'ultimo lotto venduto: a chi, per quanto e quante carte erano. */
+function LastSale({ s }: { s: MercanteState }) {
+  const sale = s.sales.at(-1);
+  if (!sale) return null;
+  return (
+    <div className="mt-[2vh] w-full border-t border-white/10 pt-[1.4vh]">
+      <p className="flex items-center justify-center gap-[0.4em] text-white/75">
+        <Gavel className="h-[1.1em] w-[1.1em]" />
+        <strong className="text-white">{nameIn(s, sale.playerId)}</strong> {countCards(sale.cards.length)} per {formatCents(sale.cents)}
+      </p>
+      <span key={sale.lot} className="mt-[1vh] flex justify-center gap-[0.6em]">
+        {sale.cards.map((c, i) => (
+          <span key={c} className="w-[8vh] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.35}s` }}>
+            {isFaceUp(s, c) ? <Card card={c} sizes="8vh" /> : <CardBack deck="rosso" />}
+          </span>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 /** Il centro della scena: una cosa sola, grande. */
 function Stage({ s }: { s: MercanteState }) {
   const box = "flex min-h-0 flex-col items-center justify-center rounded-[1.2em] bg-black/30 p-[1em] text-center ring-1 ring-white/10";
   if (s.phase === "asta") {
     const top = s.bids[0];
-    const sale = s.sales.at(-1);
     return (
       <section aria-label="Asta" className={box}>
         <h2 className="text-[1.9em] font-black leading-none">Lotto {s.lot}</h2>
-        <p className="mt-[0.3em] text-white/65">Da 1 a 3 carte: quante? Si scopre dopo</p>
-        {/* sempre tre dorsi: il disegno non deve far capire quante carte ci sono */}
+        <p className="mt-[0.3em] text-white/65">{lotSize(s)}{s.toSell > 1 && ": quante? Si scopre dopo"}</p>
+        {/* sempre tre dorsi (o quante ne restano): il disegno non deve far capire quante carte ci sono */}
         <span aria-hidden className="relative my-[1.5vh] block h-[19vh] w-[22vh]">
-          {[-14, 0, 14].map((deg, i) => (
+          {[-14, 0, 14].slice(-s.toSell).map((deg, i, all) => (
             <span key={deg} className="absolute left-[5.5vh] top-[0.5vh] w-[11vh] origin-bottom" style={{ transform: `rotate(${deg}deg)` }}>
-              <CardBack deck="rosso" label={i === 2 ? "?" : undefined} />
+              <CardBack deck="rosso" label={i === all.length - 1 ? "?" : undefined} />
             </span>
           ))}
         </span>
@@ -132,21 +152,7 @@ function Stage({ s }: { s: MercanteState }) {
           </p>
           {top && <Who s={s} id={top.playerId} className="mt-[0.4em] text-[1.8em]" />}
         </div>
-        {sale && (
-          <div className="mt-[2vh] w-full border-t border-white/10 pt-[1.4vh]">
-            <p className="flex items-center justify-center gap-[0.4em] text-white/75">
-              <Gavel className="h-[1.1em] w-[1.1em]" />
-              <strong className="text-white">{nameIn(s, sale.playerId)}</strong> {countCards(sale.cards.length)} per {formatCents(sale.cents)}
-            </p>
-            <span key={sale.lot} className="mt-[1vh] flex justify-center gap-[0.6em]">
-              {sale.cards.map((c, i) => (
-                <span key={c} className="w-[8vh] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.35}s` }}>
-                  {isFaceUp(s, c) ? <Card card={c} sizes="8vh" /> : <CardBack deck="rosso" />}
-                </span>
-              ))}
-            </span>
-          </div>
-        )}
+        <LastSale s={s} />
       </section>
     );
   }
@@ -203,11 +209,12 @@ function Stage({ s }: { s: MercanteState }) {
   if (card === undefined)
     return (
       <section aria-label="Estrazione" className={box}>
-        <h2 className="text-[2.2em] font-black leading-tight">Asta finita!</h2>
-        <p className="mt-[0.5em] text-[1.2em] text-white/70">Adesso si girano le carte: quelle che escono non vincono.</p>
-        <span className="mt-[3vh] block w-[20vh]">
+        <h2 className="text-[2em] font-black leading-tight">Asta finita!</h2>
+        <p className="mt-[0.3em] text-[1.05em] text-white/70">Adesso si girano le carte: quelle che escono non vincono.</p>
+        <span className="mt-[1.8vh] block w-[12vh]">
           <CardBack deck="blu" />
         </span>
+        <LastSale s={s} />
       </section>
     );
   return (

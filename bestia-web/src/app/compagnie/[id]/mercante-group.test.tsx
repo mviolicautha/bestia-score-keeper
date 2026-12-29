@@ -51,11 +51,11 @@ it("dalla compagnia si crea una partita di Mercante con i suoi membri", async ()
   window.history.replaceState(null, "", "/mercante?compagnia=c1");
   render(<MercanteHome />);
   await user.click(await screen.findByRole("button", { name: "Aggiungi Bruno" }));
-  await user.click(screen.getByRole("button", { name: "Anna (tu)" })); // il nome nella compagnia, non quello dell'account
+  expect(screen.getByRole("button", { name: "Togli Anna" })).toBeInTheDocument(); // io, con il nome della compagnia e non quello dell'account
   await user.type(screen.getByLabelText(/^Giocatori/), "Zio{Enter}");
   await user.click(screen.getByRole("button", { name: "Dai le carte" }));
   await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
-  expect((create.mock.calls[0] as unknown[])[3]).toEqual({ groupId: "c1", members: { p0: "m2", p1: "m1" } });
+  expect((create.mock.calls[0] as unknown[])[3]).toEqual({ groupId: "c1", members: { p0: "m1", p1: "m2" } });
   expect(claim).not.toHaveBeenCalled();
 });
 

@@ -213,7 +213,10 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
   const router = useRouter();
   const defaultTitle = `Mercante del ${new Date().toLocaleDateString("it-IT")}`;
   const [title, setTitle] = useState("");
-  const [players, setPlayers] = useState<string[]>(lastPlayers);
+  /** Gli altri, più chi conduce se non ha un account (e quindi non sappiamo chi è). */
+  const [others, setPlayers] = useState<string[]>(lastPlayers);
+  /** Chi conduce gioca sempre, a meno che non si tolga. */
+  const [leftOut, setLeftOut] = useState(false);
   const [name, setName] = useState("");
   const { account } = useAccount();
   const same = (a: string, b: string | null | undefined) => a.trim().toLowerCase() === b?.trim().toLowerCase();
@@ -236,6 +239,7 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
   const group = detail?.id === groupId ? detail : null;
   // nella compagnia ognuno ha il nome che usa lì, che può non essere quello dell'account
   const myName = group?.me?.name ?? tableNameOf(account);
+  const players = myName && !leftOut && !others.some((p) => same(p, myName)) && others.length < MAX_PLAYERS ? [myName, ...others] : others;
   const memberOf = (n: string) => group?.members.find((m) => same(n, m.name));
   const lookOf = (n: string) => memberOf(n)?.character ?? (same(n, myName) ? account?.character : null);
   const [entry, setEntry] = useState("5");
@@ -254,7 +258,8 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
     if (!n) return;
     if (players.some((p) => p.toLowerCase() === n.toLowerCase())) return setError(`${n} c'è già`);
     if (players.length >= MAX_PLAYERS) return setError(`Al massimo ${MAX_PLAYERS} giocatori`);
-    setPlayers([...players, n]);
+    if (same(n, myName)) setLeftOut(false);
+    else setPlayers([...others, n]);
     if (who === name) setName("");
     setError(null);
   }
@@ -280,7 +285,7 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
       // (nella compagnia ci pensa già il database, per tutti i membri con un account)
       const me = event.players.find((p) => same(p.name, myName));
       if (store.online && me && !members[me.id]) await store.claim(game.id, me.id, getCharacter(me.name)).catch(() => null);
-      window.localStorage.setItem(LAST_PLAYERS, JSON.stringify(players));
+      window.localStorage.setItem(LAST_PLAYERS, JSON.stringify(others.filter((p) => !same(p, myName))));
       router.push(`/mercante/${game.id}`);
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Salvataggio non riuscito");
@@ -334,7 +339,10 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
           <li key={p} className="flex items-center gap-2 rounded-full bg-night-600 py-1 pl-1 pr-1 text-sm font-semibold">
             <Faced name={p} seat={i} look={lookOf(p)} />
             {p}
-            <button type="button" onClick={() => setPlayers(players.filter((x) => x !== p))} aria-label={`Togli ${p}`} className="rounded-full p-1.5 text-white/50 hover:bg-white/10">
+            <button type="button" onClick={() => {
+                if (same(p, myName)) setLeftOut(true);
+                setPlayers(others.filter((x) => x !== p));
+              }} aria-label={`Togli ${p}`} className="rounded-full p-1.5 text-white/50 hover:bg-white/10">
               <X size={14} />
             </button>
           </li>
@@ -398,7 +406,8 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
           {error}
         </p>
       )}
-      <Button className="mt-6 w-full" disabled={players.length < MIN_PLAYERS || saving || (!!groupId && !group)} onClick={() => void create()}>
+      {/* si aspetta di sapere chi sono: altrimenti chi conduce resterebbe fuori */}
+      <Button className="mt-6 w-full" disabled={players.length < MIN_PLAYERS || saving || account === undefined || (!!groupId && !group)} onClick={() => void create()}>
         {players.length < MIN_PLAYERS ? `Servono almeno ${MIN_PLAYERS} giocatori` : "Dai le carte"}
       </Button>
     </>

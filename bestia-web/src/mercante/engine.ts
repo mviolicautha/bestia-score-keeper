@@ -1,5 +1,7 @@
+import { formatCents } from "@/engine/money";
 import { simplifyDebts, type Transfer } from "@/engine/settle";
 import type { CharacterConfig } from "@/lib/avatar/catalog";
+import { CARDS } from "./cards";
 
 /**
  * Motore del Mercante in Fiera. Puro e separato da quello della Bestia (`src/engine`), da cui
@@ -322,8 +324,11 @@ export function tradeProblem(s: MercanteState, t: TradeTerms): string | null {
   return null;
 }
 
-/** Rigioca gli eventi. Lancia MercanteError alla prima azione di chi conduce non valida. */
-export function replay(events: MercanteEvent[]): MercanteState {
+/**
+ * Rigioca gli eventi. Lancia MercanteError alla prima azione di chi conduce non valida. `onStep` vede
+ * la partita dopo ogni evento (è sempre lo stesso oggetto, che poi cambia).
+ */
+export function replay(events: MercanteEvent[], onStep?: (s: MercanteState, index: number) => void): MercanteState {
   const first = events[0];
   if (first?.type !== "started") throw new MercanteError("Partita non iniziata");
   const s = start(first);
@@ -342,8 +347,9 @@ export function replay(events: MercanteEvent[]): MercanteState {
     if (!ownerOf(s, card) || s.called.includes(card) || s.prizes.some((p) => p.card === card)) throw new MercanteError("Questa carta è già uscita");
   };
   refresh();
+  onStep?.(s, 0);
 
-  for (const e of events.slice(1)) {
+  for (const [i, e] of events.slice(1).entries()) {
     switch (e.type) {
       case "started":
         throw new MercanteError("Partita già iniziata");
@@ -434,6 +440,7 @@ export function replay(events: MercanteEvent[]): MercanteState {
       }
     }
     refresh();
+    onStep?.(s, i + 1);
   }
   return s;
 }
@@ -452,21 +459,67 @@ const UNDO_LABEL: Partial<Record<MercanteEvent["type"], string>> = {
   trade_accepted: "lo scambio",
 };
 
+/** Una riga dello storico: cosa è successo e fin dove tenere gli eventi per tornare a prima. */
+export interface HistoryEntry {
+  keep: number;
+  /** "Si annulla …" */
+  label: string;
+  text: string;
+  detail: string;
+}
+
 /**
- * Cosa toglie "annulla": l'ultima cosa che ha cambiato la partita (le offerte arrivate dopo se ne
- * vanno con lei). `keep` è quanti eventi restano.
+ * Tutto quello che ha cambiato la partita, dal primo fatto all'ultimo. Lo legge chi conduce, che
+ * gioca: di vendite e scambi dice quante carte sono, non quali.
  */
-export function undoPoint(events: MercanteEvent[]): { keep: number; label: string } | null {
-  for (let i = events.length - 1; i > 0; i--) {
+export function historyOf(events: MercanteEvent[]): HistoryEntry[] {
+  const out: HistoryEntry[] = [];
+  const count = (n: number) => (n === 1 ? "1 carta" : `${n} carte`);
+  let lot: number | null = null;
+  let open: Trade[] = [];
+  let deals = 0;
+  replay(events, (s, i) => {
     const e = events[i];
+    const name = (id: string | null) => s.players.find((p) => p.id === id)?.name ?? "";
     const label = UNDO_LABEL[e.type];
-    if (!label) continue;
-    const before = events[i - 1];
-    // uno scambio registrato da chi conduce è proposta + accettazione: via tutte e due
-    const pair = e.type === "trade_accepted" && before.type === "trade_offered" && before.id === e.id;
-    return { keep: pair ? i - 1 : i, label };
-  }
-  return null;
+    const add = (text: string, detail = "", keep = i) => out.push({ keep, label: label!, text, detail });
+    const done = Object.values(s.tradeCount).reduce((a, b) => a + b, 0);
+    if (e.type === "sold") add(`Lotto ${lot} a ${name(e.playerId)}`, `${count(e.cards.length)} per ${formatCents(e.cents)}`);
+    else if (e.type === "unsold") add(`Lotto ${lot} rimesso nel mazzo`, "Nessuno ha offerto");
+    else if (e.type === "split_changed") add("Premi cambiati", `${e.split.join(" · ")} %${e.foolRefund ? ", il tonto riprende l'ingresso" : ""}`);
+    else if (e.type === "called") add(`Uscita: ${CARDS[e.card - 1].name}`, `Era di ${name(ownerOf(s, e.card))}`);
+    else if (e.type === "calls_skipped") add("Saltati ai premi", `${count(e.cards.length)} girate insieme`);
+    else if (e.type === "prize_revealed")
+      add(
+        s.prizes
+          .slice(-e.cards.length)
+          .map((r) => PRIZE_LABEL[r.prize])
+          .join(" e "),
+        s.prizes
+          .slice(-e.cards.length)
+          .map((r) => `${name(r.playerId)} con ${CARDS[r.card - 1].name}`)
+          .join(", "),
+      );
+    else if (e.type === "trade_accepted" && done > deals) {
+      // le accettazioni arrivate tardi non hanno cambiato niente: non sono nello storico
+      const t = open.find((x) => x.id === e.id)!;
+      const side = (cards: number[], cents: number) => [cards.length > 0 ? count(cards.length) : "", cents > 0 ? formatCents(cents) : ""].filter(Boolean).join(" e ") || "niente";
+      const before = events[i - 1];
+      // uno scambio registrato da chi conduce è proposta + accettazione: via tutte e due
+      const pair = before.type === "trade_offered" && before.id === e.id;
+      add(`Scambio tra ${name(t.playerId)} e ${name(t.to)}`, `${side(t.give, t.cents)} per ${side(t.take, -t.cents)}`, pair ? i - 1 : i);
+    }
+    lot = s.lot;
+    open = [...s.trades];
+    deals = done;
+  });
+  return out;
+}
+
+/** Cosa toglie "annulla": l'ultima cosa dello storico (le offerte arrivate dopo se ne vanno con lei). */
+export function undoPoint(events: MercanteEvent[]): { keep: number; label: string } | null {
+  const last = events.length > 0 ? historyOf(events).at(-1) : undefined;
+  return last ? { keep: last.keep, label: last.label } : null;
 }
 
 /** Di chi è una carta; null se è ancora da vendere. */

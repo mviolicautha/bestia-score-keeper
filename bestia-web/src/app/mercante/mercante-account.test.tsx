@@ -50,7 +50,7 @@ async function table(faces: Record<string, object> = {}) {
   return store;
 }
 
-it("chi ha un account si aggiunge con un tocco, prende il posto e porta i personaggi", async () => {
+it("chi ha un account è già tra i giocatori, prende il posto e porta i personaggi", async () => {
   const claimed: string[] = [];
   const local = new LocalStore();
   const online = Object.assign(Object.create(local) as MercanteStore, { online: true, claim: async (_: string, p: string) => void claimed.push(p) });
@@ -59,13 +59,16 @@ it("chi ha un account si aggiunge con un tocco, prende il posto e porta i person
   render(<MercanteHome />);
   await user.click(screen.getByRole("button", { name: /Nuova partita/ }));
   await user.type(screen.getByLabelText(/^Giocatori/), "Bruno{Enter}");
+  // chi conduce gioca: c'è già, ma si può togliere e rimettere
+  await user.click(await screen.findByRole("button", { name: "Togli Anna" }));
   await user.click(screen.getByRole("button", { name: "Anna (tu)" }));
   expect(screen.queryByRole("button", { name: "Anna (tu)" })).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Togli Anna" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Dai le carte" }));
   await vi.waitFor(() => expect(route.pushed).toHaveLength(1));
-  expect(claimed).toEqual(["p1"]);
+  expect(claimed).toEqual(["p0"]);
   const [start] = JSON.parse(window.localStorage.getItem("mercante:games")!)[0].events;
-  expect(start.characters).toEqual({ p0: { hair } });
+  expect(start.characters).toEqual({ p1: { hair } });
   expect(replay([start]).phase).toBe("asta");
 });
 

@@ -20,7 +20,7 @@ import { CARDS } from "@/mercante/cards";
 import { Card, CardGrid } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { PRIZES, aliveCards, canTrade, ownerOf, type MercanteState } from "@/mercante/engine";
-import { Accounts, Notice, Pot, OthersCards, PrizeList, TradeRow, countCards, field, nameIn, seatIn } from "@/mercante/parts";
+import { Accounts, Notice, Pot, OthersCards, PrizeList, TradeRow, countCards, field, lotSize, nameIn, seatIn } from "@/mercante/parts";
 import { TradeSheet } from "@/mercante/TradeSheet";
 import { useMercante, useMercanteCode, type MercanteHandle } from "@/mercante/useMercante";
 
@@ -222,7 +222,7 @@ function Bidding({ s, me, busy, onBid }: { s: MercanteState; me: string; busy: b
         <h2 className="text-xl font-black">Lotto {s.lot}</h2>
         <p className="text-xs text-white/50">{s.toSell === 1 ? "1 carta" : `${s.toSell} carte`} da vendere</p>
       </div>
-      <p className="text-sm text-white/60">Da 1 a 3 carte: quante sono si scopre dopo.</p>
+      <p className="text-sm text-white/60">{lotSize(s)}{s.toSell > 1 && ": quante sono si scopre dopo"}.</p>
       <div className="my-4 text-center" aria-live="polite">
         <p className="tabular text-4xl font-black text-gold-400">{top ? formatCents(top.cents) : "—"}</p>
         <p className={`mt-1 font-bold ${high ? "text-gain" : "text-white/70"}`}>{high ? "La tua offerta è la più alta" : top ? `Offre ${nameIn(s, top.playerId)}` : "Ancora nessuna offerta"}</p>
@@ -252,7 +252,13 @@ function Bidding({ s, me, busy, onBid }: { s: MercanteState; me: string; busy: b
 
 /** L'ultima cosa successa sulla TV, detta dal punto di vista di chi ha in mano il telefono. */
 function LastNews({ s, me }: { s: MercanteState; me: string }) {
-  if (s.phase === "conta" && s.called.length === 0) return <Box>Asta finita. Tra poco si girano le carte: quelle che escono non vincono.</Box>;
+  if (s.phase === "conta" && s.called.length === 0)
+    return (
+      <>
+        <LastSale s={s} me={me} />
+        <Box>Asta finita. Tra poco si girano le carte: quelle che escono non vincono.</Box>
+      </>
+    );
   if (s.phase === "conta") {
     const last = s.called.at(-1)!;
     const owner = ownerOf(s, last);
@@ -273,7 +279,11 @@ function LastNews({ s, me }: { s: MercanteState; me: string }) {
       </Box>
     );
   }
-  const sale = s.phase === "asta" ? s.sales.at(-1) : undefined;
+  return s.phase === "asta" ? <LastSale s={s} me={me} /> : null;
+}
+
+function LastSale({ s, me }: { s: MercanteState; me: string }) {
+  const sale = s.sales.at(-1);
   if (!sale) return null;
   if (sale.playerId !== me)
     return (

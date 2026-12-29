@@ -5,8 +5,8 @@ import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { getCharacter } from "@/lib/avatar/store";
 import { newId } from "@/lib/repository";
 import {
-  MercanteError, callsAhead, lotCards, masterMoves, nextPrizeCards, replay, tradeProblem, undoPoint,
-  type MercanteEvent, type MercanteState, type PhoneEvent, type Sale, type Secret, type Split, type TradeTerms,
+  MercanteError, callsAhead, historyOf, lotCards, masterMoves, nextPrizeCards, replay, tradeProblem, undoPoint,
+  type HistoryEntry, type MercanteEvent, type MercanteState, type PhoneEvent, type Sale, type Secret, type Split, type TradeTerms,
 } from "./engine";
 import { ConflictError, SeatTakenError, getStore, type GameInfo, type MercanteStore, type Snapshot } from "./store";
 
@@ -94,7 +94,8 @@ export interface MasterActions {
   closeTrade: (id: string) => Promise<string | null>;
   /** Mostra o ricopre le carte di chi non ha un telefono. */
   show: (playerId: string, cards: number[], shown: boolean) => Promise<string | null>;
-  undo: () => Promise<string | null>;
+  /** Annulla l'ultima cosa fatta o, con `keep`, torna a quel punto dello storico. */
+  undo: (keep?: number) => Promise<string | null>;
 }
 
 export interface MercanteHandle {
@@ -106,6 +107,8 @@ export interface MercanteHandle {
   busy: boolean;
   /** Cosa toglierebbe "annulla"; null se non c'è niente. */
   undoLabel: string | null;
+  /** Tutto quello che è successo, dal primo fatto all'ultimo. */
+  history: HistoryEntry[];
   master: MasterActions;
   play: (e: PhoneEvent) => Promise<string | null>;
   claim: (playerId: string) => Promise<string | null>;
@@ -239,13 +242,18 @@ export function useMercante(id: string | null): MercanteHandle {
           return t ? [{ type: "trade_closed", id: tradeId, playerId: t.playerId }] : [];
         }),
       show: (playerId, cards, shown) => append(() => [{ type: "cards_shown", playerId, cards, shown }]),
-      undo: () => {
-        const shown = undoPoint(latest.current?.events ?? [])?.keep;
+      undo: (keep) => {
+        const seen = undoPoint(latest.current?.events ?? [])?.keep;
         return write(async ({ events }) => {
           const point = undoPoint(events);
           if (!point) return;
-          if (point.keep !== shown) throw new MercanteError("È appena arrivato altro: guarda prima di annullare");
-          await (await getStore()).undo(id!, point.keep, events.length);
+          if (point.keep !== seen) throw new MercanteError("È appena arrivato altro: guarda prima di annullare");
+          const store = await getStore();
+          const to = keep ?? point.keep;
+          await store.undo(id!, to, events.length);
+          // le carte mostrate o ricoperte nel frattempo restano come le ha volute chi le ha
+          const shown = events.slice(to).filter((e) => e.type === "cards_shown");
+          if (shown.length > 0) await store.append(id!, shown, to, false).catch(() => null);
         });
       },
     }),
@@ -280,6 +288,8 @@ export function useMercante(id: string | null): MercanteHandle {
   const saveCharacter = useCallback((c: CharacterConfig | null) => simple((s) => s.saveCharacter(c)), [simple]);
   const release = useCallback((playerId: string) => simple((s) => s.release(id!, playerId)), [simple, id]);
 
-  const undoLabel = useMemo(() => (snap ? (undoPoint(snap.events)?.label ?? null) : null), [snap]);
-  return { status, snap, state, online: store?.online ?? false, busy, undoLabel, master, play, claim, saveCharacter, release };
+  const events = snap?.events;
+  const history = useMemo(() => (events && state ? historyOf(events) : []), [events, state]);
+  const undoLabel = history.at(-1)?.label ?? null;
+  return { status, snap, state, online: store?.online ?? false, busy, undoLabel, history, master, play, claim, saveCharacter, release };
 }

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { CARDS } from "./cards";
 import {
   DECK_SIZE, MercanteError, SPLITS, aliveCards, balanceOf, callsAhead, canSee, cardsLeft, deal, isValidSplit, lotCards, nextPrizeCards, nextPrizes, prizeAmounts, replay,
-  splitNameOf, transfersOf, undoPoint,
+  splitNameOf, transfersOf, undoPoint, historyOf,
   type MercanteEvent, type Secret, type Split,
 } from "./engine";
 
@@ -225,6 +226,29 @@ describe("annulla", () => {
     t.add({ type: "trade_offered", id: "a", playerId: "p0", to: "p1", give: [t.s.hands.p0[0]], take: [], cents: 0 }, { type: "trade_accepted", id: "a", playerId: "p1" });
     expect(undoPoint(t.events)).toEqual({ keep: 1, label: "lo scambio" });
     expect(undoPoint(t.events.slice(0, 1))).toBeNull();
+  });
+
+  it("lo storico dice tutto senza svelare le carte coperte, e da ogni riga si torna a prima", () => {
+    const t = new Table();
+    const card = t.s.hands.p0[0];
+    t.sell("p1", 250).add({ type: "bid", playerId: "p2", lot: 2, cents: 100 }, { type: "unsold" });
+    t.add({ type: "trade_offered", id: "a", playerId: "p0", to: "p1", give: [card], take: [], cents: -150 }, { type: "bid", playerId: "p2", lot: 3, cents: 100 }, { type: "trade_accepted", id: "a", playerId: "p1" });
+    t.add({ type: "trade_accepted", id: "a", playerId: "p1" }); // un secondo tocco: non è successo niente
+    const [a, b] = t.s.players.map((p) => p.name);
+    const n = t.s.sales[0].cards.length;
+    const rows = historyOf(t.events);
+    expect(rows.map((h) => h.text)).toEqual([`Lotto 1 a ${b}`, "Lotto 2 rimesso nel mazzo", `Scambio tra ${a} e ${b}`]);
+    expect(rows[0].detail.replace(/\s/g, " ")).toBe(`${n === 1 ? "1 carta" : `${n} carte`} per 2,50 €`);
+    expect(rows[2].detail.replace(/\s/g, " ")).toBe("1 carta per 1,50 €");
+    expect(JSON.stringify(rows)).not.toContain(CARDS[card - 1].name);
+    expect(replay(t.events.slice(0, rows[2].keep)).trades).toHaveLength(1); // la proposta torna aperta
+    expect(replay(t.events.slice(0, rows[0].keep)).sales).toEqual([]);
+
+    const end = new Table().sellAll().call().skip();
+    while (end.s.phase !== "fine") end.prize();
+    const all = historyOf(end.events);
+    expect(all.at(-1)!.text).toBe("Primo premio e Premio del tonto");
+    for (const h of all) expect(() => replay(end.events.slice(0, h.keep))).not.toThrow();
   });
 });
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
-import { ArrowLeftRight, Gavel, RotateCcw, Smartphone, Tv } from "lucide-react";
+import { ArrowLeftRight, Gavel, History, RotateCcw, Smartphone, Tv } from "lucide-react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { displayHost } from "@/lib/tvLink";
 import { InviteSheet } from "@/components/InviteSheet";
@@ -13,8 +13,8 @@ import { Avatar, ConfirmDialog, Toast, haptic, type ConfirmRequest, type ToastMe
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack, CardGrid } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
-import { PRIZE_LABEL, aliveCards, canTrade, isFaceUp, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split } from "@/mercante/engine";
-import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, euroText, nameIn, seatIn } from "@/mercante/parts";
+import { PRIZE_LABEL, aliveCards, canTrade, isFaceUp, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split, type Trade } from "@/mercante/engine";
+import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, euroText, lotSize, nameIn, seatIn } from "@/mercante/parts";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import type { GameInfo } from "@/mercante/store";
 import { TradeSheet } from "@/mercante/TradeSheet";
@@ -29,12 +29,14 @@ type Run = (action: Promise<string | null>) => Promise<boolean>;
  */
 export default function MercanteGamePage() {
   const { id } = useParams<{ id: string }>();
-  const { status, snap, state: s, online, busy, undoLabel, master, release, claim, play } = useMercante(id);
+  const { status, snap, state: s, online, busy, undoLabel, history, master, release, claim, play } = useMercante(id);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [sale, setSale] = useState<Sale | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   /** Il giocatore senza telefono a cui è stato passato questo. */
   const [passed, setPassed] = useState<string | null>(null);
+  const [reading, setReading] = useState<string | null>(null);
+  const [past, setPast] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [trading, setTrading] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -66,6 +68,8 @@ export default function MercanteGamePage() {
     setSale(done);
   };
 
+  /** La proposta che sta guardando chi la riceve, se non ha un telefono. */
+  const hiddenIn = (t: Trade) => !snap.seats.includes(t.to) && me !== t.playerId && reading !== t.id && t.give.some((c) => !isFaceUp(s, c));
   const closeSale = () => {
     setSale(null);
     setPassed(null);
@@ -77,10 +81,13 @@ export default function MercanteGamePage() {
       <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
         <header className="mb-4 flex items-center gap-1">
           <BackLink fallback="/mercante" variant="icon" />
-          <h1 className="min-w-0 flex-1 truncate text-lg font-black">{game.title}</h1>
+          <h1 className="line-clamp-2 min-w-0 flex-1 font-black leading-tight">{game.title}</h1>
           <button onClick={() => setSharing(true)} aria-label="TV e telefoni" className="flex items-center gap-1 rounded-full bg-night-600 px-3 py-2 text-sm font-bold hover:bg-night-700">
             <Tv size={17} />
             <Smartphone size={15} />
+          </button>
+          <button onClick={() => setPast(true)} aria-label="Storico" className="rounded-full p-2.5 text-white/70 hover:bg-white/10">
+            <History size={20} />
           </button>
           <button
             onClick={() => undoLabel && setConfirm({ title: "Annullare?", message: `Si annulla ${undoLabel}.`, confirmLabel: "Annulla l'azione", onConfirm: () => void run(master.undo()) })}
@@ -164,7 +171,12 @@ export default function MercanteGamePage() {
             {s.trades.length === 0 && <p className="text-sm text-white/40">Nessuna proposta aperta.</p>}
             <ul className="space-y-2">
               {s.trades.map((t) => (
-                <TradeRow key={t.id} s={s} trade={t} viewer={me}>
+                <TradeRow key={t.id} s={s} trade={t} viewer={reading === t.id ? t.to : me}>
+                  {hiddenIn(t) && (
+                    <Button variant="secondary" className="flex-1 px-2 py-2 text-sm" onClick={() => setReading(t.id)}>
+                      Sono {nameIn(s, t.to)}: fammi vedere
+                    </Button>
+                  )}
                   <Button variant="ghost" className="flex-1 py-2 text-sm" disabled={busy} onClick={() => void run(master.closeTrade(t.id))}>
                     Rifiutato
                   </Button>
@@ -278,6 +290,41 @@ export default function MercanteGamePage() {
           )}
         </Sheet>
         {trading && <TradeSheet s={s} viewer={me} onSubmit={master.trade} onClose={() => setTrading(false)} />}
+        <Sheet open={past} onClose={() => setPast(false)} title="Storico">
+          <p className="text-sm text-white/60">
+            {history.length === 0 ? "Ancora niente: qui trovi vendite, scambi, carte uscite e premi." : "C'è un errore? Torna a prima che succedesse: i lotti e le carte da girare restano gli stessi."}
+          </p>
+          <ol className="mt-4 space-y-2">
+            {history.map((h, i) => {
+              const after = history.length - i - 1;
+              return (
+                <li key={h.keep} className="flex items-center gap-3 rounded-2xl bg-night-900 px-4 py-2.5 ring-1 ring-white/5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{h.text}</span>
+                    <span className="block text-xs text-white/50">{h.detail}</span>
+                  </span>
+                  <button
+                    disabled={busy}
+                    aria-label={`Torna a prima di: ${h.text}`}
+                    onClick={() => {
+                      setPast(false);
+                      setConfirm({
+                        title: "Tornare indietro?",
+                        message: `Si annulla «${h.text}»${after === 0 ? "" : after === 1 ? " e l'azione venuta dopo" : ` e le ${after} azioni venute dopo`}. Quello che c'era prima resta.`,
+                        confirmLabel: "Torna indietro",
+                        danger: after > 0,
+                        onConfirm: () => void run(master.undo(h.keep)),
+                      });
+                    }}
+                    className="shrink-0 rounded-full bg-night-600 p-2.5 text-white/80 hover:bg-night-700 disabled:opacity-40"
+                  >
+                    <RotateCcw size={16} />
+                  </button>
+                </li>
+              );
+            }).reverse()}
+          </ol>
+        </Sheet>
         {sharing && <Share game={game} online={online} onClose={() => setSharing(false)} />}
         <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
         <Toast toast={toast} onDone={clearToast} />
@@ -345,17 +392,17 @@ function Auction({
   return (
     <section aria-label="Asta" className="rounded-3xl bg-night-800 p-4 ring-1 ring-gold-400/30">
       <div className="flex items-center gap-4">
-        {/* sempre tre dorsi: il disegno non deve far capire quante carte ci sono */}
+        {/* sempre tre dorsi (o quante ne restano): il disegno non deve far capire quante carte ci sono */}
         <span className="relative block h-28 w-28 shrink-0" aria-hidden>
-          {[-12, 0, 12].map((deg, i) => (
+          {[-12, 0, 12].slice(-s.toSell).map((deg, i, all) => (
             <span key={deg} className="absolute left-6 top-1 w-16 origin-bottom" style={{ transform: `rotate(${deg}deg)` }}>
-              <CardBack deck="rosso" label={i === 2 ? "?" : undefined} />
+              <CardBack deck="rosso" label={i === all.length - 1 ? "?" : undefined} />
             </span>
           ))}
         </span>
         <div>
           <h2 className="text-xl font-black">Lotto {s.lot}</h2>
-          <p className="text-sm text-white/60">Da 1 a 3 carte: quante sono si scopre dopo.</p>
+          <p className="text-sm text-white/60">{lotSize(s)}{s.toSell > 1 && ": quante sono si scopre dopo"}.</p>
           <p className="mt-1 text-xs text-white/40">
             {s.toSell === 1 ? "Ne resta 1" : `Ne restano ${s.toSell}`} da vendere
           </p>
