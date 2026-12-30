@@ -13,22 +13,20 @@ const STEP = 5;
  */
 export function SplitPicker({
   split,
-  foolRefund,
   amounts,
   onChange,
 }: {
   split: Split;
-  foolRefund: boolean;
   /** Gli importi con il piatto di adesso; senza, si vedono solo le percentuali. */
   amounts?: Record<Prize, number>;
-  onChange: (split: Split, foolRefund: boolean) => void;
+  onChange: (split: Split) => void;
 }) {
   const current = splitNameOf(split);
   const shift = (i: number, by: number) => {
     const next = [...split] as Split;
     next[i] += by;
     next[0] -= by;
-    onChange(next, foolRefund);
+    onChange(next);
   };
   return (
     <div>
@@ -39,7 +37,7 @@ export function SplitPicker({
             type="button"
             role="radio"
             aria-checked={current === n}
-            onClick={() => onChange([...SPLITS[n].split], foolRefund)}
+            onClick={() => onChange([...SPLITS[n].split])}
             className={`rounded-xl px-1 py-2.5 text-sm font-bold ring-1 transition ${current === n ? "bg-gold-400 text-night-950 ring-gold-400" : "bg-night-900 text-white/75 ring-white/10 hover:bg-night-700"}`}
           >
             {SPLITS[n].label}
@@ -67,13 +65,6 @@ export function SplitPicker({
           </li>
         ))}
       </ul>
-      <label className="mt-3 flex items-center gap-3 rounded-xl bg-night-900 p-3 ring-1 ring-white/10">
-        <input type="checkbox" checked={foolRefund} onChange={(e) => onChange(split, e.target.checked)} className="h-5 w-5 accent-gold-400" />
-        <span className="text-sm">
-          Il tonto si riprende l&apos;ingresso
-          <span className="block text-xs text-white/45">Spento: il suo è un premio simbolico, senza soldi dal piatto.</span>
-        </span>
-      </label>
     </div>
   );
 }

@@ -303,6 +303,20 @@ describe("premi", () => {
     expect(() => t.prize()).toThrow(MercanteError);
   });
 
+  it("senza il tonto i premi sono quattro e il piatto va tutto lì; con il tonto, il suo vale 0 €", () => {
+    const t = new Table({ fool: false }).sellAll();
+    expect(t.s.callsLeft).toBe(36);
+    t.skip();
+    const steps: string[][] = [];
+    while (t.s.phase === "premi") {
+      steps.push([...nextPrizes(t.s)]);
+      t.prize();
+    }
+    expect(steps).toEqual([["quarto"], ["terzo"], ["primo", "secondo"]]);
+    expect(t.s.prizes.reduce((a, p) => a + p.cents, 0)).toBe(t.s.potCents);
+    expect(new Table({ fool: true }).sellAll().s.amounts.tonto).toBe(0);
+  });
+
   it("prima dell'ultimo giro restano due carte, e non se ne scopre una sola", () => {
     const t = new Table().sellAll().skip().prize().prize().prize();
     expect(cardsLeft(t.s)).toEqual([...nextPrizeCards(t.s, t.secret)].sort((a, b) => a - b));
@@ -326,7 +340,7 @@ describe("serate casuali", () => {
       const n = 2 + rng(9);
       const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `G${i}` }));
       const split = [...Object.values(SPLITS)[rng(3)].split] as Split;
-      const t = new Table({ players, entryCents: rng(20) * 50, handSize: rng(Math.floor(40 / n) + 1), split, foolRefund: rng(2) === 1 }, rng);
+      const t = new Table({ players, entryCents: rng(20) * 50, handSize: rng(Math.floor(40 / n) + 1), split, foolRefund: rng(2) === 1, fool: rng(2) === 1 }, rng);
       const some = (id: string) => t.s.hands[id].filter(() => rng(4) === 0);
       for (let k = 0; t.s.phase !== "fine"; k++) {
         if (rng(3) === 0) {

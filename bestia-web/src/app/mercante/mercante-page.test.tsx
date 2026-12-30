@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { route } from "@/test/setup-next";
@@ -40,8 +40,8 @@ afterEach(() => {
 const players = ["Anna", "Bruno", "Carla"].map((name, i) => ({ id: `p${i}`, name }));
 
 /** Una partita a tre già salvata, con tre carte a testa e 5 € di ingresso. */
-async function newGame() {
-  const { event, secret } = deal({ players, entryCents: 500, handSize: 3, split: [...SPLITS.equilibrato.split], foolRefund: false });
+async function newGame(fool?: boolean) {
+  const { event, secret } = deal({ players, entryCents: 500, handSize: 3, split: [...SPLITS.equilibrato.split], foolRefund: false, fool });
   const store = new LocalStore();
   setStoreForTests(store);
   const game = await store.create("Natale", event, secret);
@@ -89,11 +89,19 @@ describe("Mercante in Fiera", () => {
     await user.type(screen.getByLabelText(/Ingresso a testa/), "2,50");
     await user.click(screen.getByRole("button", { name: "Meno carte iniziali" }));
     await user.click(screen.getByRole("radio", { name: "Aggressivo" }));
+    const fool = screen.getByRole("checkbox", { name: /Premio del tonto/ });
+    expect(fool).toBeChecked();
+    await user.click(fool);
+    const [first, second, third] = [1, 2, 3].map((n) => screen.getByLabelText<HTMLInputElement>(`Rilancio ${n} (€)`));
+    expect([first, second, third].map((x) => x.value)).toEqual(["0,50", "1", "2"]);
+    await user.clear(second);
+    await user.clear(third);
+    await user.type(third, "0,20");
     expect(screen.getByText(/7,50.*nel piatto e 34 carte/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dai le carte" }));
 
     await waitFor(() => expect(route.pushed).toEqual([`/mercante/${saved().id}`]));
-    expect(saved().events[0]).toMatchObject({ entryCents: 250, handSize: 2, split: [60, 25, 10, 5], foolRefund: false });
+    expect(saved().events[0]).toMatchObject({ entryCents: 250, handSize: 2, split: [60, 25, 10, 5], foolRefund: false, fool: false, raises: [20, 50] });
   });
 
   it("all'asta non dice quante carte ha il lotto: si scopre dopo averlo venduto", async () => {
@@ -123,6 +131,23 @@ describe("Mercante in Fiera", () => {
     await user.click(screen.getByRole("button", { name: "Annulla l'azione" }));
     await waitFor(() => expect(screen.getByTestId("piatto")).toHaveTextContent("15,00"));
     expect(lotCards(saved().events, saved().secret)).toEqual(lot);
+  });
+
+  it("chi conduce conta prima di aggiudicare: lo vedono tutti, e un rilancio azzera il conto", async () => {
+    const { store, game } = await newGame();
+    const { desk, phone, tv } = await openAll();
+    await user.click(phone.getByRole("button", { name: /Bruno/ }));
+    await user.click(await phone.findByRole("button", { name: /^Offri 0,50/ }));
+    await tv.findByText("0,50 €");
+    await user.click(desk.getByRole("button", { name: "E uno…" }));
+    await tv.findByText("E uno…");
+    await phone.findByText("Bruno, e uno…");
+    await user.click(desk.getByRole("button", { name: "E due…" }));
+    await tv.findByText("E due…");
+    expect(desk.getByRole("button", { name: /ora aggiudica/ })).toBeDisabled();
+    await act(() => store.play(game.id, { type: "bid", playerId: "p2", lot: 1, cents: 150 }));
+    await waitFor(() => expect(tv.queryByText("E due…")).toBeNull());
+    expect(desk.getByRole("button", { name: "E uno…" })).toBeEnabled();
   });
 
   it("si offre dal telefono: la TV lo mostra e chi conduce aggiudica con un tocco", async () => {
@@ -263,9 +288,25 @@ describe("Mercante in Fiera", () => {
     await user.click(desk.getByRole("button", { name: "Salta ai premi" }));
     for (const p of ["quarto premio", "terzo premio", "secondo premio", "primo premio e premio del tonto"]) await user.click(await desk.findByRole("button", { name: `Scopri: ${p}` }));
     expect(await desk.findByRole("region", { name: "Conti finali" })).toBeInTheDocument();
-    expect(within(tv.getByRole("list", { name: "I cinque premi" })).getAllByRole("img")).toHaveLength(5);
+    expect(within(tv.getByRole("list", { name: "I premi" })).getAllByRole("img")).toHaveLength(5);
     expect(state().phase).toBe("fine");
     expect(saved().ended).toBe(true);
+  });
+
+  it("senza il tonto i premi sono quattro, e gli ultimi due si scoprono insieme", async () => {
+    const { store, game } = await newGame(false);
+    await sellAll(store, game.id);
+    const { desk, tv } = await openAll();
+    expect(tv.queryByText(/tonto/i)).toBeNull();
+    await user.click(desk.getByRole("button", { name: "Gira la prima carta" }));
+    expect(await desk.findByText(/Ne mancano 35/)).toBeInTheDocument();
+    await user.click(desk.getByRole("button", { name: "Salta ai premi" }));
+    for (const p of ["quarto premio", "terzo premio"]) await user.click(await desk.findByRole("button", { name: `Scopri: ${p}` }));
+    await tv.findByText("Una è il primo premio, l'altra è il secondo");
+    await user.click(await desk.findByRole("button", { name: "Scopri: primo premio e secondo premio" }));
+    expect(await desk.findByRole("region", { name: "Conti finali" })).toBeInTheDocument();
+    expect(within(tv.getByRole("list", { name: "I premi" })).getAllByRole("img")).toHaveLength(4);
+    expect(screen.queryByText(/tonto/i)).toBeNull();
   });
 
   it("chi conduce gioca: dal banco ha le sue carte e offre, ma non apre quelle degli altri", async () => {

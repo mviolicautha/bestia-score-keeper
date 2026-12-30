@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
+import { Bot, ChevronRight, KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { GameSwitch } from "@/components/GameSwitch";
 import { Button, Sheet } from "@/components/Sheet";
@@ -15,10 +15,10 @@ import { getGroups, type GroupDetail, type GroupSummary } from "@/lib/groups";
 import { normalizeCode } from "@/lib/online";
 import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
-import { DECK_SIZE, MAX_PLAYERS, MIN_PLAYERS, SPLITS, deal, maxHandSize, replay, type Split } from "@/mercante/engine";
+import { DECK_SIZE, MAX_PLAYERS, MIN_PLAYERS, RAISES, SPLITS, deal, isValidRaises, maxHandSize, replay, type Split } from "@/mercante/engine";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import { Card } from "@/mercante/Card";
-import { field } from "@/mercante/parts";
+import { euroText, field } from "@/mercante/parts";
 import { getStore, type GameInfo } from "@/mercante/store";
 import { useMercanteGames } from "@/mercante/useMercante";
 
@@ -104,6 +104,9 @@ export default function MercanteHome() {
           <Tv size={18} /> Sulla TV
         </Link>
       </div>
+      <Link href="/mercante/prova" className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl font-bold text-gold-400 transition hover:bg-white/5">
+        <Bot size={18} /> Fai una prova contro il computer
+      </Link>
       {error && (
         <p role="alert" className="mt-4 text-center text-sm font-semibold text-loss">
           {error}
@@ -245,7 +248,9 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
   const [entry, setEntry] = useState("5");
   const [hand, setHand] = useState(3);
   const [split, setSplit] = useState<Split>([...SPLITS.equilibrato.split]);
-  const [foolRefund, setFoolRefund] = useState(false);
+  const [fool, setFool] = useState(true);
+  /** I pulsanti per rilanciare; uno lasciato vuoto non c'è. */
+  const [raises, setRaises] = useState(() => RAISES.map(euroText));
   const [saving, setSaving] = useState(false);
 
   const entryCents = parseEuroToCents(entry);
@@ -266,9 +271,12 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
 
   async function create() {
     if (entryCents === null) return setError("Scrivi quanto si paga per entrare, per esempio 5 o 2,50");
+    const typed = raises.filter((r) => r.trim() !== "").map(parseEuroToCents);
+    const steps = [...new Set(typed)].sort((a, b) => (a ?? 0) - (b ?? 0));
+    if (!isValidRaises(steps)) return setError("Scrivi almeno un rilancio, fino a 100 €: per esempio 0,50 oppure 1");
     setSaving(true);
     try {
-      const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund });
+      const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund: false, fool, raises: steps });
       replay([event]); // tavolo non valido: lancia prima di salvare
       const store = await getStore();
       // i personaggi creati qui viaggiano con la partita, così TV e telefoni li vedono subito
@@ -391,15 +399,28 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
         </p>
       )}
 
+      <fieldset className="mt-5">
+        <legend className="text-sm text-white/60">Rilanci in asta (€)</legend>
+        <div className="grid grid-cols-3 gap-3">
+          {raises.map((r, i) => (
+            <input key={i} aria-label={`Rilancio ${i + 1} (€)`} inputMode="decimal" value={r} onChange={(e) => setRaises(raises.map((x, k) => (k === i ? e.target.value : x)))} className={`${field} tabular text-center text-xl font-black text-gold-400`} />
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-white/45">Quanto aggiunge ogni pulsante all&apos;offerta più alta. Una cifra diversa si può sempre scrivere.</p>
+      </fieldset>
+
       <p className="mb-1 mt-5 text-sm text-white/60">Premi (si possono rivedere a fine asta)</p>
       <SplitPicker
         split={split}
-        foolRefund={foolRefund}
-        onChange={(s, f) => {
-          setSplit(s);
-          setFoolRefund(f);
-        }}
+        onChange={setSplit}
       />
+      <label className="mt-3 flex items-center gap-3 rounded-xl bg-night-900 p-3 ring-1 ring-white/10">
+        <input type="checkbox" checked={fool} onChange={(e) => setFool(e.target.checked)} className="h-5 w-5 accent-gold-400" />
+        <span className="text-sm">
+          Premio del tonto
+          <span className="block text-xs text-white/45">{fool ? "Vale 0 € e si scopre insieme al primo premio." : "Non si fa: i premi sono quattro."}</span>
+        </span>
+      </label>
 
       {error && (
         <p role="alert" className="mt-4 text-sm font-semibold text-loss">

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeftRight, ArrowRight, Trophy } from "lucide-react";
 import { formatCents } from "@/engine/money";
+import { Button } from "@/components/Sheet";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "./cards";
 import { Card, CardBack, CardZoom } from "./Card";
-import { MAX_LOT, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, isFaceUp, nextPrizes, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
+import { MAX_LOT, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, isFaceUp, nextPrizes, prizesOf, transfersOf, type MercanteState, type Prize, type Trade } from "./engine";
 
 /** Pezzi usati sia da chi conduce sia dai telefoni dei giocatori. */
 
@@ -21,7 +22,32 @@ export const lotSize = (s: MercanteState) => (s.toSell === 1 ? "L'ultima carta" 
 export const euroText = (cents: number) => (cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2).replace(".", ","));
 
 export const prizeMark = (p: Prize) => (p === "tonto" ? "T" : String(PRIZES.indexOf(p) + 1));
-export const prizeWorth = (s: MercanteState, p: Prize) => (p === "tonto" && s.amounts.tonto === 0 ? "Simbolico" : formatCents(s.amounts[p]));
+export const prizeWorth = (s: MercanteState, p: Prize) => formatCents(s.amounts[p]);
+
+/** Quanto aggiungere all'offerta più alta: sotto a ogni pulsante, la cifra a cui si arriva. */
+export function BidSteps({ s, disabled, variant, onBid }: { s: MercanteState; disabled: boolean; variant?: "primary" | "secondary"; onBid: (cents: number) => void }) {
+  const base = s.bids[0]?.cents ?? 0;
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-1.5">
+      {s.raises.map((by) => (
+        <Button key={by} variant={variant} className="tabular px-0 py-2 leading-tight" disabled={disabled} aria-label={`Offri ${formatCents(base + by)}, ${euroText(by)} in più`} onClick={() => onBid(base + by)}>
+          <span className="block text-base font-black tracking-tight">+{euroText(by)}</span>
+          <span className="block text-[0.7rem] font-semibold tracking-tight opacity-75">{formatCents(base + by)}</span>
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Cosa si giocano le ultime due carte. */
+export const lastTwo = (s: MercanteState) => `Una è il primo premio, l'altra è ${s.fool ? "del tonto" : "il secondo"}`;
+
+/** "Anna, e uno…": il conto di chi conduce prima di aggiudicare; null se non ha cominciato. */
+export function countOf(s: MercanteState): string | null {
+  if (!s.count) return null;
+  const n = s.count === 1 ? "uno" : "due";
+  return s.bids[0] ? `${nameIn(s, s.bids[0].playerId)}, e ${n}…` : `E ${n}…`;
+}
 
 export function Pot({ s }: { s: MercanteState }) {
   const entries = s.entryCents * s.players.length;
@@ -42,7 +68,7 @@ export function PrizeList({ s }: { s: MercanteState }) {
   const next = nextPrizes(s);
   return (
     <ul className="space-y-2">
-      {PRIZES.map((prize) => {
+      {prizesOf(s).map((prize) => {
         const r = s.prizes.find((x) => x.prize === prize);
         return (
           <li key={prize} className={`flex items-center gap-4 rounded-2xl p-2 ${next.includes(prize) ? "bg-white/5" : ""}`}>

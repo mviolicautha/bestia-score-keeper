@@ -8,6 +8,9 @@ import { CARDS } from "./cards";
 import { aliveCards, canSee, type MercanteState, type TradeTerms } from "./engine";
 import { field, nameIn } from "./parts";
 
+/** Le carte e la persona da cui parte una proposta. */
+export interface TradeStart { to?: string; give?: number[]; take?: number[] }
+
 /**
  * Uno scambio: carte contro carte, contro soldi o tutti e due. Dal telefono `from` è chi lo usa;
  * chi conduce sceglie entrambi e lo registra già fatto. Le carte coperte degli altri non si vedono: dal
@@ -16,6 +19,7 @@ import { field, nameIn } from "./parts";
 export function TradeSheet({
   s,
   from,
+  start = {},
   viewer = from ?? null,
   onSubmit,
   onClose,
@@ -23,6 +27,8 @@ export function TradeSheet({
   s: MercanteState;
   /** Chi propone; senza, si sceglie. */
   from?: string;
+  /** Con cosa si comincia. */
+  start?: TradeStart;
   /** Chi guarda lo schermo: vede le sue carte e quelle mostrate. */
   viewer?: string | null;
   /** null se è andata, altrimenti cosa non va. */
@@ -30,9 +36,9 @@ export function TradeSheet({
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState<string | null>(null);
-  const [to, setTo] = useState<string | null>(null);
-  const [give, setGive] = useState<number[]>([]);
-  const [take, setTake] = useState<number[]>([]);
+  const [to, setTo] = useState<string | null>(start.to ?? null);
+  const [give, setGive] = useState<number[]>(start.give ?? []);
+  const [take, setTake] = useState<number[]>(start.take ?? []);
   const [money, setMoney] = useState("");
   const [asks, setAsks] = useState(false);
   const [error, setError] = useState<string | null>(null);

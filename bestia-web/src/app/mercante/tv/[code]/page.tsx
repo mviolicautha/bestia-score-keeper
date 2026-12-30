@@ -8,16 +8,18 @@ import { Gavel } from "lucide-react";
 import { formatCents } from "@/engine/money";
 import { normalizeCode } from "@/lib/online";
 import { displayHost } from "@/lib/tvLink";
+import { Passing } from "@/components/Passing";
 import { Avatar } from "@/components/ui";
-import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
-import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
-import { Notice, countCards, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
+import { DECK_SIZE, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, prizesOf, type MercanteState } from "@/mercante/engine";
+import { Notice, countCards, lastTwo, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
+import { Fair3D, MAX_AT_TABLE } from "@/mercante/tavolo3d";
+import { Toggle3D, useFair3D } from "@/mercante/tavolo3d/interruttore";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
 /**
- * Lo schermo della serata: i cinque premi in alto, al centro quello che sta succedendo (lotto e
+ * Lo schermo della serata: i premi in alto, al centro quello che sta succedendo (lotto e
  * offerte, carta girata, premio scoperto), accanto tutte le carte e chi ne ha ancora in gioco.
  * Si guarda e basta: comanda il telefono di chi conduce.
  */
@@ -25,10 +27,44 @@ export default function MercanteTvPage() {
   const code = normalizeCode(useParams<{ code: string }>().code ?? "");
   const found = useMercanteCode(code);
   const { status, snap, state: s, online } = useMercante(found.id);
+  const view = useFair3D();
+  const [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
 
   if (found.status === "error" || status === "error") return <Notice title="Non riesco ad aprire la partita" href="/mercante/tv" link="Riprova">Controlla la connessione della TV.</Notice>;
   if (found.status === "missing" || status === "missing") return <Notice title={`Nessuna partita con il codice ${code}`} href="/mercante/tv" link="Scrivi un altro codice" />;
   if (!s || !snap) return <div className="grid h-dvh place-items-center bg-night-950 text-[2.5vw] text-white/60">Apro la partita…</div>;
+
+  const join = online && s.phase === "asta" ? code : null;
+  const fits = s.players.length <= MAX_AT_TABLE;
+  const toggle = fits && <Toggle3D on={view.on} onToggle={view.toggle} />;
+  if (view.on && fits)
+    return (
+      <main className="fixed inset-0 bg-night-950 text-[clamp(10px,1.15vw,30px)]">
+        <Faces s={s} snap={snap}>
+          <Fair3D
+            key={snap.game.id}
+            title={snap.game.title}
+            state={s}
+            events={snap.events}
+            controls={toggle}
+            corner={join !== null && snap.seats.length < s.players.length ? <Join code={join} small /> : null}
+            onFail={view.fail}
+            onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))}
+          />
+        </Faces>
+        {slow === "ora" && (
+          <Passing ms={20000} onDone={() => setSlow("già detto")} className={notice}>
+            <span>La fiera 3D va a scatti su questo dispositivo.</span>
+            <button onClick={view.toggle} className={noticeButton}>
+              Torna allo schermo normale
+            </button>
+            <button onClick={() => setSlow("già detto")} className={noticeButton}>
+              Continua così
+            </button>
+          </Passing>
+        )}
+      </main>
+    );
 
   const inPlay = s.called.length === 0 ? null : DECK_SIZE - s.called.length;
   return (
@@ -38,6 +74,7 @@ export default function MercanteTvPage() {
           <p className="text-[0.8em] font-semibold uppercase tracking-[0.3em] text-gold-400">Mercante in Fiera</p>
           <h1 className="truncate text-[1.7em] font-black leading-tight">{snap.game.title}</h1>
         </div>
+        {toggle}
         <Count label="Da vendere" value={s.toSell} show={s.phase === "asta"} />
         <Count label="Ancora in gioco" value={inPlay ?? DECK_SIZE} show={s.phase !== "asta"} />
         <Count label="Prima dei premi" value={s.callsLeft} show={s.phase === "conta"} />
@@ -55,12 +92,21 @@ export default function MercanteTvPage() {
         <div className="grid min-h-0 flex-1 grid-cols-[25%_1fr_20%] gap-[1.2vw]">
           <Stage s={s} />
           <Board s={s} />
-          <Players s={s} seats={snap.seats} join={online && s.phase === "asta" ? code : null} />
+          <Players s={s} seats={snap.seats} join={join} />
         </div>
       </Faces>
+      {view.failed && (
+        <Passing ms={7000} onDone={view.clearFailed} className={notice}>
+          La fiera 3D non parte su questo dispositivo: torno allo schermo normale.
+        </Passing>
+      )}
     </main>
   );
 }
+
+const notice =
+  "fixed inset-x-0 bottom-[1em] z-10 mx-auto flex w-fit max-w-[95%] flex-wrap items-center justify-center gap-[0.6em] rounded-[1em] bg-night-900/95 px-[1em] py-[0.6em] text-center font-semibold shadow-2xl ring-1 ring-white/10";
+const noticeButton = "rounded-full bg-white/10 px-[0.8em] py-[0.3em] font-bold outline-none hover:bg-white/15 focus-visible:ring-4 focus-visible:ring-white";
 
 function Count({ label, value, show }: { label: string; value: number; show: boolean }) {
   if (!show) return null;
@@ -88,8 +134,8 @@ function Who({ s, id, className = "" }: { s: MercanteState; id: string | null; c
 function Prizes({ s }: { s: MercanteState }) {
   const next = nextPrizes(s);
   return (
-    <ul aria-label="I cinque premi" className="grid grid-cols-5 gap-[1.2vw]">
-      {PRIZES.map((p) => {
+    <ul aria-label="I premi" className="grid auto-cols-fr grid-flow-col gap-[1.2vw]">
+      {prizesOf(s).map((p) => {
         const r = s.prizes.find((x) => x.prize === p);
         return (
           <li key={p} className={`flex items-center gap-[0.9em] rounded-[1em] p-[0.7em] ring-1 ${r ? "bg-black/45 ring-gold-400" : next.includes(p) ? "animate-pulse bg-black/35 ring-gold-400/80 motion-reduce:animate-none" : "bg-black/30 ring-white/10"}`}>
@@ -151,18 +197,19 @@ function Stage({ s }: { s: MercanteState }) {
             {top ? formatCents(top.cents) : "Chi offre?"}
           </p>
           {top && <Who s={s} id={top.playerId} className="mt-[0.4em] text-[1.8em]" />}
+          {s.count > 0 && <p key={`conto${s.count}`} className="mx-auto mt-[0.3em] w-fit animate-pop-in rounded-full bg-white px-[0.8em] text-[1.7em] font-black text-night-950 motion-reduce:animate-none">{s.count === 1 ? "E uno…" : "E due…"}</p>}
         </div>
         <LastSale s={s} />
       </section>
     );
   }
   if (s.phase === "fine") {
-    const [first, fool] = (["primo", "tonto"] as const).map((p) => s.prizes.find((r) => r.prize === p)!);
+    const [first, other] = (["primo", s.fool ? "tonto" : "secondo"] as const).map((p) => s.prizes.find((r) => r.prize === p)!);
     return (
       <section aria-label="Fine" className={box}>
-        {/* le ultime due si girano insieme: qui si capisce chi ha vinto e chi fa il tonto */}
+        {/* le ultime due si girano insieme: qui si capisce chi ha vinto e chi no */}
         <div className="grid w-full grid-cols-2 gap-[1em]">
-          {[first, fool].map((r) => (
+          {[first, other].map((r) => (
             <div key={r.prize} className="flex min-w-0 flex-col items-center">
               <p className={`text-[1em] font-bold ${r === first ? "text-gold-400" : "text-white/70"}`}>{PRIZE_LABEL[r.prize]}</p>
               <span className={`mt-[0.6vh] block w-[12vh] animate-card-settle motion-reduce:animate-none ${r === first ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
@@ -191,7 +238,7 @@ function Stage({ s }: { s: MercanteState }) {
     return (
       <section aria-label="Estrazione" className={box}>
         <h2 className="text-[1.8em] font-black leading-tight">Le ultime due carte</h2>
-        <p className="mt-[0.3em] text-white/70">Una è il primo premio, l&apos;altra è del tonto</p>
+        <p className="mt-[0.3em] text-white/70">{lastTwo(s)}</p>
         <div className="mt-[2.4vh] grid w-full grid-cols-2 gap-[1em]">
           {last.map((c) => (
             <div key={c} className="flex min-w-0 flex-col items-center">
@@ -225,7 +272,6 @@ function Stage({ s }: { s: MercanteState }) {
       </span>
       <div aria-live="polite">
         <Who s={s} id={prize ? prize.playerId : ownerOf(s, card)} className="mt-[1.6vh] text-[1.8em]" />
-        <p className="text-white/60">«{CARDS[card - 1].meaning}»</p>
       </div>
     </section>
   );
@@ -291,7 +337,7 @@ function Players({ s, seats, join }: { s: MercanteState; seats: string[]; join: 
 }
 
 /** Finché manca qualcuno: il QR per collegare il telefono. */
-function Join({ code }: { code: string }) {
+function Join({ code, small = false }: { code: string; /** Sulla fiera 3D: solo QR e codice. */ small?: boolean }) {
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -302,6 +348,13 @@ function Join({ code }: { code: string }) {
       alive = false;
     };
   }, [code]);
+  if (small)
+    return (
+      <div className="rounded-[0.8em] bg-night-950/85 p-[0.5em] text-center ring-1 ring-white/15">
+        {qr && <img src={qr} alt="QR per collegare il telefono" className="w-full rounded-[0.4em]" />}
+        <p className="mt-[0.2em] font-mono text-[1.4em] font-black leading-tight tracking-[0.12em] text-gold-400">{code}</p>
+      </div>
+    );
   return (
     <div className="flex items-center gap-[0.9em] rounded-[1.2em] bg-black/40 p-[0.8em] ring-1 ring-white/10">
       {qr && <img src={qr} alt="QR per collegare il telefono" className="w-[13vh] shrink-0 rounded-[0.5em]" />}
