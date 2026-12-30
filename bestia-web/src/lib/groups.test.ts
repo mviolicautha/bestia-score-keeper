@@ -91,6 +91,27 @@ describe("compagnie", () => {
     await expect(svc.rename("g1", "x")).rejects.toThrow("supabase/migrations");
   });
 
+  it("cambia il mio nome in tutte le compagnie, e dice dove è già preso o non è riuscito", async () => {
+    const errors: Record<string, { code?: string; message: string }> = {
+      m1: { code: "23505", message: "duplicate key value violates unique constraint" },
+      m4: { message: "Failed to fetch" },
+    };
+    const ok = fake(tables);
+    expect(await ok.svc.renameMe(" Teo ")).toEqual({ taken: [], failed: [] });
+    expect(ok.rpcCalls).toEqual([
+      ["rename_group_member", { p_member: "m1", p_name: "Teo" }],
+      ["rename_group_member", { p_member: "m4", p_name: "Teo" }],
+    ]);
+    const ko = fake(tables, (_, args) => ({ data: null, error: errors[args.p_member as string] }));
+    expect(await ko.svc.renameMe("Anna")).toEqual({ taken: ["Venerdì"], failed: ["Amici del bar"] });
+  });
+
+  it("dove mi chiamo già così non tocca niente", async () => {
+    const { svc, rpcCalls } = fake(tables);
+    expect(await svc.renameMe("Matteo")).toEqual({ taken: [], failed: [] });
+    expect(rpcCalls).toEqual([]);
+  });
+
   it("l'anteprima dell'invito restituisce null se il codice non esiste", async () => {
     const { svc } = fake(tables, () => ({ data: null, error: null }));
     expect(await svc.preview("NOPE00")).toBeNull();

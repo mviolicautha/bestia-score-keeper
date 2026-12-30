@@ -58,6 +58,12 @@ export interface GroupGame {
   masterId: string | null;
 }
 
+/** Le compagnie (per nome) in cui il mio nome non è cambiato: già preso da un altro, o errore. */
+export interface RenameOutcome {
+  taken: string[];
+  failed: string[];
+}
+
 export class GroupError extends Error {
   constructor(
     message: string,
@@ -208,6 +214,31 @@ export class GroupService {
   }
   renameMember(memberId: string, name: string) {
     return this.rpc<void>("rename_group_member", { p_member: memberId, p_name: name.trim() });
+  }
+
+  /** Cambia il mio nome in tutte le mie compagnie; dove è già di un altro resta quello vecchio. */
+  async renameMe(name: string): Promise<RenameOutcome> {
+    const uid = await this.user();
+    const wanted = name.trim();
+    const mine = await this.sb.from("group_members").select("id, group_id, name").eq("profile_id", uid);
+    if (mine.error) throw friendly(mine.error);
+    const rows = ((mine.data ?? []) as { id: string; group_id: string; name: string }[]).filter((r) => r.name !== wanted);
+    const out: RenameOutcome = { taken: [], failed: [] };
+    if (rows.length === 0) return out;
+    const groups = await this.sb.from("groups").select("id, name").in("id", rows.map((r) => r.group_id));
+    if (groups.error) throw friendly(groups.error);
+    const title = new Map(((groups.data ?? []) as { id: string; name: string }[]).map((g) => [g.id, g.name]));
+    await Promise.all(
+      rows.map(async (r) => {
+        try {
+          await this.renameMember(r.id, wanted);
+        } catch (e) {
+          const list = e instanceof GroupError && e.code === "name_taken" ? out.taken : out.failed;
+          list.push(title.get(r.group_id) ?? "una compagnia");
+        }
+      }),
+    );
+    return out;
   }
   setMemberCharacter(memberId: string, character: CharacterConfig | null) {
     return this.rpc<void>("set_group_member_character", { p_member: memberId, p_character: character });
