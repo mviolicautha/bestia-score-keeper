@@ -10,6 +10,7 @@ import { normalizeCode } from "@/lib/online";
 import { displayHost } from "@/lib/tvLink";
 import { Passing } from "@/components/Passing";
 import { Avatar } from "@/components/ui";
+import { Board } from "@/mercante/Board";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { DECK_SIZE, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, prizesOf, type MercanteState } from "@/mercante/engine";
@@ -91,7 +92,7 @@ export default function MercanteTvPage() {
 
         <div className="grid min-h-0 flex-1 grid-cols-[25%_1fr_20%] gap-[1.2vw]">
           <Stage s={s} />
-          <Board s={s} />
+          <Board s={s} className="min-h-0 grid-cols-10 place-content-center gap-x-[0.45vw] gap-y-[0.9vh]" cell="max-w-[9.6vh]" />
           <Players s={s} seats={snap.seats} join={join} />
         </div>
       </Faces>
@@ -274,32 +275,6 @@ function Stage({ s }: { s: MercanteState }) {
         <Who s={s} id={prize ? prize.playerId : ownerOf(s, card)} className="mt-[1.6vh] text-[1.8em]" />
       </div>
     </section>
-  );
-}
-
-/**
- * Tutte e quaranta, spente se uscite. Durante l'asta sono scoperte solo quelle mostrate: le altre non
- * dicono se sono nel mazzo o in mano a qualcuno. Finita l'asta sono tutte in gioco e si scoprono, ma
- * il nome di chi ce l'ha resta solo su quelle mostrate.
- */
-function Board({ s }: { s: MercanteState }) {
-  const latest = s.called.at(-1);
-  return (
-    <ul aria-label="Tutte le carte" className="grid min-h-0 grid-cols-10 place-content-center gap-x-[0.45vw] gap-y-[0.9vh]">
-      {Array.from({ length: DECK_SIZE }, (_, i) => i + 1).map((c) => {
-        const owner = s.shown.includes(c) && !s.called.includes(c) ? nameIn(s, ownerOf(s, c)) : null;
-        const out = s.called.includes(c);
-        const prize = s.prizes.some((p) => p.card === c);
-        return (
-          <li key={c} className={`relative mx-auto w-full max-w-[9.6vh] ${prize ? "rounded-[4.8%/3%] ring-4 ring-gold-400" : ""}`}>
-            {s.phase !== "asta" || owner ? <Card card={c} dim={out} className={c === latest && s.phase === "conta" ? "ring-4 ring-loss" : ""} /> : <CardBack deck="rosso" label={String(c)} />}
-            {owner && s.phase !== "fine" && (
-              <span className="absolute inset-x-[6%] top-[54%] truncate rounded-full bg-gold-400 px-[0.4em] text-center text-[0.72em] font-black leading-[1.5] text-night-950 shadow">{owner}</span>
-            )}
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

@@ -37,12 +37,16 @@ export default function MercantePlayerPage() {
   };
   const me = m.state.players.some((p) => p.id === m.snap!.mySeat) ? m.snap.mySeat : null;
   return (
-    <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
-      <Faces s={m.state} snap={m.snap}>
-        {me ? <Player m={{ ...m, events: m.snap.events }} s={m.state} me={me} run={run} view={view} /> : <WhoAreYou m={m} s={m.state} run={run} />}
-      </Faces>
+    <Faces s={m.state} snap={m.snap}>
+      {me ? (
+        <Player m={{ ...m, events: m.snap.events }} s={m.state} me={me} run={run} view={view} />
+      ) : (
+        <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
+          <WhoAreYou m={m} s={m.state} run={run} />
+        </main>
+      )}
       <Toast toast={toast} onDone={clearToast} />
-    </main>
+    </Faces>
   );
 }
 

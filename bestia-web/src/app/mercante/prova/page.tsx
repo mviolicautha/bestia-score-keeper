@@ -92,7 +92,7 @@ function Trial({ first, secret, face, onAgain }: { first: MercanteEvent[]; secre
     return error;
   };
   return (
-    <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
+    <>
       <Faces s={s} snap={{ events, faces }}>
         <Player
           m={m}
@@ -114,7 +114,7 @@ function Trial({ first, secret, face, onAgain }: { first: MercanteEvent[]; secre
         />
       </Faces>
       {over ? (
-        <Button className={`fixed inset-x-0 z-50 mx-auto w-fit px-6 shadow-xl ${seated ? "top-[24%]" : "bottom-6"}`} onClick={onAgain}>
+        <Button className={`fixed inset-x-0 z-50 mx-auto w-fit px-6 shadow-xl ${seated ? "top-[24%]" : "bottom-24 lg:bottom-6"}`} onClick={onAgain}>
           Gioca ancora
         </Button>
       ) : (
@@ -126,6 +126,6 @@ function Trial({ first, secret, face, onAgain }: { first: MercanteEvent[]; secre
         )
       )}
       <Toast toast={toast} onDone={clearToast} />
-    </main>
+    </>
   );
 }

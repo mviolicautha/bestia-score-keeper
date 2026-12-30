@@ -60,7 +60,7 @@ export function Button({
   className = "",
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "danger" | "success" | "ghost";
+  variant?: "primary" | "secondary" | "danger" | "success" | "ghost" | "glass";
 }) {
   const styles = {
     primary: "bg-gold-400 hover:bg-gold-500 text-night-950",
@@ -68,6 +68,8 @@ export function Button({
     danger: "bg-red-600 hover:bg-red-500 text-white",
     success: "bg-felt-600 hover:bg-felt-500 text-white",
     ghost: "bg-transparent hover:bg-white/10 text-white/80",
+    /** Sul panno verde. */
+    glass: "bg-black/35 hover:bg-black/50 text-white ring-1 ring-inset ring-white/15",
   }[variant];
   return (
     <button

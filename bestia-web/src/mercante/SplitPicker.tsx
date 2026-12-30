@@ -38,14 +38,14 @@ export function SplitPicker({
             role="radio"
             aria-checked={current === n}
             onClick={() => onChange([...SPLITS[n].split])}
-            className={`rounded-xl px-1 py-2.5 text-sm font-bold ring-1 transition ${current === n ? "bg-gold-400 text-night-950 ring-gold-400" : "bg-night-900 text-white/75 ring-white/10 hover:bg-night-700"}`}
+            className={`rounded-xl px-1 py-2.5 text-sm font-bold ring-1 transition ${current === n ? "bg-gold-400 text-night-950 ring-gold-400" : "bg-black/30 text-white/75 ring-white/10 hover:bg-black/50"}`}
           >
             {SPLITS[n].label}
           </button>
         ))}
       </div>
       <p className="mt-2 text-xs text-white/45">{current ? SPLITS[current].hint : "Divisione su misura"}</p>
-      <ul className="mt-2 divide-y divide-white/5 rounded-xl bg-night-900 px-3 ring-1 ring-white/10">
+      <ul className="mt-2 divide-y divide-white/5 rounded-xl bg-black/30 px-3 ring-1 ring-white/10">
         {PLACES.map((label, i) => (
           <li key={label} className="flex h-12 items-center gap-2">
             <span className="w-20 text-sm text-white/70">{label}</span>
@@ -75,7 +75,7 @@ function Step({ label, ...props }: { label: string } & React.ButtonHTMLAttribute
       type="button"
       aria-label={label}
       {...props}
-      className="grid h-9 w-9 place-items-center rounded-lg bg-night-600 text-lg font-bold transition hover:bg-night-700 disabled:opacity-30"
+      className="grid h-9 w-9 place-items-center rounded-lg bg-white/15 text-lg font-bold transition hover:bg-white/25 disabled:opacity-30"
     />
   );
 }
