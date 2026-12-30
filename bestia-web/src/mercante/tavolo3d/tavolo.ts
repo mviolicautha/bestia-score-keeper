@@ -9,9 +9,11 @@ import { plainLook } from "@/components/tavolo3d/look";
 import { createPacer } from "@/components/tavolo3d/ritmo";
 import { around } from "@/components/tavolo3d/scena";
 import { brighten } from "@/components/tavolo3d/band";
+import { seatView } from "@/components/tavolo3d/vista";
 import { castShadows, createStools, createView } from "@/components/tavolo3d/stage";
 import type { MercanteEvent, MercanteState, Player } from "../engine";
 import { createFair, MERCHANT } from "./fiera";
+import { MY_ANGLE, sameThing, type Frame, type Thing } from "./mano";
 import { Regia } from "./regia";
 import { FairScene, type Feeling, type Shown } from "./scena";
 import { createBoards } from "./tabellone";
@@ -21,7 +23,13 @@ export interface FairInput {
   state: MercanteState;
   events: MercanteEvent[];
   lookOf: (p: Player, seat: number) => Look;
+  /** Chi guarda dal suo posto, dal telefono; null = da davanti, sulla TV. Non cambia finché la scena è aperta. */
+  me: string | null;
+  /** Solo con `me`: da ZOOM.min a ZOOM.max, di partenza 0. */
+  zoom: number;
 }
+/** Cosa indica il dito, e dove sullo schermo. `held`: il dito è ancora giù. */
+export interface Pointing { thing: Thing; x: number; y: number; /** Misure dello schermo. */ w: number; h: number; held: boolean }
 export type FairStage = ReturnType<typeof createStage>;
 
 interface Seat {
@@ -59,12 +67,18 @@ const FACE = { y: 1.17, forward: 0.07, r: 0.165 };
 const VIEW = { y: 3.15, z: 4.75, at: new THREE.Vector3(0, 1.4, -0.9), fov: 37.5 };
 /** Giro lento della camera (radianti). */
 const SWAY = 0.06;
+/** Dal proprio posto: quanto ci si può girare trascinando (radianti), e dopo quanti secondi si torna a guardare avanti. */
+const LOOK_AROUND = 1.25, LOOK_BACK = 3;
+/** Il dito è largo: se sotto non c'è niente si guarda poco più in là (pixel). */
+const NEARBY = [[0, 0], [0, -12], [-12, 0], [12, 0], [0, 12], [-16, -16], [16, -16]] as const;
 const { clamp, damp, degToRad } = THREE.MathUtils;
+const glide = (x: number, to: number, speed: number, dt: number) => (Math.abs(x - to) < 0.004 ? to : damp(x, to, speed, dt));
 
 export function createStage(
   el: HTMLElement, overlay: HTMLElement, assets: Assets, first: FairInput,
-  on: { show: (s: Shown) => void; slow: () => void; fail: () => void; /** La scheda grafica ha buttato via tutto: si può rifare da capo. */ lost: () => void },
+  on: { show: (s: Shown) => void; slow: () => void; fail: () => void; /** La scheda grafica ha buttato via tutto: si può rifare da capo. */ lost: () => void; point: (p: Pointing | null) => void },
 ) {
+  const { me } = first;
   let input = first, closed = false, running = false, last = 0, elapsed = 0, lost = false;
   const own: Owned = [];
   const view = createView(el, () => { newView(); if (running) render(); });
@@ -86,11 +100,12 @@ export function createStage(
       if (seat) close.at.copy(seat.group.position).setY(VIEW.at.y);
     },
     show: (s) => {
-      boards.show(s.state);
+      if (me === null) boards.show(s.state);
       on.show((shown = s));
     },
-  });
-  scene.add(table.group, boards.group);
+  }, me);
+  scene.add(table.group);
+  if (me === null) scene.add(boards.group);
   fair.widen(table.seating.extra);
 
   // ---- Giocatori e mercante
@@ -144,7 +159,10 @@ export function createStage(
     table.speed = 1 + 0.6 * regia.length;
     if (table.busy) return;
     const step = regia.next();
-    if (step) agreed = null;
+    if (step) {
+      agreed = null;
+      release();
+    }
     if (step === "salta") table.set(input.state);
     else if (step) table.play(step);
     // Niente più in attesa: quello che si vede è la partita com'è adesso.
@@ -190,7 +208,21 @@ export function createStage(
   const target = new THREE.Vector3();
   /** In un riquadro stretto ci si allontana per tenere dentro tutti; in pochi ci si avvicina. */
   const farOf = () => Math.max(1, 1.5 / camera.aspect) * (seats.size > 7 ? 1 + table.seating.extra / 3 : 0.97);
+  /** Dal proprio posto: dove si guarda trascinando (`at` è dove si è, `to` dove si va) e lo zoom di adesso. */
+  const look = { at: 0, to: 0, idle: 0 };
+  let zoom = input.zoom;
+  const riseOf = (s: Seat) => Math.max(0, (s.char?.headY ?? 0) - s.restY - 0.04);
+  const fromSeat = () => {
+    const seat = seats.get(me!);
+    const { position, pitch, yaw, fov } = seatView({ angle: MY_ANGLE, radius: table.seating.radius, rise: seat ? riseOf(seat) : 0, look: look.at, zoom, aspect: camera.aspect });
+    camera.fov = fov;
+    camera.position.copy(position);
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  };
   const aim = (sway: number) => {
+    if (me !== null) return fromSeat();
     const far = farOf(), k = THREE.MathUtils.smoothstep(close.k, 0, 1);
     camera.fov = VIEW.fov - 1.5 * k;
     camera.position.set(Math.sin(sway) * VIEW.z * far, VIEW.y * far, Math.cos(sway) * VIEW.z * far);
@@ -199,9 +231,76 @@ export function createStage(
     camera.updateMatrixWorld();
   };
 
+  // ---- Il dito: su una carta la indica, altrove gira la vista
+
+  const finger = { id: null as number | null, x: 0, turning: false, thing: null as Thing | null };
+  const caster = new THREE.Raycaster(), spot = new THREE.Vector2();
+  const under = (e: { clientX: number; clientY: number }) => {
+    const b = canvas.getBoundingClientRect();
+    for (const [dx, dy] of NEARBY) {
+      caster.setFromCamera(spot.set(((e.clientX + dx - b.left) / b.width) * 2 - 1, 1 - ((e.clientY + dy - b.top) / b.height) * 2), camera);
+      const hit = table.pick(caster);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const tell = (e: PointerEvent, held: boolean) => {
+    const b = canvas.getBoundingClientRect();
+    on.point(finger.thing && { thing: finger.thing, x: e.clientX - b.left, y: e.clientY - b.top, w: b.width, h: b.height, held });
+  };
+  /** Non si indica più niente. */
+  const release = () => {
+    table.point(null);
+    if (finger.thing) on.point(null);
+    finger.thing = null;
+  };
+  const down = (e: PointerEvent) => {
+    if (finger.id !== null) return; // il secondo dito non conta
+    const hit = under(e);
+    release();
+    Object.assign(finger, { id: e.pointerId, x: e.clientX, turning: !hit, thing: hit?.thing ?? null });
+    canvas.setPointerCapture(e.pointerId);
+    table.point(hit?.at ?? null);
+    if (hit) tell(e, true);
+  };
+  const move = (e: PointerEvent) => {
+    if (finger.id !== e.pointerId) return;
+    if (finger.turning) {
+      // La scena segue il dito.
+      const wide = 2 * Math.atan(Math.tan(degToRad(camera.fov / 2)) * camera.aspect);
+      look.to = clamp(look.to + ((e.clientX - finger.x) / canvas.clientWidth) * wide, -LOOK_AROUND, LOOK_AROUND);
+      finger.x = e.clientX;
+      return;
+    }
+    const hit = under(e);
+    // Nel vuoto tra due carte resta accesa l'ultima, che se no lampeggia.
+    if (!hit && finger.thing) return;
+    if (hit) {
+      table.point(hit.at);
+      if (!sameThing(finger.thing, hit.thing)) navigator.vibrate?.(5);
+      finger.thing = hit.thing;
+    }
+    tell(e, true);
+  };
+  const up = (e: PointerEvent) => {
+    if (finger.id !== e.pointerId) return;
+    finger.id = null;
+    look.idle = 0;
+    if (finger.thing) tell(e, false);
+  };
+  if (me !== null) {
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", down);
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerup", up);
+    canvas.addEventListener("pointercancel", up);
+  }
+
   // ---- Nomi
 
   let relabel = true;
+  /** Con che visuale sono stati messi l'ultima volta, e quanti secondi fa. */
+  const laid = { look: 0, zoom: 0, ago: 0 };
   /** Inquadratura cambiata di colpo: i nomi vanno subito al posto nuovo, senza passare davanti ai volti. */
   const newView = () => {
     relabel = true;
@@ -212,8 +311,11 @@ export function createStage(
     v.copy(p).project(camera);
     return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight };
   };
-  const headOf = (s: Seat): Head => {
-    const p = around(s.angle, table.seating.radius - FACE.forward, FACE.y), scale = el.clientHeight / 2 / Math.tan(degToRad(camera.fov / 2)) / p.distanceTo(camera.position);
+  /** null se è dietro a chi guarda. */
+  const headOf = (s: Seat): Head | null => {
+    const p = around(s.angle, table.seating.radius - FACE.forward, FACE.y);
+    if (v.copy(p).applyMatrix4(camera.matrixWorldInverse).z > -0.2) return null;
+    const scale = el.clientHeight / 2 / Math.tan(degToRad(camera.fov / 2)) / p.distanceTo(camera.position);
     return { ...project(p), r: FACE.r * scale, tall: (s.char?.tall ?? 0.2) * scale };
   };
   const labels = () => [...(overlay.children as HTMLCollectionOf<HTMLElement>)].flatMap((node) => {
@@ -223,13 +325,31 @@ export function createStage(
   /** Le zone dello schermo già occupate dalle scritte. */
   const taken = (): Box[] => {
     const o = el.getBoundingClientRect();
-    return [...(el.parentElement?.querySelectorAll("[data-taken]") ?? [])].map((n) => {
+    return [...(overlay.parentElement?.querySelectorAll("[data-taken]") ?? [])].map((n) => {
       const b = n.getBoundingClientRect();
       return { x0: b.left - o.left, y0: b.top - o.top, x1: b.right - o.left, y1: b.bottom - o.top };
     });
   };
+  /** Le zone segnate `data-frame` nella pagina, dal centro dello schermo in mezze altezze: lì vanno primi piani e carte in mano. */
+  const measure = () => {
+    const o = el.getBoundingClientRect(), half = o.height / 2;
+    const frame = (name: string): Frame | null => {
+      const b = overlay.parentElement?.querySelector(`[data-frame="${name}"]`)?.getBoundingClientRect();
+      return b && b.height > 0 && half > 0 ? { x: ((b.left + b.right) / 2 - (o.left + o.right) / 2) / half, y: ((o.top + o.bottom) / 2 - (b.top + b.bottom) / 2) / half, w: b.width / half, h: b.height / half } : null;
+    };
+    table.frames = { close: frame("primo piano") ?? table.frames.close, hand: frame("mano") ?? table.frames.hand };
+  };
   const layout = () => {
     relabel = false;
+    Object.assign(laid, { look: look.at, zoom, ago: 0 });
+    if (me !== null) {
+      measure();
+      aim(0);
+      const all = labels(), sizes = all.map(({ node }) => ({ w: node.offsetWidth, h: node.offsetHeight })), nowhere = { x0: -9, y0: -9, x1: -8, y1: -8 };
+      placeLabels([{ heads: all.map(({ seat }) => headOf(seat)), sign: nowhere }], sizes, { w: el.clientWidth, h: el.clientHeight }, all.map(({ seat }) => seat.target), taken())
+        .forEach((o, i) => { all[i].seat.target = o ?? undefined; });
+      return;
+    }
     const all = labels(), { k } = close;
     close.k = 0;
     aim(0);
@@ -247,14 +367,15 @@ export function createStage(
   };
   const follow = (dt: number) => {
     for (const { node, seat } of labels()) {
-      node.style.visibility = seat.target ? "visible" : "hidden";
-      if (!seat.target) continue;
-      const head = headOf(seat), o = (seat.offset ??= { ...seat.target }), { dx, dy } = seat.target;
+      const head = headOf(seat), seen = head && seat.target && head.x > -head.r && head.x < el.clientWidth + head.r;
+      node.style.visibility = seen ? "visible" : "hidden";
+      if (!seen || !seat.target) continue;
+      const o = (seat.offset ??= { ...seat.target }), { dx, dy } = seat.target;
       o.dx = damp(o.dx, dx, 6, dt);
       o.dy = damp(o.dy, dy, 6, dt);
       const rise = Math.max(0, (seat.char?.headY ?? 0) - seat.restY - 0.04) * (head.r / FACE.r);
       // Con le ultime carte in fila in basso, chi siede davanti non ci deve finire sopra con il nome.
-      const lowest = shown.state.phase === "premi" ? el.clientHeight * 0.665 - node.offsetHeight / 2 : Infinity, y = Math.min(head.y + o.dy - rise, lowest);
+      const lowest = me === null && shown.state.phase === "premi" ? el.clientHeight * 0.665 - node.offsetHeight / 2 : Infinity, y = Math.min(head.y + o.dy - rise, lowest);
       node.style.transform = `translate(${(head.x + o.dx).toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
     }
   };
@@ -278,11 +399,25 @@ export function createStage(
     party(dt);
     fair.update(dt);
     for (const s of [merchant, ...seats.values()]) s.char?.update(dt);
+    if (me !== null) {
+      if (finger.id === null && (look.idle += dt) > LOOK_BACK) look.to = glide(look.to, 0, 2, dt);
+      look.at = glide(look.at, look.to, 14, dt);
+      zoom = calm.matches ? input.zoom : glide(zoom, input.zoom, 5, dt);
+      // Ci si vede solo da ben dietro: da vicino la propria testa coprirebbe il tavolo, e le mani le carte.
+      const self = seats.get(me);
+      if (self) self.group.visible = zoom < -1.5;
+      // Mentre la vista si muove i nomi si rimettono a posto ogni tanto, e un'ultima volta quando si ferma.
+      laid.ago += dt;
+      const still = zoom === input.zoom && look.at === look.to && (look.to === 0 || look.idle <= LOOK_BACK);
+      if ((laid.look !== look.at || laid.zoom !== zoom) && (still || laid.ago > 0.12)) relabel = true;
+    }
     if (relabel) layout();
     close.k = calm.matches ? 0 : clamp(close.k + (close.id ? dt : -dt) / 1.1, 0, 1);
     // I tabelloni restano ai bordi anche quando ci si avvicina a qualcuno.
-    aim(0);
-    boards.place(camera, farOf());
+    if (me === null) {
+      aim(0);
+      boards.place(camera, farOf());
+    }
     aim(calm.matches ? 0 : Math.sin(elapsed * 0.13) * SWAY);
     table.update(dt);
     follow(dt);
@@ -323,7 +458,7 @@ export function createStage(
   canvas.addEventListener("webglcontextlost", contextLost);
 
   view.resize();
-  boards.show(input.state);
+  if (me === null) boards.show(input.state);
   const dressed = Promise.all([sitDown(), table.ready, dress(merchant, MERCHANT_LOOK, 1).then(() => merchant.char && brighten(merchant.char.root, scene.environment, own))]);
   const stage = {
     /** Tutti vestiti e carte disegnate (o quasi: quello che è lento da scaricare arriva dopo). */
@@ -334,10 +469,15 @@ export function createStage(
     },
     sync(next: FairInput) {
       input = next;
-      if (!regia.sync(next.events)) table.set(next.state);
+      if (!regia.sync(next.events)) {
+        release();
+        table.set(next.state);
+      }
       // Personaggio cambiato durante la serata: si riveste solo lui.
       void sitDown();
     },
+    /** Chiuso il riquadro della carta indicata. */
+    release,
     /** I nomi o le scritte attorno hanno cambiato misura. */
     measure() { relabel = true; },
     dispose() {
@@ -352,6 +492,6 @@ export function createStage(
       view.dispose();
     },
   };
-  if (process.env.NODE_ENV !== "production") Object.assign(window, { __fiera: { stage, view, table, seats, regia, VIEW, stop, step(dt: number, draw = true) { step(dt); if (draw) render(); } } });
+  if (process.env.NODE_ENV !== "production") Object.assign(window, { __fiera: { stage, view, table, seats, regia, VIEW, look, camera, project, stop, step(dt: number, draw = true) { step(dt); if (draw) render(); } } });
   return stage;
 }

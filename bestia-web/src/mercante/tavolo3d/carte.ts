@@ -145,8 +145,8 @@ export function createCards(own: Owned) {
     g.fillStyle = "#e6d8b8";
     g.fillRect(...at(DECK_SIZE + 1));
   });
-  const mat = new THREE.MeshStandardMaterial({ map: sheet, roughness: 0.6 });
-  own.push(sheet, mat);
+  const mat = new THREE.MeshStandardMaterial({ map: sheet, roughness: 0.6 }), bright = new THREE.MeshBasicMaterial({ map: sheet, toneMapped: false });
+  own.push(sheet, mat, bright);
   const meshes = Array.from({ length: DECK_SIZE }, (_, i) => {
     const g = merge([plate(cell(i), true), plate(cell(DECK_SIZE), false), edge(cell(DECK_SIZE + 1))]);
     own.push(g);
@@ -158,8 +158,21 @@ export function createCards(own: Owned) {
   return {
     /** Dalla carta 1. */
     meshes,
+    /** Sul tavolo prendono la luce della piazza, in mano si leggono sempre. */
+    mat, bright,
     /** Le figure ci sono (o ci si accontenta dei nomi). */
     ready: Promise.allSettled(meshes.map(async (_, i) => drawFace(g, ...at(i), i + 1, await figure(i + 1, true)))).then(() => { sheet.needsUpdate = true; }),
+  };
+}
+
+/** Il bordo acceso attorno a una carta, da appendere alla sua mesh. */
+export function createRims(own: Owned) {
+  const g = new THREE.ShapeGeometry(roundedRect(CARD.w + 0.014, CARD.h + 0.014, 0.015), 5).rotateX(-Math.PI / 2);
+  own.push(g);
+  return (color: string) => {
+    const m = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, toneMapped: false });
+    own.push(m);
+    return () => new THREE.Mesh(g, m);
   };
 }
 

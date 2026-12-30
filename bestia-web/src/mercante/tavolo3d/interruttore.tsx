@@ -4,9 +4,12 @@ import { useState } from "react";
 import { Box } from "lucide-react";
 import { usePref } from "@/lib/prefs";
 
-/** La fiera in 3D sulla TV: accesa o spenta su questo dispositivo, spenta di partenza. Separata da quella della Bestia. */
-export function useFair3D() {
-  const [pref, setPref] = usePref("mercante-tv-3d", "off", ["on", "off"] as const);
+/**
+ * La fiera in 3D, sulla TV o dal proprio posto: accesa o spenta su questo dispositivo, spenta di partenza. Separata da
+ * quella della Bestia.
+ */
+export function useFair3D(where: "mercante-tv-3d" | "mercante-posto-3d" = "mercante-tv-3d") {
+  const [pref, setPref] = usePref(where, "off", ["on", "off"] as const);
   const [failed, setFailed] = useState(false);
   const on = pref === "on";
   return {

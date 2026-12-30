@@ -211,7 +211,7 @@ export function Caption({ shown: { state: s, moment: m, open, beat } }: { shown:
 
 const CardName = ({ card, big = false }: { card: number; big?: boolean }) => (
   <p className={big ? "text-[1.8em] font-black leading-tight" : "text-[1.3em] font-bold leading-tight"}>
-    {CARDS[card - 1].name} <span className="text-[0.65em] font-semibold text-white/70">«{CARDS[card - 1].meaning}»</span>
+    {CARDS[card - 1].name}
   </p>
 );
 

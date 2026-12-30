@@ -14,7 +14,7 @@ import { CARDS } from "@/mercante/cards";
 import { Card, CardBack, CardGrid } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { PRIZE_LABEL, aliveCards, canTrade, isFaceUp, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split, type Trade } from "@/mercante/engine";
-import { Accounts, Notice, Pot, PrizeList, TradeRow, countCards, euroText, lotSize, nameIn, seatIn } from "@/mercante/parts";
+import { Accounts, BidSteps, Notice, Pot, PrizeList, TradeRow, countCards, euroText, lotSize, nameIn, seatIn } from "@/mercante/parts";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import type { GameInfo } from "@/mercante/store";
 import { TradeSheet } from "@/mercante/TradeSheet";
@@ -434,28 +434,17 @@ function Auction({
         // un'offerta come quelle dei telefoni: la vedono tutti prima che il lotto sia aggiudicato
         <div role="group" aria-label="La mia offerta" className="mt-4">
           <p className="mb-2 text-sm text-white/60">{top?.playerId === me ? "La tua offerta è la più alta" : "Offri tu"}</p>
-          <div className="grid grid-cols-3 gap-2">
-            {[50, 100, 200].map((by) => {
-              const value = (top?.cents ?? 0) + by;
-              return (
-                <Button
-                  key={by}
-                  variant="secondary"
-                  className="tabular px-1 py-2.5"
-                  disabled={busy || top?.playerId === me}
-                  aria-label={`Offri ${formatCents(value)}`}
-                  onClick={() => {
-                    // l'offerta appena fatta deve essere quella compilata qui sotto
-                    setBuyer(null);
-                    setPrice(null);
-                    onBid(value);
-                  }}
-                >
-                  {formatCents(value)}
-                </Button>
-              );
-            })}
-          </div>
+          <BidSteps
+            base={top?.cents ?? 0}
+            variant="secondary"
+            disabled={busy || top?.playerId === me}
+            onBid={(value) => {
+              // l'offerta appena fatta deve essere quella compilata qui sotto
+              setBuyer(null);
+              setPrice(null);
+              onBid(value);
+            }}
+          />
         </div>
       )}
 

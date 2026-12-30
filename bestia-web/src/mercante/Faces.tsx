@@ -11,7 +11,7 @@ import type { Snapshot } from "./store";
  * Le immagini del profilo, le stesse della Bestia: vince quella di chi è collegato dal telefono,
  * poi quella che chi conduce aveva sul suo dispositivo quando ha creato la partita.
  */
-export function Faces({ s, snap, children }: { s: MercanteState; snap: Snapshot; children: React.ReactNode }) {
+export function Faces({ s, snap, children }: { s: MercanteState; snap: Pick<Snapshot, "events" | "faces">; children: React.ReactNode }) {
   const { characters } = snap.events[0] as StartedEvent;
   const value = useMemo(() => {
     const out: Record<string, CharacterConfig> = {};

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeftRight, ArrowRight, Trophy } from "lucide-react";
 import { formatCents } from "@/engine/money";
+import { Button } from "@/components/Sheet";
 import { Avatar } from "@/components/ui";
 import { CARDS } from "./cards";
 import { Card, CardBack, CardZoom } from "./Card";
@@ -22,6 +23,21 @@ export const euroText = (cents: number) => (cents % 100 === 0 ? String(cents / 1
 
 export const prizeMark = (p: Prize) => (p === "tonto" ? "T" : String(PRIZES.indexOf(p) + 1));
 export const prizeWorth = (s: MercanteState, p: Prize) => (p === "tonto" && s.amounts.tonto === 0 ? "Simbolico" : formatCents(s.amounts[p]));
+
+const STEPS = [50, 100, 200, 500];
+/** Quanto aggiungere all'offerta più alta: sotto a ogni pulsante, la cifra a cui si arriva. */
+export function BidSteps({ base, disabled, variant, onBid }: { /** L'offerta più alta adesso. */ base: number; disabled: boolean; variant?: "primary" | "secondary"; onBid: (cents: number) => void }) {
+  return (
+    <div className="grid grid-cols-4 gap-1.5">
+      {STEPS.map((by) => (
+        <Button key={by} variant={variant} className="tabular px-0 py-2 leading-tight" disabled={disabled} aria-label={`Offri ${formatCents(base + by)}, ${euroText(by)} in più`} onClick={() => onBid(base + by)}>
+          <span className="block text-base font-black tracking-tight">+{euroText(by)}</span>
+          <span className="block text-[0.7rem] font-semibold tracking-tight opacity-75">{formatCents(base + by)}</span>
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 export function Pot({ s }: { s: MercanteState }) {
   const entries = s.entryCents * s.players.length;

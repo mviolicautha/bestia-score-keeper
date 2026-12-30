@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
+import { Bot, ChevronRight, KeyRound, Plus, Trash2, Tv, X } from "lucide-react";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { GameSwitch } from "@/components/GameSwitch";
 import { Button, Sheet } from "@/components/Sheet";
@@ -104,6 +104,9 @@ export default function MercanteHome() {
           <Tv size={18} /> Sulla TV
         </Link>
       </div>
+      <Link href="/mercante/prova" className="mt-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl font-bold text-gold-400 transition hover:bg-white/5">
+        <Bot size={18} /> Fai una prova contro il computer
+      </Link>
       {error && (
         <p role="alert" className="mt-4 text-center text-sm font-semibold text-loss">
           {error}

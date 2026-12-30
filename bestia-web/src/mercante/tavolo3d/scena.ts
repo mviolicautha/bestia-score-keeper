@@ -7,8 +7,9 @@ import { box, Kit, rod, spot } from "@/components/tavolo3d/kit";
 import { around, potCoins, seating, type Seating } from "@/components/tavolo3d/scena";
 import { cardsLeft, PRIZES, type MercanteState, type Prize } from "../engine";
 import { prizeMark } from "../parts";
-import { BigCard, createCards } from "./carte";
+import { BigCard, createCards, createRims } from "./carte";
 import { PRIZE_SPOTS, TOP } from "./fiera";
+import { gridIn, handIn, inHand, lastThing, prizeThing, seatsFrom, thingAt, type Frame, type Thing } from "./mano";
 import { CARD, placesOf, roomFor, SHOWN_SIZE, type Place } from "./posti";
 import type { Moment, Step } from "./regia";
 import { canvasTexture, type Owned } from "./tele";
@@ -29,7 +30,7 @@ type Target = Pose | (() => Pose);
 interface Tween { from: Pose; to: Target; t: number; dur: number; arc: number; hide: boolean; back: boolean }
 
 /** Un punto dello schermo per una carta in primo piano: `x` e `y` dal centro in mezze altezze, `h` parte dell'altezza. */
-export interface Slot { x: number; y: number; h: number }
+export interface Slot { x: number; y: number; h: number; roll?: number }
 /** Dove si vede la carta di cui si parla. */
 export const CLOSE_UP: Slot = { x: 0, y: 0.13, h: 0.5 };
 /** Le ultime carte in gioco: in fila in basso, e quando restano in due grandi una accanto all'altra. */
@@ -48,7 +49,11 @@ export const MAX_CLOSE = 6;
 
 /** Quanto sta davanti alla camera un primo piano (metri). */
 const NEAR = 1.3;
+/** Dal proprio posto si è addosso al tavolo: più vicino, se no ci finirebbero dentro. Le carte in mano stanno appena dietro. */
+const NEAR_SEAT = 0.4, HAND_AT = 0.5;
 const LOT_AT = new THREE.Vector3(0, TOP + 0.11, 0.24);
+/** Dal proprio posto sta più basso, se no copre chi siede di fronte. */
+const LOT_NEAR = new THREE.Vector3(0, TOP + 0.03, 0.42);
 const RED_DECK = new THREE.Vector3(-0.3, TOP, 0.5), BLUE_DECK = new THREE.Vector3(-0.1, TOP, 0.56), DISH = new THREE.Vector3(0.36, TOP, 0.48);
 const LAYER = 0.0024, COINS = 34;
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
@@ -83,11 +88,27 @@ export class FairScene {
   private time = 0;
   private after: MercanteState | null = null;
   private view: Shown;
+  /** Dove stanno sullo schermo i primi piani e le carte in mano, per chi guarda dal suo posto. */
+  frames: { close: Frame; hand: Frame } = { close: { x: 0, y: 0.13, w: 0.9, h: 0.9 }, hand: { x: 0, y: -0.7, w: 0.9, h: 0.4 } };
+  private readonly mats: { mat: THREE.Material; bright: THREE.Material };
+  private places = new Map<number, Place>();
+  private readonly rest = new Map<THREE.Object3D, Target>();
+  private pointed: THREE.Object3D | null = null;
+  private readonly halo: THREE.Mesh;
+  private readonly goldRim: () => THREE.Mesh;
+  private readonly rims = new Map<THREE.Object3D, THREE.Mesh>();
+  /** Di quanto sporge ogni carta in mano. */
+  private readonly rise = new Map<number, number>();
 
-  constructor(own: Owned, private now: MercanteState, private readonly camera: THREE.PerspectiveCamera, private readonly on: Hooks) {
-    this.seating = seating(now.players.length, false);
+  /** `me`: chi guarda dal suo posto, con le sue carte in mano; null sulla TV. */
+  constructor(own: Owned, private now: MercanteState, private readonly camera: THREE.PerspectiveCamera, private readonly on: Hooks, private readonly me: string | null = null) {
+    this.seating = me === null ? seating(now.players.length, false) : seatsFrom(now.players.length, this.seat(me));
     this.view = { state: now, moment: null, open: false, beat: 0 };
-    const { meshes, ready } = createCards(own);
+    const { meshes, ready, ...mats } = createCards(own);
+    this.mats = mats;
+    const rims = createRims(own);
+    this.halo = rims("#ffffff")();
+    this.goldRim = rims("#ffc93c");
     this.cards = meshes;
     this.ready = ready;
     this.prizes = PRIZES.map((p) => new BigCard(own, "blu", prizeMark(p)));
@@ -164,6 +185,11 @@ export class FairScene {
   private spotOf(at: Place): Target {
     if (at.zone === "mazzo") return pose(RED_DECK.clone().setY(TOP + 0.003 + at.i * LAYER), flat(0.16 + jitter(at.i) * 0.06, false));
     if (at.zone === "lotto") return () => this.lotPose(at.i, at.n);
+    // Dal proprio posto le uscite stanno in file, che si riconoscano e si possano indicare.
+    if (at.zone === "scarti" && this.me !== null) {
+      const row = Math.floor(at.i / 9), count = row === 3 ? 8 : 9;
+      return pose(new THREE.Vector3(((at.i % 9) - (count - 1) / 2) * 0.118, TOP + 0.004 + at.i * 0.0012, -0.24 + row * 0.16), flat(0, true), 0.95);
+    }
     if (at.zone === "scarti") {
       const r = 0.29 * Math.sqrt(((at.i * 7) % 35) / 35), a = at.i * 2.4;
       return pose(new THREE.Vector3(Math.cos(a) * r, TOP + 0.004 + at.i * 0.0016, Math.sin(a) * r * 0.8 - 0.06), flat(jitter(at.i * 3) * 1.1, true));
@@ -176,23 +202,55 @@ export class FairScene {
     // Quelle mostrate stanno un po' alzate e girate verso chi guarda: si devono riconoscere da lontano.
     const u = THREE.MathUtils.clamp(a, -0.75, 0.75), p = this.before(at.seat, 0.66, 0);
     p.add(new THREE.Vector3(Math.cos(u) * at.x, 0, Math.sin(u) * at.x));
-    const tilt = 0.6;
-    p.y = TOP + 0.006 + Math.sin(tilt) * (CARD.h / 2) * SHOWN_SIZE + at.i * 0.0008;
-    return pose(p, turn(Y, -a * 0.12).multiply(turn(X, tilt)), SHOWN_SIZE);
+    const tilt = this.me === null ? 0.6 : 0.95;
+    // Le proprie, a partita finita, sono già sotto il naso.
+    const mine = this.now.players[at.seat].id === this.me, size = mine ? 0.9 : SHOWN_SIZE;
+    p.y = TOP + 0.006 + Math.sin(tilt) * (CARD.h / 2) * size + at.i * 0.0008;
+    return pose(p, turn(Y, mine ? 0 : -a * 0.12).multiply(turn(X, tilt)), size);
   }
   /** Il lotto sta sospeso in mezzo, a ventaglio, con i dorsi verso chi guarda. */
   private lotPose(i: number, n: number): Pose {
-    const s = 1.65, fan = (n === 1 ? 0 : i - (n - 1) / 2) * -0.24, q = turn(X, 1.05).multiply(turn(Y, fan));
-    const p = new THREE.Vector3(0, 0, -(CARD.h / 2 + 0.05) * s).applyQuaternion(q).add(LOT_AT).add(new THREE.Vector3(0, Math.sin(this.time * 1.6) * 0.012, 0));
+    const s = this.me === null ? 1.65 : 1.15, fan = (n === 1 ? 0 : i - (n - 1) / 2) * -0.24, q = turn(X, 1.05).multiply(turn(Y, fan));
+    const p = new THREE.Vector3(0, 0, -(CARD.h / 2 + 0.05) * s).applyQuaternion(q).add(this.me === null ? LOT_AT : LOT_NEAR).add(new THREE.Vector3(0, Math.sin(this.time * 1.6) * 0.012, 0));
     return pose(p.add(new THREE.Vector3(0, -0.4, 0.7).multiplyScalar(-0.006 * i)), q.multiply(FACE_DOWN), s);
   }
   /** Una carta in primo piano, che segue la camera. */
-  private closeUp(slot: Slot, up: boolean) {
+  private closeUp(slot: Slot | (() => Slot), up: boolean, far = this.near) {
     return () => {
-      const { camera } = this, half = NEAR * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const p = camera.localToWorld(new THREE.Vector3(slot.x * half, slot.y * half, -NEAR)), q = camera.quaternion.clone().multiply(STAND);
-      return pose(p, up ? q : q.multiply(FACE_DOWN), (slot.h * 2 * half) / CARD.h);
+      const { camera } = this, half = far * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), { x, y, h, roll = 0 } = typeof slot === "function" ? slot() : slot;
+      const p = camera.localToWorld(new THREE.Vector3(x * half, y * half, -far)), q = camera.quaternion.clone();
+      if (roll) q.multiply(turn(Z, roll));
+      q.multiply(STAND);
+      return pose(p, up ? q : q.multiply(FACE_DOWN), (h * 2 * half) / CARD.h);
     };
+  }
+  private get near() {
+    return this.me === null ? NEAR : NEAR_SEAT;
+  }
+  /** Il posto di una carta in primo piano, `i` di `n`: sulla TV quello scelto, dal proprio posto dove c'è spazio. */
+  private big(tv: Slot[], i: number): Slot | (() => Slot) {
+    return this.me === null ? tv[i] : () => gridIn(this.frames.close, tv.length)[i];
+  }
+  /** Lo stesso per quelle che aspettano in basso. */
+  private low(tv: Slot[], i: number): Slot | (() => Slot) {
+    return this.me === null ? tv[i] : () => ({ ...gridIn(this.frames.hand, tv.length)[i], roll: 0 });
+  }
+  /** Una delle proprie carte: quelle mostrate sporgono un po', quella indicata di più. */
+  private handPose(card: number, i: number, n: number): Target {
+    return () => {
+      const at = handIn(this.frames.hand, n)[i];
+      return this.closeUp({ ...at, y: at.y + (this.rise.get(card) ?? 0) * at.h * 2 }, true, HAND_AT - i * 0.0008)();
+    };
+  }
+  /** Dove va una carta: quelle di chi guarda, in mano. */
+  private targetOf(s: MercanteState, card: number, at: Place): Target {
+    const mine = inHand(s, this.me), i = mine.indexOf(card);
+    return i < 0 ? this.spotOf(at) : this.handPose(card, i, mine.length);
+  }
+  private inLight(card: number, held: boolean) {
+    const o = this.cards[card - 1];
+    o.material = held ? this.mats.bright : this.mats.mat;
+    o.castShadow = !held;
   }
   private prizePose(i: number, up: boolean) {
     return pose(PRIZE_SPOTS[i], up ? STAND.clone() : STAND.clone().multiply(FACE_DOWN), 2.35);
@@ -234,6 +292,7 @@ export class FairScene {
   /** Ogni cosa va dove deve stare con questa partita: subito, o muovendosi solo se è altrove. */
   private layOut(state: MercanteState, now = false) {
     const go = (o: THREE.Object3D, to: Target, arc = 0.08) => {
+      this.rest.set(o, to);
       if (now) return this.pin(o, to);
       const a = typeof to === "function" ? to() : to, b = this.poseOf(o);
       if (a.p.distanceTo(b.p) < 0.004 && a.q.angleTo(b.q) < 0.02 && Math.abs(a.s - b.s) < 0.01) this.pin(o, to);
@@ -241,7 +300,14 @@ export class FairScene {
     };
     const { angles, extra } = this.seating, gap = angles.length < 2 ? 1 : Math.abs(angles[0] - angles[1]) || 1;
     const gaps = angles.length < 2 ? 1 : Math.min(...angles.flatMap((a, i) => angles.slice(i + 1).map((b) => Math.abs(a - b))), gap);
-    placesOf(state, { down: roomFor(gaps, 0.95 + extra), up: roomFor(gaps, 0.8 + extra) }).forEach((at, c) => go(this.cards[c - 1], this.spotOf(at)));
+    this.places = placesOf(state, { down: roomFor(gaps, 0.95 + extra), up: roomFor(gaps, 0.8 + extra) });
+    const mine = inHand(state, this.me);
+    this.places.forEach((at, c) => {
+      this.inLight(c, mine.includes(c));
+      // Le proprie tra le ultime sono già in fila in basso: non servono anche sul tavolo.
+      if (this.me !== null) this.cards[c - 1].visible = !(state.phase === "premi" && at.zone === "mano" && state.players[at.seat].id === this.me && cardsLeft(state).includes(c));
+      go(this.cards[c - 1], this.targetOf(state, c, at));
+    });
     // Secondo mazzo: compare finita l'asta, e cala.
     const left = state.phase === "conta" ? state.callsLeft : 0, h = Math.max(0.0001, left * LAYER);
     this.blueSide.visible = this.blueTop.mesh.visible = left > 0;
@@ -261,10 +327,20 @@ export class FairScene {
     this.fillDish(potCoins(state.phase === "fine" ? 0 : state.potCents, Math.max(100, state.entryCents)));
     this.pin(this.gavel, this.gavelRest);
     this.gavel.visible = state.phase === "asta";
+    // Bordo d'oro: in mano, quelle che vedono tutti; tra le ultime, le proprie.
+    this.ring([...mine.filter((c) => state.shown.includes(c)).map((c) => this.cards[c - 1]), ...this.last.filter((b) => this.me !== null && state.hands[this.me].includes(b.card!)).map((b) => b.mesh)]);
+  }
+  private ring(on: THREE.Object3D[]) {
+    for (const [o, rim] of this.rims) if (!on.includes(o)) { rim.removeFromParent(); this.rims.delete(o); }
+    for (const o of on) if (!this.rims.has(o)) {
+      const rim = this.goldRim();
+      o.add(rim);
+      this.rims.set(o, rim);
+    }
   }
 
   private showLast(cards: number[], now: boolean) {
-    const slots = lastSlots(cards.length), old = this.last;
+    const slots = lastSlots(cards.length), old = this.last, below = { ...slots[0], y: -1.6 };
     this.last = cards.map((c, i) => {
       let b = old.find((x) => x.card === c);
       if (!b) {
@@ -272,11 +348,11 @@ export class FairScene {
         b.show(c);
         b.light = 1;
         b.mesh.visible = true;
-        this.pin(b.mesh, this.closeUp({ ...slots[i], y: -1.6 }, true));
+        this.pin(b.mesh, this.closeUp(this.me === null ? { ...slots[i], y: -1.6 } : below, true));
         old.push(b);
       }
-      if (now) this.pin(b.mesh, this.closeUp(slots[i], true));
-      else this.move(b.mesh, this.closeUp(slots[i], true), 0.7);
+      if (now) this.pin(b.mesh, this.closeUp(this.low(slots, i), true));
+      else this.move(b.mesh, this.closeUp(this.low(slots, i), true), 0.7);
       return b;
     });
     for (const b of old) if (!this.last.includes(b)) b.mesh.visible = false;
@@ -314,7 +390,7 @@ export class FairScene {
   }
 
   /** Una carta da primo piano che parte da dov'è quella sul tavolo. */
-  private lift(from: Pose, card: number | null, slot: Slot, deck: "rosso" | "blu", dur = 0.75) {
+  private lift(from: Pose, card: number | null, slot: Slot | (() => Slot), deck: "rosso" | "blu", dur = 0.75) {
     const b = this.close.find((x) => !x.mesh.visible) ?? this.close[0];
     if (card !== null) b.show(card);
     b.turnBack(deck, "M");
@@ -332,6 +408,8 @@ export class FairScene {
     this.after = after;
     const before = this.now, { act } = this.on;
     const reveal = () => this.show({ state: after, open: true });
+    // Le proprie le si è appena scelte: basta il bordo d'oro.
+    if (m.kind === "mostrate" && m.playerId === this.me) return this.show({ state: after, moment: null, open: false });
     switch (m.kind) {
       case "offerta":
         this.show({ state: after, moment: m, open: true });
@@ -348,9 +426,9 @@ export class FairScene {
         const cards = m.cards.slice(0, MAX_CLOSE), slots = shownSlots(cards.length);
         this.dark = 0.55;
         const big = cards.map((c, i) => {
-          const o = this.cards[c - 1], b = this.lift(this.poseOf(o), c, slots[i], "rosso");
+          const o = this.cards[c - 1], b = this.lift(this.poseOf(o), c, this.big(slots, i), "rosso");
           o.visible = false;
-          this.at(0.85 + i * 0.12, () => this.move(b.mesh, this.closeUp(slots[i], true), 0.45));
+          this.at(0.85 + i * 0.12, () => this.move(b.mesh, this.closeUp(this.big(slots, i), true), 0.45));
           return b;
         });
         this.at(1.05, () => { reveal(); act(m.playerId, "accordo"); });
@@ -375,12 +453,13 @@ export class FairScene {
       case "uscita": {
         this.show({ moment: m, open: false });
         this.dark = 0.5;
-        const b = this.lift(this.poseOf(this.blueTop.mesh), m.card, CLOSE_UP, "blu", 0.8);
-        this.at(1.1, () => this.move(b.mesh, this.closeUp(CLOSE_UP, true), 0.5));
+        const slot = this.big([CLOSE_UP], 0), b = this.lift(this.poseOf(this.blueTop.mesh), m.card, slot, "blu", 0.8);
+        this.at(1.1, () => this.move(b.mesh, this.closeUp(slot, true), 0.5));
         this.at(1.4, () => { reveal(); act(m.playerId, "eliminato"); });
         this.at(3.1, () => {
           this.dark = 0;
           const heap = this.spotOf({ zone: "scarti", i: after.called.length - 1 });
+          this.inLight(m.card, false);
           this.move(this.cards[m.card - 1], heap, 0.75, { arc: 0.3 });
           this.move(b.mesh, heap, 0.75, { arc: 0.12, hide: true });
         });
@@ -431,11 +510,25 @@ export class FairScene {
         const o = this.cards[c - 1], held = this.lotPose(1, 3);
         // Prima si aprono, che si contino bene, poi vanno da chi le ha comprate.
         this.move(o, pose(held.p.clone().add(new THREE.Vector3((i - (n - 1) / 2) * 0.27, 0.06, 0.08)), held.q, held.s), 0.4);
+        if (sale.playerId === this.me) return this.at(1.1, () => this.mine(o, c, i, n, after));
         this.at(1.2 + i * 0.18, () => this.move(o, pose(this.before(seat, 0.86, 0.02), flat(Math.PI - this.seating.angles[seat], false)), 0.7, { arc: 0.22 }));
       });
       spare.forEach((c, i) => this.move(this.cards[c - 1], this.spotOf({ zone: "mazzo", i: after.toSell - 1 - i }), 0.5, { arc: 0.05 }));
     });
     this.at(3.5 + sale.cards.length * 0.18, () => this.on.focus(null));
+  }
+  /** Una carta appena comprata: chi l'ha presa la scopre da vicino, poi se la mette in mano. */
+  private mine(o: THREE.Object3D, card: number, i: number, n: number, after: MercanteState) {
+    const slot = this.big(shownSlots(n), i), b = this.lift(this.poseOf(o), card, slot, "rosso", 0.6);
+    o.visible = false;
+    this.dark = 0.55;
+    this.at(0.8 + i * 0.35, () => this.move(b.mesh, this.closeUp(slot, true), 0.45));
+    this.at(2.9 + n * 0.35, () => {
+      this.dark = 0;
+      const hand = inHand(after, this.me);
+      this.inLight(card, true);
+      this.land(b, card, this.handPose(card, hand.indexOf(card), hand.length));
+    });
   }
 
   private award(m: Extract<Moment, { kind: "premio" }>, after: MercanteState, reveal: () => void) {
@@ -443,7 +536,7 @@ export class FairScene {
     this.show({ moment: m, open: false });
     this.dark = 0.5;
     const flying = m.results.map((r, i) => {
-      const b = this.prizes[PRIZES.indexOf(r.prize)], twin = this.last.find((x) => x.card === r.card), slot = both ? PAIR[i] : CLOSE_UP;
+      const b = this.prizes[PRIZES.indexOf(r.prize)], twin = this.last.find((x) => x.card === r.card), slot = this.big(both ? PAIR : [CLOSE_UP], i);
       b.show(r.card);
       b.light = 1;
       this.move(b.mesh, this.closeUp(slot, false), 1.1);
@@ -451,7 +544,7 @@ export class FairScene {
     });
     // Alle ultime due il posto grande lo prendono i premi ancora coperti: primo e tonto stanno sempre dalla stessa parte,
     // così dove vanno non dice niente. Le due carte aspettano piccole in basso, nell'ordine in cui erano.
-    if (both) this.last.forEach((b, i) => this.move(b.mesh, this.closeUp(WAITING[i], true), 0.8));
+    if (both) this.last.forEach((b, i) => this.move(b.mesh, this.closeUp(this.low(WAITING, i), true), 0.8));
     const flip = both ? 2.6 : 1.8;
     this.at(flip - 0.25, () => flying.forEach(({ b, slot }) => this.move(b.mesh, this.closeUp(slot, true), 0.55)));
     this.at(flip, () => {
@@ -481,9 +574,44 @@ export class FairScene {
     });
   }
 
+  // ---- Il dito
+
+  /** Cosa c'è sotto il dito, per chi guarda dal suo posto; null se niente (o se è già in primo piano). */
+  pick(ray: THREE.Raycaster): { thing: Thing; at: THREE.Object3D } | null {
+    const { me, now } = this;
+    if (me === null) return null;
+    const all = [...this.cards, ...[...this.prizes, ...this.close, this.blueTop].map((b) => b.mesh), this.blueSide].filter((o) => o.visible);
+    const at = ray.intersectObjects(all, false)[0]?.object;
+    if (!at) return null;
+    const found = (thing: Thing) => ({ thing, at });
+    if (at === this.blueSide || at === this.blueTop.mesh) return found({ kind: "secondo mazzo" });
+    const card = this.cards.indexOf(at as THREE.Mesh) + 1, prize = this.prizes.findIndex((b) => b.mesh === at), last = this.last.find((b) => b.mesh === at);
+    if (card) return found(thingAt(now, me, card, this.places.get(card)!));
+    if (prize >= 0) return this.busy ? null : found(prizeThing(now, prize));
+    return last ? found(lastThing(now, me, last.card!)) : null;
+  }
+  /** Accende quello che si indica e lo alza dal tavolo; quello di prima torna giù. */
+  point(to: THREE.Object3D | null) {
+    const from = this.pointed;
+    if (from === to) return;
+    this.pointed = to;
+    this.halo.removeFromParent();
+    to?.add(this.halo);
+    if (this.busy) return;
+    const lying = (o: THREE.Object3D | null) => {
+      const zone = o && this.places.get(this.cards.indexOf(o as THREE.Mesh) + 1)?.zone, rest = o && this.rest.get(o);
+      return rest && typeof rest !== "function" && (zone === "mano" || zone === "scarti") ? rest : null;
+    };
+    const back = lying(from), up = lying(to);
+    if (from && back) this.move(from, back, 0.2);
+    if (to && up) this.move(to, pose(up.p.clone().add(new THREE.Vector3(0, 0.07, 0)), up.q, up.s * 1.15), 0.14);
+  }
+
   update(dt: number) {
     this.time += dt;
-    const { camera } = this, near = NEAR + 0.25, half = near * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const lit = this.pointed ? this.cards.indexOf(this.pointed as THREE.Mesh) + 1 : 0;
+    for (const c of inHand(this.now, this.me)) this.rise.set(c, THREE.MathUtils.damp(this.rise.get(c) ?? 0, c === lit ? 0.24 : this.now.shown.includes(c) ? 0.1 : 0, 14, dt));
+    const { camera } = this, near = this.me === null ? NEAR + 0.25 : (NEAR_SEAT + HAND_AT) / 2, half = near * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     dt *= this.speed;
     this.clock += dt;
     this.plan.sort((a, b) => a.at - b.at);

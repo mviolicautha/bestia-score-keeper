@@ -61,7 +61,7 @@ export function CardBack({ deck, label, className = "" }: { deck: "rosso" | "blu
   );
 }
 
-/** Carte in griglia: toccandone una si vede grande, con quello che vuol dire. */
+/** Carte in griglia: toccandone una si vede grande. */
 export function CardGrid({
   cards,
   out = [],
@@ -129,16 +129,11 @@ export function CardGrid({
   );
 }
 
-/** Una carta in grande, con quello che vuol dire. */
+/** Una carta in grande. */
 export function CardZoom({ card, onClose }: { card: number | null; onClose: () => void }) {
   return (
     <Sheet open={card !== null} onClose={onClose} title={card ? CARDS[card - 1].name : ""}>
-      {card && (
-        <>
-          <Card card={card} sizes="320px" className="mx-auto w-[min(20rem,42dvh)]" />
-          <p className="mt-4 text-center text-white/70">{CARDS[card - 1].meaning}</p>
-        </>
-      )}
+      {card && <Card card={card} sizes="320px" className="mx-auto w-[min(20rem,42dvh)]" />}
     </Sheet>
   );
 }

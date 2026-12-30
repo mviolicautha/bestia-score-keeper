@@ -10,7 +10,6 @@ import { normalizeCode } from "@/lib/online";
 import { displayHost } from "@/lib/tvLink";
 import { Passing } from "@/components/Passing";
 import { Avatar } from "@/components/ui";
-import { CARDS } from "@/mercante/cards";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
 import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
@@ -272,7 +271,6 @@ function Stage({ s }: { s: MercanteState }) {
       </span>
       <div aria-live="polite">
         <Who s={s} id={prize ? prize.playerId : ownerOf(s, card)} className="mt-[1.6vh] text-[1.8em]" />
-        <p className="text-white/60">«{CARDS[card - 1].meaning}»</p>
       </div>
     </section>
   );
