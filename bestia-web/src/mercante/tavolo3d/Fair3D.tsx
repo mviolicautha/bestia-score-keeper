@@ -2,6 +2,7 @@
 
 import { useLayoutEffect } from "react";
 import { formatCents } from "@/engine/money";
+import { cardsLeft } from "../engine";
 import { Caption, NameTag, TopBar } from "./Scritte";
 import { useScena } from "./useScena";
 import { Preparing, type Fair3DProps } from ".";
@@ -15,7 +16,7 @@ export default function Fair3D({ title, state, events, controls, corner, onFail,
 
   /** Con una carta in primo piano i nomi al tavolo si tolgono di mezzo. */
   const kind = shown.moment?.kind;
-  const covered = kind === "uscita" || kind === "premio" || kind === "mostrate" || (phase === "premi" && shown.state.prizes.length === 3);
+  const covered = kind === "uscita" || kind === "premio" || kind === "mostrate" || (phase === "premi" && cardsLeft(shown.state).length === 2);
   return (
     <div className="absolute inset-0 overflow-hidden bg-night-950 text-white [container-type:size]">
       <div role="img" aria-label={`La fiera in 3D: ${players.length} giocatori al tavolo, piatto ${formatCents(shown.state.potCents)}`} className={`absolute inset-0 ${stage ? "" : "invisible"}`}>

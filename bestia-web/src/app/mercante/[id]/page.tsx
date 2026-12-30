@@ -13,7 +13,7 @@ import { Avatar, ConfirmDialog, Toast, haptic, type ConfirmRequest, type ToastMe
 import { CARDS } from "@/mercante/cards";
 import { Card, CardBack, CardGrid } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
-import { PRIZE_LABEL, aliveCards, canTrade, isFaceUp, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Split, type Trade } from "@/mercante/engine";
+import { PRIZE_LABEL, aliveCards, canTrade, isFaceUp, nextPrizes, ownerOf, prizeAmounts, type MercanteState, type Sale, type Trade } from "@/mercante/engine";
 import { Accounts, BidSteps, Notice, Pot, PrizeList, TradeRow, countCards, euroText, lotSize, nameIn, seatIn } from "@/mercante/parts";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import type { GameInfo } from "@/mercante/store";
@@ -537,27 +537,26 @@ function Calling({ s, busy, run, master }: { s: MercanteState; busy: boolean; ru
 
 /** Finita l'asta si sa quanto c'è: si rivede la divisione prima di girare la prima carta. */
 function ReviewPrizes({ s, busy, run, master }: { s: MercanteState; busy: boolean; run: Run; master: MasterActions }) {
-  const [draft, setDraft] = useState<{ split: Split; foolRefund: boolean }>({ split: s.split, foolRefund: s.foolRefund });
-  const changed = draft.foolRefund !== s.foolRefund || draft.split.some((v, i) => v !== s.split[i]);
+  const [draft, setDraft] = useState(s.split);
+  const changed = draft.some((v, i) => v !== s.split[i]);
   return (
     <section aria-label="Premi in palio" className="rounded-3xl bg-night-800 p-4 ring-1 ring-gold-400/30">
       <h2 className="text-xl font-black">Carte finite: ecco i premi</h2>
       <p className="mb-3 mt-1 text-sm text-white/60">Rivedete la divisione, se serve. Girata la prima carta non si cambia più.</p>
       <SplitPicker
-        split={draft.split}
-        foolRefund={draft.foolRefund}
-        amounts={prizeAmounts(s.potCents, draft.split, draft.foolRefund, s.entryCents)}
-        onChange={(split, foolRefund) => setDraft({ split, foolRefund })}
+        split={draft}
+        amounts={prizeAmounts(s.potCents, draft, s.foolRefund, s.entryCents)}
+        onChange={setDraft}
       />
       {changed && (
-        <Button variant="secondary" className="mt-4 w-full" disabled={busy} onClick={() => void run(master.setSplit(draft.split, draft.foolRefund))}>
+        <Button variant="secondary" className="mt-4 w-full" disabled={busy} onClick={() => void run(master.setSplit(draft, s.foolRefund))}>
           Salva i nuovi premi
         </Button>
       )}
-      <Button className="mt-4 w-full" disabled={busy} onClick={() => void run(master.call(changed ? draft : undefined))}>
+      <Button className="mt-4 w-full" disabled={busy} onClick={() => void run(master.call(changed ? { split: draft, foolRefund: s.foolRefund } : undefined))}>
         Gira la prima carta
       </Button>
-      <p className="mt-2 text-center text-xs text-white/40">Dal secondo mazzo: le cinque dei premi sono già coperte da parte.</p>
+      <p className="mt-2 text-center text-xs text-white/40">Dal secondo mazzo: quelle dei premi sono già coperte da parte.</p>
     </section>
   );
 }

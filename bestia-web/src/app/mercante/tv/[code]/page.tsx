@@ -12,14 +12,14 @@ import { Passing } from "@/components/Passing";
 import { Avatar } from "@/components/ui";
 import { Card, CardBack } from "@/mercante/Card";
 import { Faces } from "@/mercante/Faces";
-import { DECK_SIZE, PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, type MercanteState } from "@/mercante/engine";
-import { Notice, countCards, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
+import { DECK_SIZE, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, prizesOf, type MercanteState } from "@/mercante/engine";
+import { Notice, countCards, lastTwo, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
 import { Fair3D, MAX_AT_TABLE } from "@/mercante/tavolo3d";
 import { Toggle3D, useFair3D } from "@/mercante/tavolo3d/interruttore";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
 /**
- * Lo schermo della serata: i cinque premi in alto, al centro quello che sta succedendo (lotto e
+ * Lo schermo della serata: i premi in alto, al centro quello che sta succedendo (lotto e
  * offerte, carta girata, premio scoperto), accanto tutte le carte e chi ne ha ancora in gioco.
  * Si guarda e basta: comanda il telefono di chi conduce.
  */
@@ -134,8 +134,8 @@ function Who({ s, id, className = "" }: { s: MercanteState; id: string | null; c
 function Prizes({ s }: { s: MercanteState }) {
   const next = nextPrizes(s);
   return (
-    <ul aria-label="I cinque premi" className="grid grid-cols-5 gap-[1.2vw]">
-      {PRIZES.map((p) => {
+    <ul aria-label="I premi" className="grid auto-cols-fr grid-flow-col gap-[1.2vw]">
+      {prizesOf(s).map((p) => {
         const r = s.prizes.find((x) => x.prize === p);
         return (
           <li key={p} className={`flex items-center gap-[0.9em] rounded-[1em] p-[0.7em] ring-1 ${r ? "bg-black/45 ring-gold-400" : next.includes(p) ? "animate-pulse bg-black/35 ring-gold-400/80 motion-reduce:animate-none" : "bg-black/30 ring-white/10"}`}>
@@ -204,12 +204,12 @@ function Stage({ s }: { s: MercanteState }) {
     );
   }
   if (s.phase === "fine") {
-    const [first, fool] = (["primo", "tonto"] as const).map((p) => s.prizes.find((r) => r.prize === p)!);
+    const [first, other] = (["primo", s.fool ? "tonto" : "secondo"] as const).map((p) => s.prizes.find((r) => r.prize === p)!);
     return (
       <section aria-label="Fine" className={box}>
-        {/* le ultime due si girano insieme: qui si capisce chi ha vinto e chi fa il tonto */}
+        {/* le ultime due si girano insieme: qui si capisce chi ha vinto e chi no */}
         <div className="grid w-full grid-cols-2 gap-[1em]">
-          {[first, fool].map((r) => (
+          {[first, other].map((r) => (
             <div key={r.prize} className="flex min-w-0 flex-col items-center">
               <p className={`text-[1em] font-bold ${r === first ? "text-gold-400" : "text-white/70"}`}>{PRIZE_LABEL[r.prize]}</p>
               <span className={`mt-[0.6vh] block w-[12vh] animate-card-settle motion-reduce:animate-none ${r === first ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
@@ -238,7 +238,7 @@ function Stage({ s }: { s: MercanteState }) {
     return (
       <section aria-label="Estrazione" className={box}>
         <h2 className="text-[1.8em] font-black leading-tight">Le ultime due carte</h2>
-        <p className="mt-[0.3em] text-white/70">Una è il primo premio, l&apos;altra è del tonto</p>
+        <p className="mt-[0.3em] text-white/70">{lastTwo(s)}</p>
         <div className="mt-[2.4vh] grid w-full grid-cols-2 gap-[1em]">
           {last.map((c) => (
             <div key={c} className="flex min-w-0 flex-col items-center">

@@ -15,7 +15,7 @@ import { newId } from "@/lib/repository";
 import { CharacterEditor } from "@/components/CharacterEditor";
 import { CARDS } from "./cards";
 import { Card, CardGrid } from "./Card";
-import { PRIZES, aliveCards, canTrade, ownerOf, type MercanteEvent, type MercanteState } from "./engine";
+import { aliveCards, canTrade, ownerOf, prizesOf, type MercanteEvent, type MercanteState } from "./engine";
 import { Accounts, BidSteps, Pot, countOf, OthersCards, PrizeList, TradeRow, countCards, field, lotSize, nameIn, seatIn } from "./parts";
 import { MAX_AT_TABLE, Seat3D } from "./tavolo3d";
 import type { useFair3D } from "./tavolo3d/interruttore";
@@ -254,7 +254,7 @@ function LastNews({ s, me }: { s: MercanteState; me: string }) {
             <span className="block text-lg font-black">{CARDS[last - 1].name}</span>
             <span className={`block font-semibold ${owner === me ? "text-loss" : "text-white/70"}`}>{owner === me ? "Era la tua: è fuori" : `Era di ${nameIn(s, owner)}`}</span>
             <span className="block text-sm text-white/50">
-              {s.callsLeft === 1 ? "Ne manca 1" : `Ne mancano ${s.callsLeft}`} prima dei {PRIZES.length} premi
+              {s.callsLeft === 1 ? "Ne manca 1" : `Ne mancano ${s.callsLeft}`} prima dei {prizesOf(s).length} premi
             </span>
           </span>
         </span>

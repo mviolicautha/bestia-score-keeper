@@ -3,13 +3,13 @@
 import { Avatar } from "@/components/ui";
 import { formatCents } from "@/engine/money";
 import { CARDS } from "../cards";
-import { PRIZES, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, nextPrizes, ownerOf, type MercanteState, type Player } from "../engine";
-import { countCards, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "../parts";
+import { PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, nextPrizes, ownerOf, prizesOf, type MercanteState, type Player } from "../engine";
+import { countCards, lastTwo, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "../parts";
 import { MAX_CLOSE, PAIR, type Shown } from "./scena";
 
 /** Le scritte sopra la fiera in 3D: grandi, poche, e sempre su quello che si sta vedendo. */
 
-/** Sempre in vista: i cinque premi, quanto manca e il piatto. */
+/** Sempre in vista: i premi, quanto manca e il piatto. */
 export function TopBar({ s, title, controls }: { s: MercanteState; title: string; controls?: React.ReactNode }) {
   const next = nextPrizes(s);
   return (
@@ -19,8 +19,8 @@ export function TopBar({ s, title, controls }: { s: MercanteState; title: string
         <h1 className="truncate text-[1.35em] font-black leading-tight">{title}</h1>
         {controls && <div className="mt-[0.3em] flex gap-[0.4em]">{controls}</div>}
       </div>
-      <ul aria-label="I cinque premi" className="grid min-w-0 flex-1 grid-cols-5 gap-[0.6em]">
-        {PRIZES.map((p) => {
+      <ul aria-label="I premi" className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-[0.6em]">
+        {prizesOf(s).map((p) => {
           const r = s.prizes.find((x) => x.prize === p);
           return (
             <li key={p} className={`flex min-w-0 items-center gap-[0.45em] rounded-[0.8em] bg-night-950/70 px-[0.55em] py-[0.35em] ring-1 ${r ? "ring-gold-400" : next.includes(p) ? "animate-pulse ring-gold-400/80 motion-reduce:animate-none" : "ring-white/15"}`}>
@@ -196,7 +196,7 @@ export function Caption({ shown: { state: s, moment: m, open, beat } }: { shown:
     );
   if (s.phase === "premi") {
     const left = cardsLeft(s);
-    if (left.length === 2) return <Pair s={s} both={left.map((card) => ({ id: ownerOf(s, card)!, card }))} title="Una è il primo premio, l'altra è del tonto" />;
+    if (left.length === 2) return <Pair s={s} both={left.map((card) => ({ id: ownerOf(s, card)!, card }))} title={lastTwo(s)} />;
     return (
       <>
         <p className="absolute inset-x-0 bottom-[33cqh] text-center">

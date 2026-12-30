@@ -5,10 +5,10 @@
 import * as THREE from "three";
 import { box, Kit, rod, spot } from "@/components/tavolo3d/kit";
 import { around, potCoins, seating, type Seating } from "@/components/tavolo3d/scena";
-import { cardsLeft, PRIZES, type MercanteState, type Prize } from "../engine";
+import { cardsLeft, PRIZES, prizesOf, type MercanteState, type Prize } from "../engine";
 import { prizeMark } from "../parts";
 import { BigCard, createCards, createRims } from "./carte";
-import { PRIZE_SPOTS, TOP } from "./fiera";
+import { prizeSpot, TOP } from "./fiera";
 import { gridIn, handIn, inHand, lastThing, prizeThing, seatsFrom, thingAt, type Frame, type Thing } from "./mano";
 import { CARD, placesOf, roomFor, SHOWN_SIZE, type Place } from "./posti";
 import type { Moment, Step } from "./regia";
@@ -36,7 +36,7 @@ export const CLOSE_UP: Slot = { x: 0, y: 0.13, h: 0.5 };
 /** Le ultime carte in gioco: in fila in basso, e quando restano in due grandi una accanto all'altra. */
 export const lastSlots = (n: number): Slot[] =>
   Array.from({ length: n }, (_, i) => (n <= 2 ? { x: (i - (n - 1) / 2) * 1.04, y: 0.1, h: 0.5 } : { x: (i - (n - 1) / 2) * 0.4, y: -0.66, h: 0.27 }));
-/** Primo premio e tonto mentre si scoprono, e sotto le due carte che se li giocano. */
+/** Gli ultimi due premi mentre si scoprono, e sotto le due carte che se li giocano. */
 export const PAIR = lastSlots(2);
 const WAITING: Slot[] = [-1, 1].map((s) => ({ x: s * 0.17, y: -0.6, h: 0.17 }));
 /** Più carte mostrate insieme. */
@@ -111,7 +111,7 @@ export class FairScene {
     this.goldRim = rims("#ffc93c");
     this.cards = meshes;
     this.ready = ready;
-    this.prizes = PRIZES.map((p) => new BigCard(own, "blu", prizeMark(p)));
+    this.prizes = prizesOf(now).map((p) => new BigCard(own, "blu", prizeMark(p)));
     this.close = Array.from({ length: MAX_CLOSE }, () => new BigCard(own));
     this.blueTop = new BigCard(own);
     this.blueTop.light = 0.62;
@@ -253,7 +253,7 @@ export class FairScene {
     o.castShadow = !held;
   }
   private prizePose(i: number, up: boolean) {
-    return pose(PRIZE_SPOTS[i], up ? STAND.clone() : STAND.clone().multiply(FACE_DOWN), 2.35);
+    return pose(prizeSpot(i, this.prizes.length), up ? STAND.clone() : STAND.clone().multiply(FACE_DOWN), 2.35);
   }
   private coinPose(i: number) {
     const layer = i < 13 ? 0 : i < 23 ? 1 : i < 30 ? 2 : 3, k = [0, 13, 23, 30][layer], n = [13, 10, 7, 4][layer];
@@ -542,7 +542,7 @@ export class FairScene {
       this.move(b.mesh, this.closeUp(slot, false), 1.1);
       return { r, b, slot, twin };
     });
-    // Alle ultime due il posto grande lo prendono i premi ancora coperti: primo e tonto stanno sempre dalla stessa parte,
+    // Alle ultime due il posto grande lo prendono i premi ancora coperti: il primo sta sempre dalla stessa parte,
     // così dove vanno non dice niente. Le due carte aspettano piccole in basso, nell'ordine in cui erano.
     if (both) this.last.forEach((b, i) => this.move(b.mesh, this.closeUp(this.low(WAITING, i), true), 0.8));
     const flip = both ? 2.6 : 1.8;

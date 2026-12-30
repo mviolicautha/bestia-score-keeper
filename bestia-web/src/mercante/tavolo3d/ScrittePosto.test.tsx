@@ -71,4 +71,8 @@ it("racconta le cose a chi guarda, senza anticipare la sorpresa", () => {
   const sale = { lot: 1, playerId: "g0", cents: 300, cards: secret.draw.slice(0, 2) } as never;
   expect(sayOf({ state: s, moment: { kind: "vendita", sale }, open: false, beat: 1 }, "g0")?.note).not.toMatch(/cart/);
   expect(sayOf({ state: s, moment: { kind: "vendita", sale }, open: true, beat: 1 }, "g0")).toMatchObject({ title: "Il lotto 1 è tuo!", tone: "bene" });
+  const results = (["primo", "tonto"] as const).map((prize, i) => ({ prize, card: cards[0], cents: i ? 0 : 900, playerId: `g${i}` }));
+  const last = { state: s, moment: { kind: "premio" as const, results }, open: true, beat: 1 };
+  expect(sayOf(last, "g0")?.title).toBe("Hai vinto: primo premio!");
+  expect(sayOf(last, "g1")).toMatchObject({ title: "Il tonto sei tu!", tone: "male" });
 });

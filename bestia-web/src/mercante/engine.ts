@@ -26,9 +26,12 @@ export const isValidRaises = (r: unknown): r is number[] =>
 
 export const PRIZES = ["primo", "secondo", "terzo", "quarto", "tonto"] as const;
 export type Prize = (typeof PRIZES)[number];
-/** Come si scoprono: le ultime due carte insieme, e una fa il primo e l'altra il tonto. */
-export const REVEALS: readonly (readonly Prize[])[] = [["quarto"], ["terzo"], ["secondo"], ["primo", "tonto"]];
-const REVEAL_ORDER = REVEALS.flat();
+/** I premi di questa partita: quello del tonto c'è se l'ha voluto chi conduce. */
+export const prizesOf = (s: Pick<MercanteState, "fool">): readonly Prize[] => (s.fool ? PRIZES : MONEY_PRIZES);
+const MONEY_PRIZES = PRIZES.slice(0, 4);
+/** Come si scoprono: le ultime due carte sempre insieme, perché scoperta una si saprebbe anche l'altra. */
+const REVEALS: readonly (readonly Prize[])[] = [["quarto"], ["terzo"], ["secondo"], ["primo", "tonto"]];
+const REVEALS_NO_FOOL: readonly (readonly Prize[])[] = [["quarto"], ["terzo"], ["primo", "secondo"]];
 
 export const PRIZE_LABEL: Record<Prize, string> = {
   primo: "Primo premio",
@@ -67,7 +70,7 @@ export interface Secret {
   deck: number[];
   /** Quante carte ha ogni lotto (da 1 a 3): nessuno lo sa finché non è venduto. */
   lots: number[];
-  /** Secondo mazzo, mescolato: le prime 5 sono i premi (come in REVEALS), le altre si girano una a una. */
+  /** Secondo mazzo, mescolato: le prime sono i premi (come in REVEALS), le altre si girano una a una. */
   draw: number[];
 }
 
@@ -92,7 +95,9 @@ export type MasterEvent =
       /** Carte date a testa all'inizio. */
       handSize: number;
       split: Split;
-      /** Il tonto si riprende l'ingresso (dal piatto); altrimenti il suo è un premio simbolico. */
+      /** C'è il premio del tonto? Vale 0 €. Senza, sì: le partite di prima l'avevano sempre. */
+      fool?: boolean;
+      /** Solo nelle partite di prima: il tonto si riprendeva l'ingresso dal piatto. */
       foolRefund: boolean;
       /** I rilanci pronti sui pulsanti, dal più piccolo; senza, quelli di RAISES. */
       raises?: number[];
@@ -162,6 +167,7 @@ export interface MercanteState {
   handSize: number;
   split: Split;
   foolRefund: boolean;
+  fool: boolean;
   /** Carte di ogni giocatore, nell'ordine in cui le ha avute. */
   hands: Record<string, number[]>;
   /** Carte che chi le ha ha scelto di mostrare a tutti: all'inizio nessuna. */
@@ -222,7 +228,7 @@ export const maxHandSize = (players: number) => Math.floor(DECK_SIZE / Math.max(
 
 /** Mescola i due mazzi, prepara i lotti e dà le carte iniziali, una alla volta a giro. */
 export function deal(
-  o: Pick<StartedEvent, "players" | "entryCents" | "handSize" | "split" | "foolRefund" | "raises">,
+  o: Pick<StartedEvent, "players" | "entryCents" | "handSize" | "split" | "foolRefund" | "fool" | "raises">,
   rng: Rng = cryptoRandom,
 ): { event: StartedEvent; secret: Secret } {
   const n = o.players.length;
@@ -254,9 +260,12 @@ export function lotCards(events: MercanteEvent[], secret: Secret): number[] {
 }
 
 /** Le carte non vincenti ancora da girare, in ordine. */
-export const callsAhead = (s: MercanteState, secret: Secret) => secret.draw.slice(PRIZES.length + s.called.length);
+export const callsAhead = (s: MercanteState, secret: Secret) => secret.draw.slice(prizesOf(s).length + s.called.length);
 /** I premi che si scoprono adesso; nessuno fuori dalla fase dei premi. */
-export const nextPrizes = (s: MercanteState): readonly Prize[] => (s.phase === "premi" ? (REVEALS.find((r) => r[0] === REVEAL_ORDER[s.prizes.length]) ?? []) : []);
+export const nextPrizes = (s: MercanteState): readonly Prize[] => {
+  if (s.phase !== "premi") return [];
+  return (s.fool ? REVEALS : REVEALS_NO_FOOL).find((r) => !s.prizes.some((p) => r.includes(p.prize))) ?? [];
+};
 export const nextPrizeCards = (s: MercanteState, secret: Secret) => secret.draw.slice(s.prizes.length, s.prizes.length + nextPrizes(s).length);
 /** Le carte ancora in ballo: né uscite né già premiate. */
 export const cardsLeft = (s: MercanteState) =>
@@ -303,7 +312,8 @@ function start(e: StartedEvent): MercanteState {
     entryCents: e.entryCents,
     handSize: e.handSize,
     split: e.split,
-    foolRefund: e.foolRefund,
+    foolRefund: e.foolRefund && e.fool !== false,
+    fool: e.fool !== false,
     hands,
     shown: [],
     toSell: DECK_SIZE - dealt.length,
@@ -315,7 +325,7 @@ function start(e: StartedEvent): MercanteState {
     sales: [],
     potCents: n * e.entryCents,
     called: [],
-    callsLeft: DECK_SIZE - PRIZES.length,
+    callsLeft: DECK_SIZE - prizesOf({ fool: e.fool !== false }).length,
     prizes: [],
     amounts: { primo: 0, secondo: 0, terzo: 0, quarto: 0, tonto: 0 },
     spent: Object.fromEntries(e.players.map((p) => [p.id, e.entryCents])),
@@ -353,7 +363,7 @@ export function replay(events: MercanteEvent[], onStep?: (s: MercanteState, inde
     s.amounts = prizeAmounts(s.potCents, s.split, s.foolRefund, s.entryCents);
     if (s.phase === "asta" && s.toSell === 0) s.phase = "conta";
     if (s.phase === "conta" && s.callsLeft === 0) s.phase = "premi";
-    if (s.phase === "premi" && s.prizes.length === PRIZES.length) s.phase = "fine";
+    if (s.phase === "premi" && s.prizes.length === prizesOf(s).length) s.phase = "fine";
     s.lot = s.phase === "asta" ? lotsSeen + 1 : null;
     s.trades = s.trades.filter((t) => tradeProblem(s, t) === null);
   };
@@ -396,7 +406,7 @@ export function replay(events: MercanteEvent[], onStep?: (s: MercanteState, inde
         if (s.phase === "fine" || s.phase === "premi" || s.called.length > 0) throw new MercanteError("I premi non si cambiano più: l'estrazione è iniziata");
         if (!isValidSplit(e.split)) throw new MercanteError("Le percentuali dei premi devono fare 100");
         s.split = e.split;
-        s.foolRefund = e.foolRefund;
+        s.foolRefund = e.foolRefund && s.fool;
         break;
       case "called":
       case "calls_skipped": {

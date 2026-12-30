@@ -248,7 +248,7 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
   const [entry, setEntry] = useState("5");
   const [hand, setHand] = useState(3);
   const [split, setSplit] = useState<Split>([...SPLITS.equilibrato.split]);
-  const [foolRefund, setFoolRefund] = useState(false);
+  const [fool, setFool] = useState(true);
   /** I pulsanti per rilanciare; uno lasciato vuoto non c'è. */
   const [raises, setRaises] = useState(() => RAISES.map(euroText));
   const [saving, setSaving] = useState(false);
@@ -276,7 +276,7 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
     if (!isValidRaises(steps)) return setError("Scrivi almeno un rilancio, fino a 100 €: per esempio 0,50 oppure 1");
     setSaving(true);
     try {
-      const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund, raises: steps });
+      const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund: false, fool, raises: steps });
       replay([event]); // tavolo non valido: lancia prima di salvare
       const store = await getStore();
       // i personaggi creati qui viaggiano con la partita, così TV e telefoni li vedono subito
@@ -412,12 +412,15 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
       <p className="mb-1 mt-5 text-sm text-white/60">Premi (si possono rivedere a fine asta)</p>
       <SplitPicker
         split={split}
-        foolRefund={foolRefund}
-        onChange={(s, f) => {
-          setSplit(s);
-          setFoolRefund(f);
-        }}
+        onChange={setSplit}
       />
+      <label className="mt-3 flex items-center gap-3 rounded-xl bg-night-900 p-3 ring-1 ring-white/10">
+        <input type="checkbox" checked={fool} onChange={(e) => setFool(e.target.checked)} className="h-5 w-5 accent-gold-400" />
+        <span className="text-sm">
+          Premio del tonto
+          <span className="block text-xs text-white/45">{fool ? "Vale 0 € e si scopre insieme al primo premio." : "Non si fa: i premi sono quattro."}</span>
+        </span>
+      </label>
 
       {error && (
         <p role="alert" className="mt-4 text-sm font-semibold text-loss">

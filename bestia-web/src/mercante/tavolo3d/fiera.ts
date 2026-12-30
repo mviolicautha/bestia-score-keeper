@@ -12,8 +12,8 @@ const PAINTS = {
   ferro: { color: "#23262e", roughness: 0.6 },
 } satisfies Record<string, THREE.MeshStandardMaterialParameters>;
 
-/** Dove stanno in piedi i cinque premi: centro della carta, dal primo a sinistra all'ultimo. */
-export const PRIZE_SPOTS = [0, 1, 2, 3, 4].map((i) => new THREE.Vector3((i - 2) * 0.62, 2.2, -3.1));
+/** Dove sta in piedi un premio di `n` (con o senza il tonto): centro della carta, dal primo a sinistra all'ultimo. */
+export const prizeSpot = (i: number, n: number) => new THREE.Vector3((i - (n - 1) / 2) * 0.62, 2.2, -3.1);
 /** Dove siede il mercante, dietro il banco. */
 export const MERCHANT = { z: -3.72, y: 0.34 };
 
@@ -25,7 +25,8 @@ export interface Fair {
   shadows: boolean;
 }
 
-export function createFair(scene: THREE.Scene, own: Owned): Fair {
+/** `prizes`: quanti premi si appendono alla bancarella. */
+export function createFair(scene: THREE.Scene, own: Owned, prizes: number): Fair {
   const group = new THREE.Group(), table = new THREE.Group(), m4 = new THREE.Matrix4();
   const keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (p: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial(p));
@@ -66,7 +67,7 @@ export function createFair(scene: THREE.Scene, own: Owned): Fair {
   main.position.z = -3.5;
   const props = new Kit(PAINTS);
   props.add("scuro", box(3.5, 0.05, 0.05), spot(0, 2.52, 0.4));
-  for (let i = 0; i < 5; i++) for (const s of [-1, 1]) props.add("ottone", rod(0.006, 0.1, 0.006, 6), spot(PRIZE_SPOTS[i].x + s * 0.12, 2.48, 0.4));
+  for (let i = 0; i < prizes; i++) for (const s of [-1, 1]) props.add("ottone", rod(0.006, 0.1, 0.006, 6), spot(prizeSpot(i, prizes).x + s * 0.12, 2.48, 0.4));
   add(new THREE.Group().add(...props.build(own)), main);
   for (const s of [-1, 1]) {
     const side = add(stall(own, { width: 2.3, stripes: s < 0 ? ["#1f5c4a", "#efe3c8"] : ["#234a86", "#efe3c8"], fruit: true }));

@@ -26,7 +26,7 @@ type Rng = (max: number) => number;
 export function startTrial(name: string, rng: Rng = cryptoRandom): { events: MercanteEvent[]; secret: Secret } {
   const others = PEOPLE.filter(([n]) => n.toLowerCase() !== name.trim().toLowerCase()).slice(0, 7);
   const players = [{ id: ME, name }, ...others.map(([n], i) => ({ id: `f${i}`, name: n }))];
-  const { event, secret } = deal({ players, entryCents: 500, handSize: 2, split: [40, 30, 20, 10], foolRefund: true }, rng);
+  const { event, secret } = deal({ players, entryCents: 500, handSize: 2, split: [40, 30, 20, 10], foolRefund: false }, rng);
   const characters = Object.fromEntries(others.map(([, look], i) => [`f${i}`, look as unknown as CharacterConfig]));
   return { events: [{ ...event, characters } satisfies StartedEvent], secret };
 }

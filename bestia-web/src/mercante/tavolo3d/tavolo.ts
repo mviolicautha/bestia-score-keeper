@@ -11,7 +11,7 @@ import { around } from "@/components/tavolo3d/scena";
 import { brighten } from "@/components/tavolo3d/band";
 import { seatView } from "@/components/tavolo3d/vista";
 import { castShadows, createStools, createView } from "@/components/tavolo3d/stage";
-import type { MercanteEvent, MercanteState, Player } from "../engine";
+import { prizesOf, type MercanteEvent, type MercanteState, type Player } from "../engine";
 import { createFair, MERCHANT } from "./fiera";
 import { MY_ANGLE, sameThing, type Frame, type Thing } from "./mano";
 import { Regia } from "./regia";
@@ -84,7 +84,7 @@ export function createStage(
   const view = createView(el, () => { newView(); if (running) render(); });
   const { renderer, scene, camera } = view, canvas = renderer.domElement;
   view.light("bassa");
-  const fair = createFair(scene, own), boards = createBoards(own), stools = createStools(), seats = new Map<string, Seat>();
+  const fair = createFair(scene, own, prizesOf(input.state).length), boards = createBoards(own), stools = createStools(), seats = new Map<string, Seat>();
   const regia = new Regia(input.events), calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pick = (f: Feeling) => GESTURES[f][Math.floor(Math.random() * GESTURES[f].length)];
 

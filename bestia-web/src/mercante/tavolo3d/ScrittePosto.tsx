@@ -6,7 +6,7 @@ import { Button } from "@/components/Sheet";
 import { formatCents, parseEuroToCents } from "@/engine/money";
 import { Card, CardBack } from "../Card";
 import { CARDS } from "../cards";
-import { PRIZES, PRIZE_LABEL, aliveCards, canTrade, cardsLeft, nextPrizes, type MercanteState } from "../engine";
+import { PRIZE_LABEL, aliveCards, canTrade, cardsLeft, nextPrizes, prizesOf, type MercanteState } from "../engine";
 import { BidSteps, countCards, field, lotSize, nameIn, prizeMark, prizeWorth } from "../parts";
 import type { TradeStart } from "../TradeSheet";
 import type { Shown } from "./scena";
@@ -14,7 +14,7 @@ import type { Pointing } from "./tavolo";
 
 /** Le scritte sopra la fiera vista dal proprio posto, sul telefono: dette a chi guarda. */
 
-/** Uscita, piatto, quanto manca e i cinque premi. */
+/** Uscita, piatto, quanto manca e i premi. */
 export function SeatTop({ s, onClose }: { s: MercanteState; onClose: () => void }) {
   const next = nextPrizes(s);
   const left = s.phase === "asta" ? [s.toSell, "da vendere"] : s.phase === "conta" ? [s.callsLeft, "prima dei premi"] : s.phase === "premi" ? [cardsLeft(s).length, "ancora in gioco"] : null;
@@ -35,8 +35,8 @@ export function SeatTop({ s, onClose }: { s: MercanteState; onClose: () => void 
           </p>
         )}
       </div>
-      <ul aria-label="I cinque premi" className="mt-1.5 grid min-w-0 flex-1 grid-cols-5 gap-1 landscape:mt-0">
-        {PRIZES.map((p) => {
+      <ul aria-label="I premi" className="mt-1.5 grid min-w-0 flex-1 auto-cols-fr grid-flow-col gap-1 landscape:mt-0">
+        {prizesOf(s).map((p) => {
           const r = s.prizes.find((x) => x.prize === p);
           return (
             <li key={p} className={`min-w-0 rounded-lg bg-night-950/70 px-1 py-1 text-center leading-tight ring-1 ${r ? "ring-gold-400" : next.includes(p) ? "animate-pulse ring-gold-400/80 motion-reduce:animate-none" : "ring-white/15"}`}>
@@ -75,6 +75,7 @@ export function sayOf({ state: s, moment: m, open }: Shown, me: string): { title
       const names = m.results.map((r) => PRIZE_LABEL[r.prize]).join(" e ");
       if (!open) return { title: names };
       const mine = m.results.filter((r) => r.playerId === me);
+      if (mine.length === 1 && mine[0].prize === "tonto") return { title: "Il tonto sei tu!", note: formatCents(mine[0].cents), tone: "male" };
       if (mine.length) return { title: `Hai vinto: ${mine.map((r) => PRIZE_LABEL[r.prize].toLowerCase()).join(" e ")}!`, note: formatCents(mine.reduce((a, r) => a + r.cents, 0)), tone: "bene" };
       return { title: names, note: m.results.map((r) => `${who(r.playerId)} ${formatCents(r.cents)}`).join(" · ") };
     }
