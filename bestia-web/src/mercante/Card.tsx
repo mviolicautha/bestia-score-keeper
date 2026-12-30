@@ -55,6 +55,7 @@ export function CardGrid({
   shown = [],
   busy = false,
   onShow,
+  columns = "grid-cols-3 gap-3",
 }: {
   cards: number[];
   out?: number[];
@@ -66,6 +67,7 @@ export function CardGrid({
   busy?: boolean;
   /** Se c'è, sotto ogni carta in gioco si sceglie se mostrarla. */
   onShow?: (cards: number[], shown: boolean) => void;
+  columns?: string;
 }) {
   const [zoom, setZoom] = useState<number | null>(null);
   const alive = cards.filter((c) => !out.includes(c));
@@ -82,7 +84,7 @@ export function CardGrid({
           </button>
         </div>
       )}
-      <div className="grid grid-cols-3 gap-3">
+      <div className={`grid ${columns}`}>
         {sorted.map((c, i) => {
           if (!visible(c)) return <CardBack key={`coperta-${i}`} deck="rosso" />;
           const on = shown.includes(c);
@@ -98,7 +100,7 @@ export function CardGrid({
                   aria-pressed={on}
                   aria-label={`${CARDS[c - 1].name}: mostra a tutti`}
                   onClick={() => onShow([c], !on)}
-                  className={`mt-1.5 flex w-full items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold ring-1 disabled:opacity-60 ${on ? "bg-gold-400 text-night-950 ring-gold-400" : "bg-night-800 text-white/70 ring-white/15"}`}
+                  className={`mt-1.5 flex w-full items-center justify-center gap-1 rounded-full py-2 text-[0.7rem] font-bold ring-1 disabled:opacity-60 ${on ? "bg-gold-400 text-night-950 ring-gold-400" : "bg-black/35 text-white/75 ring-white/15"}`}
                 >
                   {on ? <Eye size={14} /> : <EyeOff size={14} />}
                   {on ? "Mostrata" : "Coperta"}
@@ -107,7 +109,7 @@ export function CardGrid({
             </div>
           );
         })}
-        {cards.length === 0 && <p className="col-span-3 text-sm text-white/50">{empty}</p>}
+        {cards.length === 0 && <p className="col-span-full text-sm text-white/50">{empty}</p>}
       </div>
       <CardZoom card={zoom} onClose={() => setZoom(null)} />
     </>

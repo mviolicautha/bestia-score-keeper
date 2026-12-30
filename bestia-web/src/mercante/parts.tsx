@@ -25,7 +25,7 @@ export const prizeMark = (p: Prize) => (p === "tonto" ? "T" : String(PRIZES.inde
 export const prizeWorth = (s: MercanteState, p: Prize) => formatCents(s.amounts[p]);
 
 /** Quanto aggiungere all'offerta più alta: sotto a ogni pulsante, la cifra a cui si arriva. */
-export function BidSteps({ s, disabled, variant, onBid }: { s: MercanteState; disabled: boolean; variant?: "primary" | "secondary"; onBid: (cents: number) => void }) {
+export function BidSteps({ s, disabled, variant, onBid }: { s: MercanteState; disabled: boolean; variant?: "primary" | "secondary" | "glass"; onBid: (cents: number) => void }) {
   const base = s.bids[0]?.cents ?? 0;
   return (
     <div className="grid auto-cols-fr grid-flow-col gap-1.5">
@@ -47,21 +47,6 @@ export function countOf(s: MercanteState): string | null {
   if (!s.count) return null;
   const n = s.count === 1 ? "uno" : "due";
   return s.bids[0] ? `${nameIn(s, s.bids[0].playerId)}, e ${n}…` : `E ${n}…`;
-}
-
-export function Pot({ s }: { s: MercanteState }) {
-  const entries = s.entryCents * s.players.length;
-  return (
-    <div className="mb-4 rounded-3xl bg-gradient-to-br from-felt-600 to-felt-700 p-4 text-center shadow-lg">
-      <p className="text-xs font-semibold uppercase tracking-widest text-white/65">Piatto</p>
-      <p data-testid="piatto" className="tabular text-4xl font-black text-gold-400">
-        {formatCents(s.potCents)}
-      </p>
-      <p className="mt-1 text-xs text-white/65">
-        {formatCents(entries)} di ingressi + {formatCents(s.potCents - entries)} dalle aste
-      </p>
-    </div>
-  );
 }
 
 export function PrizeList({ s }: { s: MercanteState }) {
@@ -99,7 +84,7 @@ export function Accounts({ s }: { s: MercanteState }) {
   return (
     <section aria-label="Conti finali">
       <h2 className="mb-2 mt-8 text-lg font-bold">Conti finali</h2>
-      <ol className="overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
+      <ol className="overflow-hidden rounded-2xl bg-black/30 ring-1 ring-white/5">
         {rankingOf(s).map((p) => {
           const b = balanceOf(s, p.id);
           const net = s.tradeNet[p.id];
@@ -125,7 +110,7 @@ export function Accounts({ s }: { s: MercanteState }) {
       ) : (
         <ul className="space-y-2">
           {transfers.map((t) => (
-            <li key={`${t.from}-${t.to}`} className="flex items-center gap-2 rounded-2xl bg-night-800 px-4 py-3 ring-1 ring-white/5">
+            <li key={`${t.from}-${t.to}`} className="flex items-center gap-2 rounded-2xl bg-black/30 px-4 py-3 ring-1 ring-white/5">
               <span className="truncate font-semibold">{nameIn(s, t.from)}</span>
               <ArrowRight size={16} className="shrink-0 text-white/40" />
               <span className="flex-1 truncate font-semibold">{nameIn(s, t.to)}</span>
@@ -142,9 +127,9 @@ export function Accounts({ s }: { s: MercanteState }) {
 export function OthersCards({ s, me }: { s: MercanteState; me: string }) {
   const [zoom, setZoom] = useState<number | null>(null);
   return (
-    <section aria-label="Carte degli altri" className="mt-8">
-      <h2 className="mb-2 font-bold">Carte degli altri</h2>
-      <ul className="overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
+    <>
+      <h2 className="mb-1 font-bold">Carte degli altri</h2>
+      <ul>
         {s.players
           .filter((p) => p.id !== me)
           .map((p) => {
@@ -152,7 +137,7 @@ export function OthersCards({ s, me }: { s: MercanteState; me: string }) {
             const up = alive.filter((c) => isFaceUp(s, c));
             const down = alive.length - up.length;
             return (
-              <li key={p.id} className="border-b border-white/5 px-4 py-2.5 last:border-0">
+              <li key={p.id} className={`-mx-1 border-b border-white/5 px-1 py-2.5 last:border-0 ${s.bids[0]?.playerId === p.id ? "rounded-xl bg-gold-400/20" : ""}`}>
                 <span className="flex items-center gap-3">
                   <Avatar name={p.name} seat={seatIn(s, p.id)} size="sm" />
                   <span className="min-w-0 flex-1 truncate font-semibold">{p.name}</span>
@@ -172,7 +157,7 @@ export function OthersCards({ s, me }: { s: MercanteState; me: string }) {
           })}
       </ul>
       <CardZoom card={zoom} onClose={() => setZoom(null)} />
-    </section>
+    </>
   );
 }
 
@@ -202,7 +187,7 @@ export function TradeRow({
     </span>
   );
   return (
-    <li className="rounded-2xl bg-night-800 p-3 ring-1 ring-gold-400/30">
+    <li className="rounded-2xl bg-black/30 p-3 ring-1 ring-gold-400/30">
       <p className="mb-2 text-center text-sm">
         <strong>{a}</strong> propone a <strong>{b}</strong>
       </p>
@@ -211,7 +196,7 @@ export function TradeRow({
         <ArrowLeftRight size={20} className="shrink-0 text-white/40" />
         {side(t.take, -t.cents)}
       </div>
-      <div className="mt-3 flex gap-2">{children}</div>
+      <div className="mt-3 flex flex-wrap gap-2">{children}</div>
     </li>
   );
 }

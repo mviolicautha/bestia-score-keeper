@@ -154,9 +154,9 @@ describe("Mercante in Fiera", () => {
     await newGame();
     const { desk, phone, tv } = await openAll();
     await user.click(phone.getByRole("button", { name: /Bruno/ }));
-    await phone.findByRole("region", { name: "Le mie carte" });
+    const mine = within(await phone.findByRole("region", { name: "Le mie carte" }));
     const hand = state().hands.p1;
-    for (const c of hand) expect(phone.getByRole("img", { name: nameOf(c) })).toBeInTheDocument();
+    for (const c of hand) expect(mine.getByRole("img", { name: nameOf(c) })).toBeInTheDocument();
 
     await user.type(phone.getByLabelText(/La tua offerta/), "3");
     await user.click(phone.getByRole("button", { name: "Offri" }));
@@ -381,6 +381,40 @@ describe("Mercante in Fiera", () => {
     await user.click(screen.getByRole("button", { name: /Aggiudicato a Anna/ }));
     expect(await screen.findByText(/È appena arrivata un'altra offerta/)).toBeInTheDocument();
     expect(state().sales).toHaveLength(0);
+  });
+
+  it("sul tabellone del telefono ci sono le proprie carte, su quello della TV no", async () => {
+    await newGame();
+    const { phone, tv } = await openAll();
+    await user.click(phone.getByRole("button", { name: /Bruno/ }));
+    const mine = state().hands.p1;
+    const board = within(await phone.findByRole("region", { name: "Tabellone" }));
+    expect(board.getAllByRole("img").map((x) => x.getAttribute("aria-label")).sort()).toEqual(mine.map(nameOf).sort());
+    expect(board.getAllByText("Tu")).toHaveLength(mine.length);
+    expect(within(tv.getByRole("list", { name: "Tutte le carte" })).queryAllByRole("img")).toHaveLength(0);
+    await user.click(board.getByRole("button", { name: nameOf(mine[0]) }));
+    expect(screen.getByRole("dialog", { name: nameOf(mine[0]) })).toBeInTheDocument();
+  });
+
+  it("chi conduce aggiudica da qualunque scheda, e la correzione a voce non passa al lotto dopo", async () => {
+    const { store, game } = await newGame();
+    render(<MercanteGamePage />);
+    await user.click(await screen.findByRole("radio", { name: /Carla/ }));
+    await user.click(screen.getByRole("button", { name: /Aggiungi 5,00/ }));
+    await user.click(screen.getByRole("button", { name: /Aggiungi 0,50/ }));
+    await user.click(within(screen.getByRole("navigation", { name: "Schede della partita" })).getByRole("button", { name: "Tabellone" }));
+    await user.click(screen.getByRole("button", { name: /Aggiudicato a Carla per 5,50/ }));
+    await user.click(await screen.findByRole("button", { name: "Prossimo lotto" }));
+    expect(state().sales[0]).toMatchObject({ playerId: "p2", cents: 550 });
+    expect(screen.getByRole("button", { name: "Scegli a chi va" })).toBeDisabled();
+
+    // una correzione si può buttare: torna l'offerta dei telefoni
+    await store.claim(game.id, "p1");
+    await act(() => store.play(game.id, { type: "bid", playerId: "p1", lot: 2, cents: 150 }));
+    await user.click(screen.getByRole("radio", { name: /Anna/ }));
+    expect(screen.getByRole("button", { name: /Aggiudicato a Anna per 1,50/ })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Usa la più alta" }));
+    expect(screen.getByRole("button", { name: /Aggiudicato a Bruno per 1,50/ })).toBeEnabled();
   });
 
   it("non tocca le partite di Bestia salvate sul dispositivo", async () => {
