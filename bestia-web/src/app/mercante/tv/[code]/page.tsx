@@ -15,7 +15,8 @@ import { Faces } from "@/mercante/Faces";
 import { DECK_SIZE, PRIZE_LABEL, aliveCards, balanceOf, cardsLeft, isFaceUp, nextPrizes, ownerOf, prizesOf, type MercanteState } from "@/mercante/engine";
 import { Notice, countCards, lastTwo, lotSize, nameIn, prizeMark, prizeWorth, rankingOf, seatIn } from "@/mercante/parts";
 import { Fair3D, MAX_AT_TABLE } from "@/mercante/tavolo3d";
-import { Toggle3D, useFair3D } from "@/mercante/tavolo3d/interruttore";
+import { SoundButton, useEventSounds } from "@/mercante/Suoni";
+import { chip, Toggle3D, useFair3D } from "@/mercante/tavolo3d/interruttore";
 import { useMercante, useMercanteCode } from "@/mercante/useMercante";
 
 /**
@@ -28,6 +29,8 @@ export default function MercanteTvPage() {
   const found = useMercanteCode(code);
   const { status, snap, state: s, online } = useMercante(found.id);
   const view = useFair3D();
+  // In 3D i suoni li fa la scena, a tempo con quello che mostra.
+  useEventSounds(snap?.events, s, !(view.on && (s?.players.length ?? 0) <= MAX_AT_TABLE));
   const [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
 
   if (found.status === "error" || status === "error") return <Notice title="Non riesco ad aprire la partita" href="/mercante/tv" link="Riprova">Controlla la connessione della TV.</Notice>;
@@ -74,7 +77,10 @@ export default function MercanteTvPage() {
           <p className="text-[0.8em] font-semibold uppercase tracking-[0.3em] text-gold-400">Mercante in Fiera</p>
           <h1 className="truncate text-[1.7em] font-black leading-tight">{snap.game.title}</h1>
         </div>
-        {toggle}
+        <div className="flex gap-[0.4em]">
+          {toggle}
+          <SoundButton where="tv" label className={`${chip} text-white`} />
+        </div>
         <Count label="Da vendere" value={s.toSell} show={s.phase === "asta"} />
         <Count label="Ancora in gioco" value={inPlay ?? DECK_SIZE} show={s.phase !== "asta"} />
         <Count label="Prima dei premi" value={s.callsLeft} show={s.phase === "conta"} />

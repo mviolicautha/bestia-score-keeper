@@ -3,6 +3,8 @@
 import { useLayoutEffect } from "react";
 import { formatCents } from "@/engine/money";
 import { cardsLeft } from "../engine";
+import { hushedBy, SoundButton, useShownSounds } from "../Suoni";
+import { chip } from "./interruttore";
 import { Caption, NameTag, TopBar } from "./Scritte";
 import { useScena } from "./useScena";
 import { Preparing, type Fair3DProps } from ".";
@@ -10,6 +12,7 @@ import { Preparing, type Fair3DProps } from ".";
 /** La fiera in 3D. Il movimento sta in tavolo.ts e scena.ts; qui i dati che gli arrivano e le scritte sopra. */
 export default function Fair3D({ title, state, events, controls, corner, onFail, onSlow }: Fair3DProps) {
   const { box, overlay, stage, shown } = useScena({ state, events, onFail, onSlow });
+  useShownSounds(shown);
   // I nomi si rimettono a posto quando cambia quello che c'è scritto attorno: non a ogni offerta, se no ballano.
   const { phase, players } = shown.state, join = corner === null;
   useLayoutEffect(() => stage?.measure(), [stage, phase, players, join]);
@@ -26,7 +29,7 @@ export default function Fair3D({ title, state, events, controls, corner, onFail,
         <div ref={overlay} aria-hidden className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${covered || !stage ? "opacity-0" : ""}`}>
           {players.map((p) => <NameTag key={p.id} s={shown.state} player={p} />)}
         </div>
-        <TopBar s={shown.state} title={title} controls={controls} />
+        <TopBar s={shown.state} title={title} controls={<>{controls}<SoundButton where="tv" label hushed={hushedBy(shown)} className={`${chip} text-white`} /></>} />
         {stage && <Caption shown={shown} />}
         {corner && <div data-taken className="absolute bottom-[1.2em] right-[21cqw] w-[9.5em]">{corner}</div>}
       </div>

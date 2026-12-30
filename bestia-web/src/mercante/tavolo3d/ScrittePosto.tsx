@@ -15,7 +15,7 @@ import type { Pointing } from "./tavolo";
 /** Le scritte sopra la fiera vista dal proprio posto, sul telefono: dette a chi guarda. */
 
 /** Uscita, piatto, quanto manca e i premi. */
-export function SeatTop({ s, onClose }: { s: MercanteState; onClose: () => void }) {
+export function SeatTop({ s, onClose, sound }: { s: MercanteState; onClose: () => void; sound: React.ReactNode }) {
   const next = nextPrizes(s);
   const left = s.phase === "asta" ? [s.toSell, "da vendere"] : s.phase === "conta" ? [s.callsLeft, "prima dei premi"] : s.phase === "premi" ? [cardsLeft(s).length, "ancora in gioco"] : null;
   return (
@@ -24,6 +24,7 @@ export function SeatTop({ s, onClose }: { s: MercanteState; onClose: () => void 
         <button onClick={onClose} aria-label="Esci dalla vista 3D" className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-night-950/75 ring-1 ring-white/15 active:scale-95">
           <X size={20} />
         </button>
+        {sound}
         <p className="flex-1 leading-none">
           <span className="block text-[0.65rem] font-semibold uppercase tracking-widest text-white/70">Piatto</span>
           <span data-testid="piatto" className="tabular text-2xl font-black text-gold-400">{formatCents(s.potCents)}</span>

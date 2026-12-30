@@ -28,6 +28,8 @@ export interface Seat3DProps {
   /** Chi guarda: siede davanti al banco, con le sue carte in mano. */
   me: string;
   busy: boolean;
+  /** Dove si suona: in una partita vera si parte in silenzio. */
+  sounds: "posto" | "prova";
   onBid: (cents: number) => void;
   onShow: (cards: number[], shown: boolean) => void;
   /** Apre la proposta di scambio, già cominciata con le carte indicate. */

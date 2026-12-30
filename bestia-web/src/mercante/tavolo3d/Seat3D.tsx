@@ -6,6 +6,7 @@ import { ZOOM } from "@/components/tavolo3d/types";
 import { formatCents } from "@/engine/money";
 import { usePref } from "@/lib/prefs";
 import { balanceOf } from "../engine";
+import { hushedBy, SoundButton, useShownSounds } from "../Suoni";
 import { countOf, rankingOf } from "../parts";
 import { inHand } from "./mano";
 import { NameTag } from "./Scritte";
@@ -15,7 +16,7 @@ import { useScena } from "./useScena";
 import { Preparing, type Seat3DProps } from ".";
 
 /** La fiera dal proprio posto, a tutto schermo sul telefono: le proprie carte in mano, e il dito che ingrandisce quello che indica. */
-export default function Seat3D({ state, events, me, busy, onBid, onShow, onTrade, trades, onClose, onFail, onSlow }: Seat3DProps) {
+export default function Seat3D({ state, events, me, busy, sounds, onBid, onShow, onTrade, trades, onClose, onFail, onSlow }: Seat3DProps) {
   const [at, setAt] = useState<Pointing | null>(null);
   const [zoom, setZoom] = useState(START);
   const [hint, setHint] = usePref("mercante-dito", "da dire", ["da dire", "detto"] as const);
@@ -26,6 +27,7 @@ export default function Seat3D({ state, events, me, busy, onBid, onShow, onTrade
       if (p && !p.held) setHint("detto");
     },
   });
+  useShownSounds(shown);
   const s = shown.state, still = !shown.moment, kind = shown.moment?.kind, bidding = state.phase === "asta", hand = inHand(s, me).length;
   // Le zone delle carte e i nomi si rimisurano quando cambia quello che c'è attorno.
   useLayoutEffect(() => stage?.measure(), [stage, s.phase, bidding, s.players, hint, still]);
@@ -39,7 +41,7 @@ export default function Seat3D({ state, events, me, busy, onBid, onShow, onTrade
       <div ref={overlay} aria-hidden className={`pointer-events-none absolute inset-0 text-[12px] transition-opacity [&>div]:max-w-[7.5rem] duration-300 ${covered || !stage ? "opacity-0" : ""}`}>
         {s.players.filter((p) => p.id !== me).map((p) => <NameTag key={p.id} s={s} player={p} />)}
       </div>
-      <SeatTop s={s} onClose={onClose} />
+      <SeatTop s={s} onClose={onClose} sound={<SoundButton where={sounds} hushed={hushedBy(shown)} className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-night-950/75 ring-1 ring-white/15 active:scale-95" />} />
       <div data-frame="primo piano" aria-hidden className="pointer-events-none invisible absolute inset-x-[5%] bottom-[34%] top-[max(26%,11rem)] landscape:bottom-[8%] landscape:top-28" />
       {stage && !at && <SeatCaption shown={shown} me={me} />}
       {stage && !at && !covered && state.count > 0 && (

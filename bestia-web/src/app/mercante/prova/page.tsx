@@ -98,6 +98,7 @@ function Trial({ first, secret, face, onAgain }: { first: MercanteEvent[]; secre
           m={m}
           s={s}
           me={ME}
+          sounds="prova"
           run={run}
           view={{
             on: seated,

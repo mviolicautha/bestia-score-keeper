@@ -28,7 +28,7 @@ export type Run = (action: Promise<string | null>, done?: string) => Promise<str
 export type SeatHandle = Pick<MercanteHandle, "busy" | "play"> & { events: MercanteEvent[] } & Partial<Pick<MercanteHandle, "saveCharacter" | "release">>;
 
 /** Le proprie carte, l'asta e gli scambi: la pagina normale, o seduti al tavolo in 3D. */
-export function Player({ m, s, me, run, view }: { m: SeatHandle; s: MercanteState; me: string; run: Run; view: Pick<ReturnType<typeof useFair3D>, "on" | "failed" | "toggle" | "fail"> }) {
+export function Player({ m, s, me, run, view, sounds = "posto" }: { sounds?: "posto" | "prova"; m: SeatHandle; s: MercanteState; me: string; run: Run; view: Pick<ReturnType<typeof useFair3D>, "on" | "failed" | "toggle" | "fail"> }) {
   const [trading, setTrading] = useState<TradeStart | null>(null);
   const [dressing, setDressing] = useState(false);
   const access = editorAccess(useCollection(), true);
@@ -78,6 +78,7 @@ export function Player({ m, s, me, run, view }: { m: SeatHandle; s: MercanteStat
             events={m.events}
             me={me}
             busy={m.busy}
+            sounds={sounds}
             onBid={(cents) => void bid(cents)}
             onShow={show}
             onTrade={setTrading}

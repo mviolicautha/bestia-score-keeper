@@ -12,6 +12,9 @@ import { brighten } from "@/components/tavolo3d/band";
 import { seatView } from "@/components/tavolo3d/vista";
 import { castShadows, createStools, createView } from "@/components/tavolo3d/stage";
 import { prizesOf, type MercanteEvent, type MercanteState, type Player } from "../engine";
+import { sound } from "../musica";
+import { createBand, type Band } from "./banda";
+import { createFeast } from "./festa";
 import { createFair, MERCHANT } from "./fiera";
 import { MY_ANGLE, sameThing, type Frame, type Thing } from "./mano";
 import { Regia } from "./regia";
@@ -67,6 +70,8 @@ const FACE = { y: 1.17, forward: 0.07, r: 0.165 };
 const VIEW = { y: 3.15, z: 4.75, at: new THREE.Vector3(0, 1.4, -0.9), fov: 37.5 };
 /** Giro lento della camera (radianti). */
 const SWAY = 0.06;
+/** Quanto durano i fuochi del primo premio (secondi). */
+const FIREWORKS = 30;
 /** Dal proprio posto: quanto ci si può girare trascinando (radianti), e dopo quanti secondi si torna a guardare avanti. */
 const LOOK_AROUND = 1.25, LOOK_BACK = 3;
 /** Il dito è largo: se sotto non c'è niente si guarda poco più in là (pixel). */
@@ -88,6 +93,25 @@ export function createStage(
   const regia = new Regia(input.events), calm = window.matchMedia("(prefers-reduced-motion: reduce)");
   const pick = (f: Feeling) => GESTURES[f][Math.floor(Math.random() * GESTURES[f].length)];
 
+  let lastBang = 0;
+  const feast = createFeast(own, camera, me === null ? { heights: [1.3, 2.8], power: 1.3, near: true } : { heights: [1.8, 4.2], power: 1, near: false }, (color) => {
+    fair.flash(color);
+    if (elapsed - lastBang < 0.6) return;
+    lastBang = elapsed;
+    sound("botto");
+  });
+  /** Luci, coriandoli e fuochi seguono quello che si vede. */
+  const liven = (before: Shown) => {
+    const { moment: m, open, state } = shown, opened = open && (!before.open || before.beat !== shown.beat);
+    fair.mood = m?.kind === "premio" && !open ? "attesa" : state.prizes.some((p) => p.prize === "primo") ? "festa" : "sera";
+    if (fair.mood !== "festa") feast.stop();
+    if (calm.matches) return;
+    if (m?.kind === "offerta" ? before.beat !== shown.beat : m?.kind === "vendita" && opened) fair.wave();
+    if (m?.kind !== "premio" || !opened) return;
+    if (m.results.some((r) => r.prize === "primo")) feast.start(FIREWORKS);
+    else feast.toss(45);
+  };
+
   /** Chi si inquadra più da vicino, e quanto ci si è già avvicinati. */
   const close = { id: null as string | null, k: 0, at: new THREE.Vector3() };
   let shown: Shown = { state: input.state, moment: null, open: false, beat: 0 };
@@ -101,10 +125,12 @@ export function createStage(
     },
     show: (s) => {
       if (me === null) boards.show(s.state);
+      const before = shown;
       on.show((shown = s));
+      liven(before);
     },
   }, me);
-  scene.add(table.group);
+  scene.add(table.group, feast.group);
   if (me === null) scene.add(boards.group);
   fair.widen(table.seating.extra);
 
@@ -149,6 +175,17 @@ export function createStage(
       }
       return dress(seat, input.lookOf(p, i), i);
     }));
+  };
+
+  // ---- La banda, che arriva quando è pronta: la partita non l'aspetta
+
+  let band: Band | null = null;
+  const strikeUp = async () => {
+    const made = await createBand(assets, scene.environment, () => stools.make(), me !== null);
+    if (closed) return made.dispose();
+    band = made;
+    scene.add(band.group);
+    pacer.ignore(performance.now(), 1500);
   };
 
   // ---- Quello che succede
@@ -387,6 +424,10 @@ export function createStage(
       view.sharpness = Math.max(0.75, renderer.getPixelRatio() * 0.7);
       view.resize();
     } else if (fair.shadows) fair.shadows = false;
+    else if (band) {
+      band.dispose();
+      band = null;
+    }
     else return false;
     return true;
   }, on.slow);
@@ -397,7 +438,9 @@ export function createStage(
     glance(dt);
     prepare(dt);
     party(dt);
+    fair.still = calm.matches;
     fair.update(dt);
+    band?.update(dt);
     for (const s of [merchant, ...seats.values()]) s.char?.update(dt);
     if (me !== null) {
       if (finger.id === null && (look.idle += dt) > LOOK_BACK) look.to = glide(look.to, 0, 2, dt);
@@ -420,6 +463,7 @@ export function createStage(
     }
     aim(calm.matches ? 0 : Math.sin(elapsed * 0.13) * SWAY);
     table.update(dt);
+    feast.update(dt);
     follow(dt);
   };
   const tick = () => {
@@ -460,6 +504,7 @@ export function createStage(
   view.resize();
   if (me === null) boards.show(input.state);
   const dressed = Promise.all([sitDown(), table.ready, dress(merchant, MERCHANT_LOOK, 1).then(() => merchant.char && brighten(merchant.char.root, scene.environment, own))]);
+  void dressed.then(() => (closed ? undefined : strikeUp())).catch((e) => console.error("La banda non arriva", e));
   const stage = {
     /** Tutti vestiti e carte disegnate (o quasi: quello che è lento da scaricare arriva dopo). */
     ready: Promise.race([dressed, new Promise((r) => setTimeout(r, 12000))]),
@@ -486,12 +531,13 @@ export function createStage(
       document.removeEventListener("visibilitychange", wake);
       canvas.removeEventListener("webglcontextlost", contextLost);
       for (const s of [merchant, ...seats.values()]) s.char?.dispose();
+      band?.dispose();
       for (const x of own) x.dispose();
       stools.dispose();
       assets.release();
       view.dispose();
     },
   };
-  if (process.env.NODE_ENV !== "production") Object.assign(window, { __fiera: { stage, view, table, seats, regia, VIEW, look, camera, project, stop, step(dt: number, draw = true) { step(dt); if (draw) render(); } } });
+  if (process.env.NODE_ENV !== "production") Object.assign(window, { __fiera: { stage, view, table, seats, regia, feast, band: () => band, VIEW, look, camera, project, stop, step(dt: number, draw = true) { step(dt); if (draw) render(); } } });
   return stage;
 }

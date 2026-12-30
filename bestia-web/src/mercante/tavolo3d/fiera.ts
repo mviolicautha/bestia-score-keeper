@@ -1,10 +1,13 @@
 /** La piazza: una fiera di paese di sera, con la bancarella del mercante in fondo e il tavolo in mezzo. */
 import * as THREE from "three";
 import { box, Kit, rod, spot } from "@/components/tavolo3d/kit";
+import { glowTexture } from "./festa";
 import { canvasTexture, dice, type Owned } from "./tele";
 
 export const TOP = 0.75, RIM = 1.24;
 const FELT_R = 1.13;
+/** La luce sul tavolo, e il colore delle lampade delle bancarelle. */
+const KEY = 30, LAMP = "#ffb964";
 
 const PAINTS = {
   legno: { color: "#6b4426", roughness: 0.8 }, scuro: { color: "#3f2817", roughness: 0.85 }, ottone: { color: "#c9952f", roughness: 0.3, metalness: 0.8 },
@@ -17,11 +20,22 @@ export const prizeSpot = (i: number, n: number) => new THREE.Vector3((i - (n - 1
 /** Dove siede il mercante, dietro il banco. */
 export const MERCHANT = { z: -3.72, y: 0.34 };
 
+/** Luci accese come ogni sera, basse mentre si aspetta di scoprire un premio, o di tutti i colori. */
+export type Mood = "sera" | "attesa" | "festa";
+const COLORED = ["#ffc66b", "#ff6250", "#59d98c", "#68a9ff", "#ff8fd8"].map((c) => new THREE.Color(c));
+
 export interface Fair {
   group: THREE.Group;
   /** Il tavolo si allarga di questi metri quando si è in tanti. */
   widen: (extra: number) => void;
   update: (dt: number) => void;
+  mood: Mood;
+  /** Chi ha chiesto meno movimento: le luci cambiano colore, ma non corrono. */
+  still: boolean;
+  /** Un lampo corre lungo le lucine: un'offerta, una vendita. */
+  wave: () => void;
+  /** Il bagliore di un fuoco d'artificio sulla piazza. */
+  flash: (color: THREE.Color) => void;
   shadows: boolean;
 }
 
@@ -83,24 +97,39 @@ export function createFair(scene: THREE.Scene, own: Owned, prizes: number): Fair
     });
   const cord = std({ color: "#0b0e18", roughness: 1 });
   for (const r of ropes) add(mesh(new THREE.TubeGeometry(r, 40, 0.007, 4), cord));
-  const PER = 11, bulbs = keep(new THREE.InstancedMesh(keep(new THREE.SphereGeometry(0.042, 10, 8)), keep(new THREE.MeshBasicMaterial({ toneMapped: false, fog: false })), ropes.length * PER));
+  const PER = 11, HUNG = ropes.length * PER, around = signBulbs();
+  const bulbs = keep(new THREE.InstancedMesh(keep(new THREE.SphereGeometry(0.042, 10, 8)), keep(new THREE.MeshBasicMaterial({ toneMapped: false, fog: false })), HUNG + around.length));
   const flags = keep(new THREE.InstancedMesh(keep(flag()), std({ roughness: 0.9, side: THREE.DoubleSide }), 3 * PER));
   const colors = ["#c8342f", "#e9b52e", "#2f7d4f", "#2c62ad", "#efe3c8"].map((c) => new THREE.Color(c)), white = new THREE.Color();
   ropes.forEach((r, k) => {
     for (let i = 0; i < PER; i++) {
       const p = r.getPointAt((i + 0.5) / PER), n = k * PER + i;
       bulbs.setMatrixAt(n, m4.setPosition(p.x, p.y - 0.05, p.z));
-      bulbs.setColorAt(n, white.set("#ffc66b"));
+      bulbs.setColorAt(n, white);
       if (k > 2) continue;
       const f = r.getPointAt(Math.min(0.99, (i + 1) / PER)), t = r.getTangentAt((i + 0.5) / PER);
       flags.setMatrixAt(n, new THREE.Matrix4().makeRotationY(-Math.atan2(t.z, t.x)).setPosition(f.x, f.y, f.z));
       flags.setColorAt(n, colors[(i + k * 2) % colors.length]);
     }
   });
-  group.add(bulbs, flags);
+  around.forEach((p, i) => {
+    bulbs.setMatrixAt(HUNG + i, new THREE.Matrix4().makeScale(0.5, 0.5, 0.5).setPosition(p));
+    bulbs.setColorAt(HUNG + i, white);
+  });
+  // Attorno a ogni lampadina il suo alone.
+  const halos = keep(new THREE.BufferGeometry()), at = new Float32Array(HUNG * 3), haloColors = new THREE.BufferAttribute(new Float32Array(HUNG * 3), 3);
+  for (let i = 0; i < HUNG; i++) {
+    bulbs.getMatrixAt(i, m4);
+    at.set([m4.elements[12], m4.elements[13], m4.elements[14]], i * 3);
+  }
+  m4.identity();
+  halos.setAttribute("position", new THREE.BufferAttribute(at, 3));
+  halos.setAttribute("color", haloColors);
+  const glow = new THREE.Points(halos, keep(new THREE.PointsMaterial({ map: keep(glowTexture()), size: 0.42, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false })));
+  group.add(bulbs, flags, glow);
 
   // ---- Luci: una sul tavolo, che fa le ombre, e una calda per bancarella.
-  const key = new THREE.SpotLight("#ffe3b4", 30, 12, 0.62, 0.65, 1.6);
+  const key = new THREE.SpotLight("#ffe3b4", KEY, 12, 0.62, 0.65, 1.6);
   key.position.set(0.5, 4.3, 1.5);
   key.target.position.set(0, 0.6, -0.1);
   key.castShadow = true;
@@ -111,28 +140,67 @@ export function createFair(scene: THREE.Scene, own: Owned, prizes: number): Fair
   key.shadow.normalBias = 0.02;
   own.push(key);
   group.add(key, key.target);
-  for (const [x, y, z, power] of [[0, 2.35, -2.55, 7], [-4, 2, -3.2, 5], [4, 2, -3.2, 5]]) {
-    const l = new THREE.PointLight("#ffb964", power, 6, 1.7);
+  const lamps = [[0, 2.35, -2.55, 7], [-4, 2, -3.2, 5], [4, 2, -3.2, 5]].map(([x, y, z, power]) => {
+    const l = new THREE.PointLight(LAMP, power, 6, 1.7);
     l.position.set(x, y, z);
     group.add(l);
-  }
+    return { l, power };
+  });
   scene.add(group);
 
-  let time = 0;
+  let time = 0, mood: Mood = "sera";
+  /** Quanto sono accese le luci (scende nell'attesa), quanto è passato dall'ultima onda, quanto resta del bagliore. */
+  let power = 1, since = 9, spark = 0;
+  const hue = new THREE.Color(LAMP), c = new THREE.Color();
   return {
     group,
+    still: false,
     widen(extra) {
       const k = 1 + extra / RIM;
       table.scale.set(k, 1, k);
     },
+    get mood() { return mood; },
+    set mood(to) { mood = to; },
+    wave() { since = 0; },
+    flash(color) {
+      hue.copy(color);
+      spark = 1;
+    },
     update(dt) {
       time += dt;
-      for (let i = 0; i < bulbs.count; i++) bulbs.setColorAt(i, white.set("#ffc66b").multiplyScalar(0.8 + 0.3 * Math.sin(time * 1.2 + i * 2.1)));
-      bulbs.instanceColor!.needsUpdate = true;
+      since += dt;
+      spark = Math.max(0, spark - dt * 1.6);
+      power = THREE.MathUtils.damp(power, mood === "attesa" ? 0.38 : 1, 4, dt);
+      const feast = mood === "festa", quick = mood !== "sera" && !this.still;
+      for (let i = 0; i < bulbs.count; i++) {
+        const sign = i >= HUNG, k = sign ? i - HUNG : i;
+        // Attorno all'insegna le luci si rincorrono, più in fretta quando si festeggia e quando si aspetta.
+        const chase = sign ? ((k - Math.floor(time * (this.still ? 0 : quick ? 6 : 3))) % 3 + 3) % 3 === 0 ? 1.15 : 0.35 : 0.8 + 0.3 * Math.sin(time * (feast && quick ? 4 : 1.2) + i * 2.1);
+        const passing = sign ? 0 : Math.max(0, 1 - Math.abs(since * 3.2 - (Math.abs(at[i * 3]) / 5.2) * 2.4) * 2.2);
+        c.copy(COLORED[feast ? (k + Math.floor(time * (quick ? 2 : 0.4))) % COLORED.length : 0]).multiplyScalar((sign ? chase : chase * power) + passing * 1.2);
+        bulbs.setColorAt(i, c);
+        if (!sign) haloColors.setXYZ(i, c.r * 0.45, c.g * 0.45, c.b * 0.45);
+      }
+      bulbs.instanceColor!.needsUpdate = haloColors.needsUpdate = true;
+      key.intensity = KEY * (0.35 + 0.65 * power);
+      for (const { l, power: full } of lamps) {
+        l.color.set(LAMP).lerp(hue, spark * 0.85);
+        l.intensity = full * power * (1 + spark * 0.9);
+      }
     },
     get shadows() { return key.castShadow; },
     set shadows(on) { key.castShadow = on; },
   };
+}
+
+/** Le lampadine attorno all'insegna, in giro: stanno appena davanti alla mantovana (vedi `stall`). */
+function signBulbs() {
+  const W = 1.33, H = 0.135, at = new THREE.Vector3(-0.01, 2.64, -2.71), across = 26, up = 2, out: THREE.Vector3[] = [];
+  for (let i = 0; i <= across; i++) out.push(new THREE.Vector3(-W + (2 * W * i) / across, H, 0));
+  for (let i = 1; i <= up; i++) out.push(new THREE.Vector3(W, H - (2 * H * i) / (up + 1), 0));
+  for (let i = across; i >= 0; i--) out.push(new THREE.Vector3(-W + (2 * W * i) / across, -H, 0));
+  for (let i = up; i >= 1; i--) out.push(new THREE.Vector3(-W, H - (2 * H * i) / (up + 1), 0));
+  return out.map((p) => p.add(at));
 }
 
 /** La tovaglia che scende dal bordo, a pieghe. */
