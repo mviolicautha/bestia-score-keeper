@@ -11,6 +11,7 @@ import { withSpecial } from "@/lib/avatar/special";
 import { getCharacter, saveCharacter } from "@/lib/avatar/store";
 import { editorAccess, getCollections, refreshCollection, useCollection } from "@/lib/avatar/collection";
 import { GIFTS } from "@/lib/gifts";
+import { getGroups } from "@/lib/groups";
 import { getHistory } from "@/lib/history";
 import { formatCents } from "@/engine";
 import { Button, Sheet } from "@/components/Sheet";
@@ -315,7 +316,9 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
           onSave={async (v) => {
             await accounts.setDisplayName(v);
             await onChanged();
-            show("Nome salvato", "success");
+            const warnings = await renameInGroups(v);
+            if (warnings.length === 0) show("Nome salvato", "success");
+            return warnings;
           }}
         />
       )}
@@ -515,30 +518,65 @@ function Row({ icon, label, detail, onClick }: { icon: React.ReactNode; label: s
   );
 }
 
-function NameSheet({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (v: string) => Promise<void> }) {
+/** Porta il nome del profilo in tutte le compagnie: è quello che si vede in partita. Restituisce gli avvisi. */
+async function renameInGroups(name: string): Promise<string[]> {
+  try {
+    const { taken, failed } = (await getGroups()?.renameMe(name)) ?? { taken: [], failed: [] };
+    return [
+      ...taken.map((g) => `In «${g}» c'è già qualcuno che si chiama ${name}: lì resti con il nome di prima.`),
+      ...failed.map((g) => `In «${g}» non sono riuscito a cambiarlo: riprova.`),
+    ];
+  } catch {
+    return ["Non sono riuscito a cambiarlo nelle compagnie: riprova."];
+  }
+}
+
+/** `onSave` restituisce gli avvisi da leggere con calma: se ce ne sono, il foglio resta aperto. */
+function NameSheet({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (v: string) => Promise<string[]> }) {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   return (
     <Sheet open onClose={onClose} title="Nome al tavolo">
       <form
         onSubmit={async (e) => {
           e.preventDefault();
+          setBusy(true);
+          setError(null);
+          setWarnings([]);
           try {
-            await onSave(value);
-            onClose();
+            const left = await onSave(value.trim());
+            if (left.length === 0) return onClose();
+            setWarnings(left);
           } catch (err) {
             setError(messageOf(err));
           }
+          setBusy(false);
         }}
       >
         <label className="block text-sm text-white/60" htmlFor="display-name">
           Come ti chiamano gli altri
         </label>
         <input id="display-name" value={value} onChange={(e) => setValue(e.target.value)} maxLength={20} className={inputClass} />
+        <p className="mt-1 text-xs text-white/50">Cambia in tutte le tue compagnie. Nelle partite già iniziate resta quello di prima.</p>
         {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
-        <Button type="submit" className="mt-5 w-full" disabled={!value.trim()}>
-          Salva
+        {warnings.length > 0 && (
+          <div role="alert" className="mt-4 space-y-1 rounded-xl bg-amber-500/15 p-3 text-sm text-amber-200">
+            <p className="font-semibold">Nome salvato nel profilo, ma non ovunque.</p>
+            {warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
+          </div>
+        )}
+        <Button type="submit" className="mt-5 w-full" disabled={busy || !value.trim()}>
+          {busy ? "Un attimo…" : "Salva"}
         </Button>
+        {warnings.length > 0 && (
+          <Button type="button" variant="ghost" className="mt-2 w-full" onClick={onClose}>
+            Va bene così
+          </Button>
+        )}
       </form>
     </Sheet>
   );
