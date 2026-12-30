@@ -88,7 +88,7 @@ export default function MercanteHome() {
       <div aria-hidden className="relative mx-auto mb-8 mt-5 h-44 w-72">
         {FAN.map((card, i) => (
           <span key={card} className="absolute left-1/2 top-3 -ml-12 w-24 origin-[50%_190%]" style={{ transform: `rotate(${(i - 2) * 13}deg)` }}>
-            <Card card={card} sizes="96px" />
+            <Card card={card} />
           </span>
         ))}
       </div>

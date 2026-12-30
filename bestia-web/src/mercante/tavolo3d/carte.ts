@@ -1,7 +1,7 @@
 /** Le carte in 3D: quelle sul tavolo, piccole e tutte in un foglio solo, e quelle da primo piano, nitide. */
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CARDS } from "../cards";
+import { backFile, CARDS, cardFile } from "../cards";
 import { DECK_SIZE } from "../engine";
 import { CARD } from "./posti";
 import { canvasTexture, type Owned } from "./tele";
@@ -11,9 +11,7 @@ export type Deck = "rosso" | "blu";
 const BACKS: Record<Deck, [string, string]> = { rosso: ["#8e1f1f", "#a93030"], blu: ["#1d3b75", "#2a5096"] };
 
 const images = new Map<string, Promise<HTMLImageElement>>();
-/** La figura di una carta, scaricata una volta sola. */
-export const figure = (card: number, small: boolean) => {
-  const url = `/mercante/${small ? "s/" : ""}${String(card).padStart(2, "0")}.webp`;
+const load = (url: string) => {
   let p = images.get(url);
   if (!p) {
     const img = new Image();
@@ -24,10 +22,14 @@ export const figure = (card: number, small: boolean) => {
   }
   return p;
 };
+/** Il disegno di una carta, scaricato una volta sola: semplificato, o inciso per i primi piani. */
+export const figure = (card: number, small: boolean) => load(cardFile(card, !small));
+/** Il disegno del dorso; finché non c'è, `drawBack` ne fa uno a righe. */
+export const backArt = (deck: Deck) => load(backFile(deck));
 
 const family = () => getComputedStyle(document.body).fontFamily || "sans-serif";
 
-/** Il davanti, come nella carta 2D: figura, numero e nome. Senza figura si legge comunque. */
+/** Il davanti: la carta già pronta. Finché non arriva ci sono numero e nome, così si legge comunque. */
 export function drawFace(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, card: number, img: HTMLImageElement | null) {
   g.save();
   g.translate(x, y);
@@ -35,8 +37,9 @@ export function drawFace(g: CanvasRenderingContext2D, x: number, y: number, w: n
   g.fillRect(0, 0, w, h);
   const m = w * 0.045, iw = w - 2 * m, ih = h - 2 * m, name = ih * 0.16, ph = ih - name;
   if (img) {
-    const k = Math.max(iw / img.width, ph / img.height), sw = iw / k, sh = ph / k;
-    g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, m, m, iw, ph);
+    g.drawImage(img, 0, 0, w, h);
+    g.restore();
+    return;
   }
   g.strokeStyle = "rgba(122,74,30,.7)";
   g.lineWidth = Math.max(1, w * 0.006);
@@ -68,27 +71,30 @@ export function drawFace(g: CanvasRenderingContext2D, x: number, y: number, w: n
   g.restore();
 }
 
-export function drawBack(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, deck: Deck, mark: string) {
+export function drawBack(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, deck: Deck, mark: string, img: HTMLImageElement | null = null) {
   const [a, b] = BACKS[deck], m = w * 0.05;
   g.save();
   g.translate(x, y);
   g.fillStyle = PAPER;
   g.fillRect(0, 0, w, h);
-  g.beginPath(); g.rect(m, m, w - 2 * m, h - 2 * m); g.clip();
-  g.fillStyle = a;
-  g.fillRect(0, 0, w, h);
-  g.strokeStyle = b;
-  g.lineWidth = w * 0.06;
-  for (let i = -h; i < w + h; i += w * 0.17) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); }
-  g.fillStyle = a;
-  g.beginPath(); g.arc(w / 2, h / 2, w * 0.23, 0, 7); g.fill();
-  g.strokeStyle = PAPER;
-  g.lineWidth = w * 0.018;
-  g.stroke();
-  g.fillStyle = PAPER;
+  if (img) g.drawImage(img, 0, 0, w, h);
+  else {
+    g.beginPath(); g.rect(m, m, w - 2 * m, h - 2 * m); g.clip();
+    g.fillStyle = a;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = b;
+    g.lineWidth = w * 0.06;
+    for (let i = -h; i < w + h; i += w * 0.17) { g.beginPath(); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); }
+    g.fillStyle = a;
+    g.beginPath(); g.arc(w / 2, h / 2, w * 0.23, 0, 7); g.fill();
+    g.strokeStyle = PAPER;
+    g.lineWidth = w * 0.018;
+    g.stroke();
+  }
+  g.fillStyle = img ? a : PAPER;
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.font = `900 ${w * 0.27}px ${family()}`;
+  g.font = `900 ${w * (img ? 0.22 : 0.27)}px ${family()}`;
   g.fillText(mark, w / 2, h / 2 + w * 0.015);
   g.restore();
 }
@@ -161,7 +167,10 @@ export function createCards(own: Owned) {
     /** Sul tavolo prendono la luce della piazza, in mano si leggono sempre. */
     mat, bright,
     /** Le figure ci sono (o ci si accontenta dei nomi). */
-    ready: Promise.allSettled(meshes.map(async (_, i) => drawFace(g, ...at(i), i + 1, await figure(i + 1, true)))).then(() => { sheet.needsUpdate = true; }),
+    ready: Promise.allSettled([
+      ...meshes.map(async (_, i) => drawFace(g, ...at(i), i + 1, await figure(i + 1, true))),
+      backArt("rosso").then((img) => drawBack(g, ...at(DECK_SIZE), "rosso", "M", img)),
+    ]).then(() => { sheet.needsUpdate = true; }),
   };
 }
 
@@ -176,14 +185,13 @@ export function createRims(own: Owned) {
   };
 }
 
-const BIG = { w: 540, h: 864 };
+const BIG = { w: 720, h: 1152 };
 /** Una carta da primo piano: stessa misura delle altre, ma con la figura grande. Non risente della luce: si legge sempre. */
 export class BigCard {
   readonly mesh: THREE.Mesh;
   private readonly front: THREE.CanvasTexture;
   private readonly mats: [THREE.MeshBasicMaterial, THREE.MeshBasicMaterial];
   private readonly back: THREE.CanvasTexture;
-  private drawn: string | null = null;
   /** La carta che ha davanti; null finché non si sa. */
   card: number | null = null;
 
@@ -191,10 +199,11 @@ export class BigCard {
     const full: UV = (u, v) => [u, v], paper: UV = () => [0.01, 0.01];
     const geo = mergeGeometries([plate(full, true), merge([plate(full, false), edge(paper)])], true)!;
     this.front = canvasTexture(BIG.w, BIG.h, (g) => { g.fillStyle = PAPER; g.fillRect(0, 0, BIG.w, BIG.h); });
-    this.back = canvasTexture(BIG.w / 2, BIG.h / 2, (g) => drawBack(g, 0, 0, BIG.w / 2, BIG.h / 2, deck, mark));
+    this.back = canvasTexture(BIG.w, BIG.h, () => {});
     this.mats = [this.front, this.back].map((map) => new THREE.MeshBasicMaterial({ map, toneMapped: false })) as typeof this.mats;
     this.mesh = new THREE.Mesh(geo, this.mats);
     own.push(geo, this.front, this.back, ...this.mats);
+    this.paintBack();
   }
   /** Mette la figura: subito quella piccola, e quella grande appena arriva. */
   show(card: number) {
@@ -211,12 +220,20 @@ export class BigCard {
     void figure(card, false).then((img) => { sharp = true; put(img); }, () => {});
   }
   turnBack(deck: Deck, mark: string) {
-    if (this.deck + this.mark === deck + mark && this.drawn !== null) return;
-    this.drawn = "";
+    if (this.deck + this.mark === deck + mark) return;
     this.deck = deck;
     this.mark = mark;
-    drawBack(this.back.image.getContext("2d"), 0, 0, BIG.w / 2, BIG.h / 2, deck, mark);
-    this.back.needsUpdate = true;
+    this.paintBack();
+  }
+  private paintBack() {
+    const { deck, mark } = this;
+    const put = (img: HTMLImageElement | null) => {
+      if (this.deck + this.mark !== deck + mark) return;
+      drawBack(this.back.image.getContext("2d"), 0, 0, BIG.w, BIG.h, deck, mark, img);
+      this.back.needsUpdate = true;
+    };
+    put(null);
+    void backArt(deck).then(put, () => {});
   }
   /** Da 0 (nel buio) a 1. */
   set light(k: number) {

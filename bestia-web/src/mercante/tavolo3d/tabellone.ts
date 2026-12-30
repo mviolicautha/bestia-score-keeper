@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { box, Kit, rod, spot } from "@/components/tavolo3d/kit";
 import type { Box } from "@/components/tavolo3d/etichette";
 import { DECK_SIZE, ownerOf, type MercanteState } from "../engine";
-import { drawBack, drawFace, figure } from "./carte";
+import { backArt, drawBack, drawFace, figure } from "./carte";
 import { canvasTexture, type Owned } from "./tele";
 
 export interface Cell {
@@ -42,6 +42,7 @@ export interface Boards { group: THREE.Group; show: (s: MercanteState) => void; 
 export function createBoards(own: Owned): Boards {
   const group = new THREE.Group(), family = getComputedStyle(document.body).fontFamily || "sans-serif";
   const images: (HTMLImageElement | null)[] = Array(DECK_SIZE).fill(null);
+  let back: HTMLImageElement | null = null;
   /** Quello che c'è disegnato in ogni casella: si ridisegnano solo quelle che cambiano. */
   const drawn: string[] = Array(DECK_SIZE).fill("");
   let last: Cell[] = [];
@@ -65,7 +66,7 @@ export function createBoards(own: Owned): Boards {
   });
 
   const draw = (c: Cell) => {
-    const i = c.card - 1, key = JSON.stringify([c, !!images[i]]);
+    const i = c.card - 1, key = JSON.stringify([c, !!(c.up ? images[i] : back)]);
     if (drawn[i] === key) return;
     drawn[i] = key;
     const { map } = sides[Math.floor(i / SIDE)], g = (map.image as HTMLCanvasElement).getContext("2d")!, n = i % SIDE;
@@ -75,7 +76,7 @@ export function createBoards(own: Owned): Boards {
     g.save();
     g.beginPath(); g.roundRect(x, y, W, H, 14); g.clip();
     if (c.up) drawFace(g, x, y, W, H, c.card, images[i]);
-    else drawBack(g, x, y, W, H, "rosso", String(c.card));
+    else drawBack(g, x, y, W, H, "rosso", String(c.card), back);
     if (out) { g.fillStyle = "rgba(24,14,9,.74)"; g.fillRect(x, y, W, H); }
     g.restore();
     if (c.mark === "ultima" || c.mark === "premio") {
@@ -95,6 +96,10 @@ export function createBoards(own: Owned): Boards {
     }
     map.needsUpdate = true;
   };
+  void backArt("rosso").then((img) => {
+    back = img;
+    last.forEach(draw);
+  }, () => {});
   for (let c = 1; c <= DECK_SIZE; c++)
     void figure(c, true).then((img) => {
       images[c - 1] = img;

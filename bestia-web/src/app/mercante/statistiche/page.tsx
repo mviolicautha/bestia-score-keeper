@@ -71,7 +71,7 @@ function Career({ career: c }: { career: MercanteCareer }) {
     <>
       {c.luckyCard && (
         <section className="flex items-center gap-5 rounded-3xl bg-gradient-to-br from-felt-600 to-felt-700 p-4 shadow-lg">
-          <Card card={c.luckyCard.card} className="w-24 shrink-0" sizes="96px" />
+          <Card card={c.luckyCard.card} className="w-24 shrink-0" />
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-widest text-white/60">La tua carta fortunata</p>
             <p className="text-2xl font-black text-gold-400">{CARDS[c.luckyCard.card - 1].name}</p>

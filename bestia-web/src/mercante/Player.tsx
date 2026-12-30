@@ -248,7 +248,7 @@ function LastNews({ s, me }: { s: MercanteState; me: string }) {
       <Box tone={owner === me ? "bad" : undefined}>
         <span className="flex items-center gap-4 text-left">
           <span key={last} className="w-20 shrink-0 animate-card-settle motion-reduce:animate-none">
-            <Card card={last} sizes="80px" />
+            <Card card={last} />
           </span>
           <span>
             <span className="block text-lg font-black">{CARDS[last - 1].name}</span>
@@ -281,7 +281,7 @@ function LastSale({ s, me }: { s: MercanteState; me: string }) {
       <span className="mt-3 flex justify-center gap-3">
         {sale.cards.map((c, i) => (
           <span key={c} className="w-24 animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.25}s` }}>
-            <Card card={c} sizes="96px" />
+            <Card card={c} />
           </span>
         ))}
       </span>
