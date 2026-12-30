@@ -83,6 +83,8 @@ interface Now {
 export interface MasterActions {
   sell: (playerId: string, cents: number) => Promise<Sale | string>;
   unsold: () => Promise<string | null>;
+  /** "E uno…", poi "e due…": lo vedono la TV e i telefoni. */
+  count: () => Promise<string | null>;
   setSplit: (split: Split, foolRefund: boolean) => Promise<string | null>;
   /** `split`: la divisione scelta, se non è ancora stata salvata. */
   call: (split?: { split: Split; foolRefund: boolean }) => Promise<string | null>;
@@ -214,6 +216,13 @@ export function useMercante(id: string | null): MercanteHandle {
         return error ?? sale!;
       },
       unsold: () => append(() => [{ type: "unsold" }]),
+      count: () => {
+        const seen = latest.current ? replay(latest.current.events) : null;
+        return append(({ s }) => {
+          if ((s.bids[0]?.cents ?? 0) !== (seen?.bids[0]?.cents ?? 0)) throw new MercanteError("È appena arrivata un'altra offerta: il conto ricomincia");
+          return s.lot === null || s.count === 2 ? [] : [{ type: "counted", lot: s.lot, n: s.count === 0 ? 1 : 2 }];
+        });
+      },
       setSplit: (split, foolRefund) => append(() => [{ type: "split_changed", split, foolRefund }]),
       call: (change) =>
         append(({ s, secret }) => [...(change ? [{ type: "split_changed", ...change } as const] : []), { type: "called", card: callsAhead(s, secret)[0] }]),

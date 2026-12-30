@@ -118,7 +118,8 @@ function Trial({ first, secret, face, onAgain }: { first: MercanteEvent[]; secre
           Gioca ancora
         </Button>
       ) : (
-        say && (
+        say &&
+        s.count === 0 && (
           <p role="status" className="pointer-events-none fixed inset-x-0 top-[24%] z-40 mx-auto w-fit max-w-[80vw] rounded-2xl bg-white/95 px-4 py-2 text-center font-black text-night-950 shadow-xl landscape:top-24">
             {say}
           </p>

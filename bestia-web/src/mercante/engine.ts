@@ -18,6 +18,12 @@ export const MAX_LOT = 3;
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 20;
 /** I premi, dal primo in giù. */
+/** Di quanto si rilancia con un tocco, se chi conduce non sceglie altro: 0,50 €, 1 € e 2 €. */
+export const RAISES: readonly number[] = [50, 100, 200];
+export const MAX_RAISES = 3;
+export const isValidRaises = (r: unknown): r is number[] =>
+  Array.isArray(r) && r.length >= 1 && r.length <= MAX_RAISES && r.every((c, i) => Number.isInteger(c) && c > (i ? r[i - 1] : 0) && c <= 100_00);
+
 export const PRIZES = ["primo", "secondo", "terzo", "quarto", "tonto"] as const;
 export type Prize = (typeof PRIZES)[number];
 /** Come si scoprono: le ultime due carte insieme, e una fa il primo e l'altra il tonto. */
@@ -88,6 +94,8 @@ export type MasterEvent =
       split: Split;
       /** Il tonto si riprende l'ingresso (dal piatto); altrimenti il suo è un premio simbolico. */
       foolRefund: boolean;
+      /** I rilanci pronti sui pulsanti, dal più piccolo; senza, quelli di RAISES. */
+      raises?: number[];
       hands: Record<string, number[]>;
       /** Personaggi salvati sul dispositivo di chi conduce, per giocatore: valgono finché non arriva il suo profilo. */
       characters?: Record<string, CharacterConfig>;
@@ -95,6 +103,8 @@ export type MasterEvent =
   | { type: "sold"; playerId: string; cents: number; cards: number[] }
   /** Nessuno ha offerto: le carte tornano in fondo al mazzo. */
   | { type: "unsold" }
+  /** "E uno…", "e due…" prima di aggiudicare: lo vedono tutti, e un'offerta nuova lo azzera. */
+  | { type: "counted"; lot: number; n: 1 | 2 }
   | { type: "split_changed"; split: Split; foolRefund: boolean }
   /** Si gira dal secondo mazzo una carta che non ha vinto. */
   | { type: "called"; card: number }
@@ -162,6 +172,9 @@ export interface MercanteState {
   lot: number | null;
   /** Offerte dai telefoni per questo lotto, dalla più alta. */
   bids: Bid[];
+  /** A che punto è il conto di chi conduce: 0 non ha cominciato, 1 "e uno", 2 "e due". */
+  count: 0 | 1 | 2;
+  raises: readonly number[];
   /** Scambi proposti e ancora possibili. */
   trades: Trade[];
   sales: Sale[];
@@ -209,7 +222,7 @@ export const maxHandSize = (players: number) => Math.floor(DECK_SIZE / Math.max(
 
 /** Mescola i due mazzi, prepara i lotti e dà le carte iniziali, una alla volta a giro. */
 export function deal(
-  o: Pick<StartedEvent, "players" | "entryCents" | "handSize" | "split" | "foolRefund">,
+  o: Pick<StartedEvent, "players" | "entryCents" | "handSize" | "split" | "foolRefund" | "raises">,
   rng: Rng = cryptoRandom,
 ): { event: StartedEvent; secret: Secret } {
   const n = o.players.length;
@@ -296,6 +309,8 @@ function start(e: StartedEvent): MercanteState {
     toSell: DECK_SIZE - dealt.length,
     lot: null,
     bids: [],
+    count: 0,
+    raises: isValidRaises(e.raises) ? e.raises : RAISES,
     trades: [],
     sales: [],
     potCents: n * e.entryCents,
@@ -364,12 +379,17 @@ export function replay(events: MercanteEvent[], onStep?: (s: MercanteState, inde
         s.potCents += e.cents;
         s.spent[e.playerId] += e.cents;
         s.bids = [];
+        s.count = 0;
         lotsSeen++;
         break;
       case "unsold":
         if (s.lot === null) throw new MercanteError("L'asta è finita");
         s.bids = [];
+        s.count = 0;
         lotsSeen++;
+        break;
+      case "counted":
+        if (s.lot === e.lot && (e.n === 1 || e.n === 2)) s.count = e.n;
         break;
       case "split_changed":
         // una volta girata la prima carta non si cambiano più i premi
@@ -403,8 +423,10 @@ export function replay(events: MercanteEvent[], onStep?: (s: MercanteState, inde
         break;
       }
       case "bid":
-        if (s.lot !== null && e.lot === s.lot && s.hands[e.playerId] && Number.isInteger(e.cents) && e.cents > (s.bids[0]?.cents ?? 0) && e.cents <= 100_000_00)
+        if (s.lot !== null && e.lot === s.lot && s.hands[e.playerId] && Number.isInteger(e.cents) && e.cents > (s.bids[0]?.cents ?? 0) && e.cents <= 100_000_00) {
           s.bids.unshift({ playerId: e.playerId, cents: e.cents });
+          s.count = 0;
+        }
         break;
       case "trade_offered": {
         const t: Trade = { id: e.id, playerId: e.playerId, to: e.to, give: e.give, take: e.take, cents: e.cents };

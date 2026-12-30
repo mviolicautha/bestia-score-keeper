@@ -183,6 +183,7 @@ export function Caption({ shown: { state: s, moment: m, open, beat } }: { shown:
           {top ? formatCents(top.cents) : "Chi offre?"}
         </p>
         {top && <Who s={s} id={top.playerId} className="pb-[0.1em] text-[1.6em]" />}
+        {s.count > 0 && <p key={s.count} className="mx-auto my-[0.15em] w-fit animate-pop-in rounded-full bg-white px-[0.8em] text-[1.6em] font-black text-night-950 motion-reduce:animate-none">{s.count === 1 ? "E uno…" : "E due…"}</p>}
       </Panel>
     );
   }

@@ -15,7 +15,7 @@ export type Moment =
   | { kind: "uscita"; card: number; playerId: string }
   | { kind: "salto"; cards: number[] }
   | { kind: "premio"; results: PrizeResult[] }
-  /** Cambia qualcosa senza una scena sua (premi ridivisi, carte ricoperte). */
+  /** Cambia qualcosa senza una scena sua (premi ridivisi, carte ricoperte, il conto prima di aggiudicare). */
   | { kind: "altro" };
 
 export interface Step { moment: Moment; /** La partita subito dopo. */ state: MercanteState }
@@ -31,7 +31,8 @@ export function momentOf(e: MercanteEvent, a: MercanteState, b: MercanteState): 
     case "called": return { kind: "uscita", card: e.card, playerId: ownerOfCard(b, e.card) };
     case "calls_skipped": return { kind: "salto", cards: e.cards };
     case "prize_revealed": return { kind: "premio", results: b.prizes.slice(a.prizes.length) };
-    case "split_changed": return { kind: "altro" };
+    case "split_changed":
+    case "counted": return { kind: "altro" };
     case "bid": return b.bids.length > a.bids.length ? { kind: "offerta", ...b.bids[0] } : null;
     case "trade_accepted": {
       const trade = a.trades.find((t) => t.id === e.id && t.to === e.playerId);

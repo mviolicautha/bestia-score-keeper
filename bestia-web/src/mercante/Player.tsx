@@ -16,7 +16,7 @@ import { CharacterEditor } from "@/components/CharacterEditor";
 import { CARDS } from "./cards";
 import { Card, CardGrid } from "./Card";
 import { PRIZES, aliveCards, canTrade, ownerOf, type MercanteEvent, type MercanteState } from "./engine";
-import { Accounts, BidSteps, Pot, OthersCards, PrizeList, TradeRow, countCards, field, lotSize, nameIn, seatIn } from "./parts";
+import { Accounts, BidSteps, Pot, countOf, OthersCards, PrizeList, TradeRow, countCards, field, lotSize, nameIn, seatIn } from "./parts";
 import { MAX_AT_TABLE, Seat3D } from "./tavolo3d";
 import type { useFair3D } from "./tavolo3d/interruttore";
 import { TradeSheet, type TradeStart } from "./TradeSheet";
@@ -212,9 +212,10 @@ function Bidding({ s, me, busy, onBid }: { s: MercanteState; me: string; busy: b
       <p className="text-sm text-white/60">{lotSize(s)}{s.toSell > 1 && ": quante sono si scopre dopo"}.</p>
       <div className="my-4 text-center" aria-live="polite">
         <p className="tabular text-4xl font-black text-gold-400">{top ? formatCents(top.cents) : "—"}</p>
+        {s.count > 0 && <p className="mx-auto mt-2 w-fit animate-pop-in rounded-full bg-white px-4 py-1 text-lg font-black text-night-950 motion-reduce:animate-none">{countOf(s)}</p>}
         <p className={`mt-1 font-bold ${high ? "text-gain" : "text-white/70"}`}>{high ? "La tua offerta è la più alta" : top ? `Offre ${nameIn(s, top.playerId)}` : "Ancora nessuna offerta"}</p>
       </div>
-      <BidSteps base={base} disabled={busy || high} onBid={bid} />
+      <BidSteps s={s} disabled={busy || high} onBid={bid} />
       <form
         className="mt-2 flex gap-2"
         onSubmit={(e) => {

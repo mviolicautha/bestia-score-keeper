@@ -15,10 +15,10 @@ import { getGroups, type GroupDetail, type GroupSummary } from "@/lib/groups";
 import { normalizeCode } from "@/lib/online";
 import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
-import { DECK_SIZE, MAX_PLAYERS, MIN_PLAYERS, SPLITS, deal, maxHandSize, replay, type Split } from "@/mercante/engine";
+import { DECK_SIZE, MAX_PLAYERS, MIN_PLAYERS, RAISES, SPLITS, deal, isValidRaises, maxHandSize, replay, type Split } from "@/mercante/engine";
 import { SplitPicker } from "@/mercante/SplitPicker";
 import { Card } from "@/mercante/Card";
-import { field } from "@/mercante/parts";
+import { euroText, field } from "@/mercante/parts";
 import { getStore, type GameInfo } from "@/mercante/store";
 import { useMercanteGames } from "@/mercante/useMercante";
 
@@ -249,6 +249,8 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
   const [hand, setHand] = useState(3);
   const [split, setSplit] = useState<Split>([...SPLITS.equilibrato.split]);
   const [foolRefund, setFoolRefund] = useState(false);
+  /** I pulsanti per rilanciare; uno lasciato vuoto non c'è. */
+  const [raises, setRaises] = useState(() => RAISES.map(euroText));
   const [saving, setSaving] = useState(false);
 
   const entryCents = parseEuroToCents(entry);
@@ -269,9 +271,12 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
 
   async function create() {
     if (entryCents === null) return setError("Scrivi quanto si paga per entrare, per esempio 5 o 2,50");
+    const typed = raises.filter((r) => r.trim() !== "").map(parseEuroToCents);
+    const steps = [...new Set(typed)].sort((a, b) => (a ?? 0) - (b ?? 0));
+    if (!isValidRaises(steps)) return setError("Scrivi almeno un rilancio, fino a 100 €: per esempio 0,50 oppure 1");
     setSaving(true);
     try {
-      const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund });
+      const { event, secret } = deal({ players: players.map((n, i) => ({ id: `p${i}`, name: n })), entryCents, handSize, split, foolRefund, raises: steps });
       replay([event]); // tavolo non valido: lancia prima di salvare
       const store = await getStore();
       // i personaggi creati qui viaggiano con la partita, così TV e telefoni li vedono subito
@@ -393,6 +398,16 @@ function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGrou
           Si parte con {formatCents(entryCents * players.length)} nel piatto e {toSell} carte da mettere all&apos;asta.
         </p>
       )}
+
+      <fieldset className="mt-5">
+        <legend className="text-sm text-white/60">Rilanci in asta (€)</legend>
+        <div className="grid grid-cols-3 gap-3">
+          {raises.map((r, i) => (
+            <input key={i} aria-label={`Rilancio ${i + 1} (€)`} inputMode="decimal" value={r} onChange={(e) => setRaises(raises.map((x, k) => (k === i ? e.target.value : x)))} className={`${field} tabular text-center text-xl font-black text-gold-400`} />
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-white/45">Quanto aggiunge ogni pulsante all&apos;offerta più alta. Una cifra diversa si può sempre scrivere.</p>
+      </fieldset>
 
       <p className="mb-1 mt-5 text-sm text-white/60">Premi (si possono rivedere a fine asta)</p>
       <SplitPicker

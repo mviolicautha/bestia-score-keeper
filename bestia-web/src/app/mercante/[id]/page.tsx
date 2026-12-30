@@ -110,6 +110,7 @@ export default function MercanteGamePage() {
             busy={busy}
             onBid={(cents) => void run(play({ type: "bid", playerId: me!, lot: s.lot!, cents }))}
             onSell={sell}
+            onCount={() => void run(master.count())}
             onUnsold={() => void run(master.unsold())}
           />
         )}
@@ -370,6 +371,7 @@ function Auction({
   busy,
   onBid,
   onSell,
+  onCount,
   onUnsold,
 }: {
   s: MercanteState;
@@ -378,6 +380,7 @@ function Auction({
   busy: boolean;
   onBid: (cents: number) => void;
   onSell: (playerId: string, cents: number) => Promise<void>;
+  onCount: () => void;
   onUnsold: () => void;
 }) {
   const top = s.bids[0];
@@ -435,7 +438,7 @@ function Auction({
         <div role="group" aria-label="La mia offerta" className="mt-4">
           <p className="mb-2 text-sm text-white/60">{top?.playerId === me ? "La tua offerta è la più alta" : "Offri tu"}</p>
           <BidSteps
-            base={top?.cents ?? 0}
+            s={s}
             variant="secondary"
             disabled={busy || top?.playerId === me}
             onBid={(value) => {
@@ -491,8 +494,12 @@ function Auction({
         ))}
       </div>
 
+      <Button variant="secondary" className="mt-4 w-full" disabled={busy || s.count === 2} onClick={onCount}>
+        {s.count === 0 ? "E uno…" : s.count === 1 ? "E due…" : "E uno, e due… ora aggiudica"}
+      </Button>
+      <p className="mt-1 text-center text-xs text-white/45">Il conto appare su TV e telefoni. Se arriva un&apos;altra offerta, ricomincia.</p>
       <Button
-        className="mt-4 flex w-full items-center justify-center gap-2"
+        className="mt-3 flex w-full items-center justify-center gap-2"
         disabled={!buyer || cents === null || busy}
         onClick={() => buyer && cents !== null && void onSell(buyer, cents)}
       >

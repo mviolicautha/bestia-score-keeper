@@ -24,12 +24,12 @@ export const euroText = (cents: number) => (cents % 100 === 0 ? String(cents / 1
 export const prizeMark = (p: Prize) => (p === "tonto" ? "T" : String(PRIZES.indexOf(p) + 1));
 export const prizeWorth = (s: MercanteState, p: Prize) => (p === "tonto" && s.amounts.tonto === 0 ? "Simbolico" : formatCents(s.amounts[p]));
 
-const STEPS = [50, 100, 200, 500];
 /** Quanto aggiungere all'offerta più alta: sotto a ogni pulsante, la cifra a cui si arriva. */
-export function BidSteps({ base, disabled, variant, onBid }: { /** L'offerta più alta adesso. */ base: number; disabled: boolean; variant?: "primary" | "secondary"; onBid: (cents: number) => void }) {
+export function BidSteps({ s, disabled, variant, onBid }: { s: MercanteState; disabled: boolean; variant?: "primary" | "secondary"; onBid: (cents: number) => void }) {
+  const base = s.bids[0]?.cents ?? 0;
   return (
-    <div className="grid grid-cols-4 gap-1.5">
-      {STEPS.map((by) => (
+    <div className="grid auto-cols-fr grid-flow-col gap-1.5">
+      {s.raises.map((by) => (
         <Button key={by} variant={variant} className="tabular px-0 py-2 leading-tight" disabled={disabled} aria-label={`Offri ${formatCents(base + by)}, ${euroText(by)} in più`} onClick={() => onBid(base + by)}>
           <span className="block text-base font-black tracking-tight">+{euroText(by)}</span>
           <span className="block text-[0.7rem] font-semibold tracking-tight opacity-75">{formatCents(base + by)}</span>
@@ -37,6 +37,13 @@ export function BidSteps({ base, disabled, variant, onBid }: { /** L'offerta pi�
       ))}
     </div>
   );
+}
+
+/** "Anna, e uno…": il conto di chi conduce prima di aggiudicare; null se non ha cominciato. */
+export function countOf(s: MercanteState): string | null {
+  if (!s.count) return null;
+  const n = s.count === 1 ? "uno" : "due";
+  return s.bids[0] ? `${nameIn(s, s.bids[0].playerId)}, e ${n}…` : `E ${n}…`;
 }
 
 export function Pot({ s }: { s: MercanteState }) {

@@ -197,6 +197,7 @@ function Stage({ s }: { s: MercanteState }) {
             {top ? formatCents(top.cents) : "Chi offre?"}
           </p>
           {top && <Who s={s} id={top.playerId} className="mt-[0.4em] text-[1.8em]" />}
+          {s.count > 0 && <p key={`conto${s.count}`} className="mx-auto mt-[0.3em] w-fit animate-pop-in rounded-full bg-white px-[0.8em] text-[1.7em] font-black text-night-950 motion-reduce:animate-none">{s.count === 1 ? "E uno…" : "E due…"}</p>}
         </div>
         <LastSale s={s} />
       </section>

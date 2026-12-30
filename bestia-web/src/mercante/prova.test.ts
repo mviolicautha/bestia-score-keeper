@@ -63,3 +63,19 @@ it("dice perché un'offerta non vale, e non fa sedere due persone con lo stesso 
   expect(playTrial(up, { type: "bid", playerId: ME, lot: 2, cents: 900 })).toMatch(/già andato/);
   expect(playTrial(up, { type: "bid", playerId: ME, lot: 1, cents: 250 })).toHaveLength(3);
 });
+
+it("il conto si azzera se qualcuno rilancia, e non passa al lotto dopo", () => {
+  const { events } = startTrial("Teo"), count = (n: 1 | 2, lot = 1): MercanteEvent => ({ type: "counted", lot, n });
+  const bid: MercanteEvent = { type: "bid", playerId: "f1", lot: 1, cents: 200 };
+  expect(replay([...events, bid, count(1), count(2)]).count).toBe(2);
+  expect(replay([...events, count(1), bid]).count).toBe(0);
+  expect(replay([...events, count(2), { type: "unsold" }]).count).toBe(0);
+  expect(replay([...events, { type: "unsold" }, count(1)]).count).toBe(0);
+});
+
+it("i rilanci sono quelli scelti da chi conduce, altrimenti 0,50 1 e 2", () => {
+  const first = startTrial("Teo").events[0] as Extract<MercanteEvent, { type: "started" }>;
+  expect(replay([first]).raises).toEqual([50, 100, 200]);
+  expect(replay([{ ...first, raises: [100, 500] }]).raises).toEqual([100, 500]);
+  expect(replay([{ ...first, raises: [100, 0] }]).raises).toEqual([50, 100, 200]);
+});

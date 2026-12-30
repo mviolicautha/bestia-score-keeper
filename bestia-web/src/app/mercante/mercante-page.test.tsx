@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { route } from "@/test/setup-next";
@@ -89,11 +89,16 @@ describe("Mercante in Fiera", () => {
     await user.type(screen.getByLabelText(/Ingresso a testa/), "2,50");
     await user.click(screen.getByRole("button", { name: "Meno carte iniziali" }));
     await user.click(screen.getByRole("radio", { name: "Aggressivo" }));
+    const [first, second, third] = [1, 2, 3].map((n) => screen.getByLabelText<HTMLInputElement>(`Rilancio ${n} (€)`));
+    expect([first, second, third].map((x) => x.value)).toEqual(["0,50", "1", "2"]);
+    await user.clear(second);
+    await user.clear(third);
+    await user.type(third, "0,20");
     expect(screen.getByText(/7,50.*nel piatto e 34 carte/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dai le carte" }));
 
     await waitFor(() => expect(route.pushed).toEqual([`/mercante/${saved().id}`]));
-    expect(saved().events[0]).toMatchObject({ entryCents: 250, handSize: 2, split: [60, 25, 10, 5], foolRefund: false });
+    expect(saved().events[0]).toMatchObject({ entryCents: 250, handSize: 2, split: [60, 25, 10, 5], foolRefund: false, raises: [20, 50] });
   });
 
   it("all'asta non dice quante carte ha il lotto: si scopre dopo averlo venduto", async () => {
@@ -123,6 +128,23 @@ describe("Mercante in Fiera", () => {
     await user.click(screen.getByRole("button", { name: "Annulla l'azione" }));
     await waitFor(() => expect(screen.getByTestId("piatto")).toHaveTextContent("15,00"));
     expect(lotCards(saved().events, saved().secret)).toEqual(lot);
+  });
+
+  it("chi conduce conta prima di aggiudicare: lo vedono tutti, e un rilancio azzera il conto", async () => {
+    const { store, game } = await newGame();
+    const { desk, phone, tv } = await openAll();
+    await user.click(phone.getByRole("button", { name: /Bruno/ }));
+    await user.click(await phone.findByRole("button", { name: /^Offri 0,50/ }));
+    await tv.findByText("0,50 €");
+    await user.click(desk.getByRole("button", { name: "E uno…" }));
+    await tv.findByText("E uno…");
+    await phone.findByText("Bruno, e uno…");
+    await user.click(desk.getByRole("button", { name: "E due…" }));
+    await tv.findByText("E due…");
+    expect(desk.getByRole("button", { name: /ora aggiudica/ })).toBeDisabled();
+    await act(() => store.play(game.id, { type: "bid", playerId: "p2", lot: 1, cents: 150 }));
+    await waitFor(() => expect(tv.queryByText("E due…")).toBeNull());
+    expect(desk.getByRole("button", { name: "E uno…" })).toBeEnabled();
   });
 
   it("si offre dal telefono: la TV lo mostra e chi conduce aggiudica con un tocco", async () => {

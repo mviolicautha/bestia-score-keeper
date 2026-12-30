@@ -6,7 +6,7 @@ import { ZOOM } from "@/components/tavolo3d/types";
 import { formatCents } from "@/engine/money";
 import { usePref } from "@/lib/prefs";
 import { balanceOf } from "../engine";
-import { rankingOf } from "../parts";
+import { countOf, rankingOf } from "../parts";
 import { inHand } from "./mano";
 import { NameTag } from "./Scritte";
 import { BidBar, Pointed, SeatCaption, SeatTop } from "./ScrittePosto";
@@ -42,6 +42,11 @@ export default function Seat3D({ state, events, me, busy, onBid, onShow, onTrade
       <SeatTop s={s} onClose={onClose} />
       <div data-frame="primo piano" aria-hidden className="pointer-events-none invisible absolute inset-x-[5%] bottom-[34%] top-[max(26%,11rem)] landscape:bottom-[8%] landscape:top-28" />
       {stage && !at && <SeatCaption shown={shown} me={me} />}
+      {stage && !at && !covered && state.count > 0 && (
+        <p key={`${state.lot}:${state.count}`} role="status" className="pointer-events-none absolute inset-x-0 top-[24%] mx-auto w-fit max-w-[80vw] animate-pop-in rounded-2xl bg-white/95 px-4 py-2 text-center text-lg font-black text-night-950 shadow-xl motion-reduce:animate-none landscape:top-24">
+          {countOf(state)}
+        </p>
+      )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col gap-1.5 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] landscape:flex-row landscape:items-end">
         {s.phase !== "fine" || shown.moment ? (

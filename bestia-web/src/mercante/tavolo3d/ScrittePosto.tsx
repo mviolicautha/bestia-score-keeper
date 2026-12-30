@@ -186,9 +186,9 @@ export function BidBar({ s, me, busy, onBid }: { s: MercanteState; me: string; b
         <p className="tabular text-xl font-black text-gold-400">{top ? formatCents(top.cents) : "—"}</p>
       </div>
       {text === null ? (
-        <div className="grid grid-cols-[4fr_1fr] gap-1.5">
-          <BidSteps base={base} disabled={busy || high} onBid={onBid} />
-          <Button variant="secondary" className="px-0 py-2 text-sm" disabled={busy || high} onClick={() => setText("")}>
+        <div className="grid grid-cols-[1fr_auto] gap-1.5">
+          <BidSteps s={s} disabled={busy || high} onBid={onBid} />
+          <Button variant="secondary" className="px-3 py-2 text-sm" disabled={busy || high} onClick={() => setText("")}>
             Altro
           </Button>
         </div>

@@ -31,17 +31,14 @@ export function startTrial(name: string, rng: Rng = cryptoRandom): { events: Mer
   return { events: [{ ...event, characters } satisfies StartedEvent], secret };
 }
 
-/** Quello che i giocatori finti hanno in testa, e a che punto è il banco. */
+/** Quello che i giocatori finti hanno in testa. */
 export interface Mind {
   lot: number | null;
   /** Fin dove arriva ognuno per il lotto di adesso. */
   limits: Record<string, number>;
-  /** "E uno, e due…" per l'offerta `on`. */
-  count: number;
-  on: string;
   offered: number;
 }
-export const newMind = (): Mind => ({ lot: null, limits: {}, count: 0, on: "", offered: 0 });
+export const newMind = (): Mind => ({ lot: null, limits: {}, offered: 0 });
 
 /** Tra `wait` millisecondi succedono `events`; `say` lo dice il banco subito. */
 export interface Next { wait: number; events: MercanteEvent[]; say?: string }
@@ -66,14 +63,13 @@ export function nextOf(events: MercanteEvent[], secret: Secret, mind: Mind, rng:
 }
 
 function auction(s: MercanteState, events: MercanteEvent[], secret: Secret, mind: Mind, bots: string[], rng: Rng): Next {
-  const top = s.bids[0], base = top?.cents ?? 0, on = `${s.lot}:${base}`, fresh = mind.lot !== s.lot;
+  const top = s.bids[0], base = top?.cents ?? 0, fresh = mind.lot !== s.lot;
   if (fresh) {
     mind.lot = s.lot;
     // Quasi tutti si fermano presto; uno ci tiene di più.
     mind.limits = Object.fromEntries(bots.map((id) => [id, 50 * rng(6)]));
     mind.limits[bots[rng(bots.length)]] = 50 * (3 + rng(8));
   }
-  if (mind.on !== on) Object.assign(mind, { on, count: 0 });
   // Il tempo di vedere com'è andato il lotto prima.
   const pause = !fresh || top ? 0 : s.sales.length === 0 ? 4000 : s.sales.at(-1)!.playerId === ME ? 6500 : 4500;
   if (pause) {
@@ -81,14 +77,13 @@ function auction(s: MercanteState, events: MercanteEvent[], secret: Secret, mind
     return { wait: pause, events: extra ? [extra] : [] };
   }
   const keen = bots.filter((id) => id !== top?.playerId && mind.limits[id] >= base + 50);
-  if (keen.length && mind.count === 0) {
+  if (keen.length && s.count === 0) {
     const id = keen[rng(keen.length)], cents = base + (mind.limits[id] >= base + 100 && rng(3) === 0 ? 100 : 50);
     return { wait: 1500 + rng(1800), events: [{ type: "bid", playerId: id, lot: s.lot!, cents }] };
   }
   // Nessuno rilancia: il banco conta, e chi prova può ancora infilarsi.
-  const step = mind.count++;
-  if (step < 2) return { wait: 2300, say: `${top ? `${nameIn(s, top.playerId)}, ` : ""}e ${["uno", "due"][step]}…`, events: [] };
-  return { wait: 1500, say: "…e tre!", events: [top ? { type: "sold", playerId: top.playerId, cents: top.cents, cards: lotCards(events, secret) } : { type: "unsold" }] };
+  if (s.count < 2) return { wait: s.count === 0 ? 2300 : 2000, events: [{ type: "counted", lot: s.lot!, n: s.count === 0 ? 1 : 2 }] };
+  return { wait: 2200, events: [top ? { type: "sold", playerId: top.playerId, cents: top.cents, cards: lotCards(events, secret) } : { type: "unsold" }] };
 }
 
 /** Tra un lotto e l'altro ogni tanto qualcuno mostra una carta, o propone uno scambio a chi prova. */
