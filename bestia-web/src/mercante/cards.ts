@@ -1,7 +1,8 @@
 /**
  * Le quaranta carte: parole del dialetto della Val di Chiana, con il loro significato.
- * Le figure (public/mercante, fatte con mercante-pipeline) sono originali: non riproducono quelle di
- * nessun mazzo in commercio. L'ordine conta: le partite salvate usano il numero della carta.
+ * Le carte (public/mercante/stampa, fatte con mercante-pipeline) sono originali: non riproducono quelle di
+ * nessun mazzo in commercio. Nome e numero sono disegnati nelle immagini: cambiando un nome la
+ * carta va ristampata. L'ordine conta: le partite salvate usano il numero della carta.
  */
 export interface CardInfo {
   name: string;
@@ -52,3 +53,7 @@ export const CARDS: readonly CardInfo[] = [
   c("I Chiocchi", "Le botte, i tonfi"),
   c("Al Balzello", "Appostato ad aspettare"),
 ];
+
+/** Ogni carta ha due disegni completi di cornice e nome: `full` è quello inciso, l'altro è semplificato e si legge da piccolo. */
+export const cardFile = (card: number, full: boolean) => `/mercante/stampa/${full ? "" : "s/"}${String(card).padStart(2, "0")}.webp`;
+export const backFile = (deck: "rosso" | "blu") => `/mercante/stampa/s/dorso-${deck}.webp`;

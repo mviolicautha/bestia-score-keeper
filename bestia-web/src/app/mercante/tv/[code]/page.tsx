@@ -140,7 +140,7 @@ function Prizes({ s }: { s: MercanteState }) {
         return (
           <li key={p} className={`flex items-center gap-[0.9em] rounded-[1em] p-[0.7em] ring-1 ${r ? "bg-black/45 ring-gold-400" : next.includes(p) ? "animate-pulse bg-black/35 ring-gold-400/80 motion-reduce:animate-none" : "bg-black/30 ring-white/10"}`}>
             <span key={r ? "su" : "giù"} className={`block w-[11.5vh] shrink-0 ${r ? "animate-pop-in motion-reduce:animate-none" : ""}`}>
-              {r ? <Card card={r.card} sizes="12vh" /> : <CardBack deck="blu" label={prizeMark(p)} />}
+              {r ? <Card card={r.card} /> : <CardBack deck="blu" label={prizeMark(p)} />}
             </span>
             <span className="min-w-0">
               <span className="block text-[0.8em] font-semibold uppercase leading-tight tracking-wider text-white/65">{PRIZE_LABEL[p]}</span>
@@ -167,7 +167,7 @@ function LastSale({ s }: { s: MercanteState }) {
       <span key={sale.lot} className="mt-[1vh] flex justify-center gap-[0.6em]">
         {sale.cards.map((c, i) => (
           <span key={c} className="w-[8vh] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.35}s` }}>
-            {isFaceUp(s, c) ? <Card card={c} sizes="8vh" /> : <CardBack deck="rosso" />}
+            {isFaceUp(s, c) ? <Card card={c} /> : <CardBack deck="rosso" />}
           </span>
         ))}
       </span>
@@ -212,8 +212,8 @@ function Stage({ s }: { s: MercanteState }) {
           {[first, other].map((r) => (
             <div key={r.prize} className="flex min-w-0 flex-col items-center">
               <p className={`text-[1em] font-bold ${r === first ? "text-gold-400" : "text-white/70"}`}>{PRIZE_LABEL[r.prize]}</p>
-              <span className={`mt-[0.6vh] block w-[12vh] animate-card-settle motion-reduce:animate-none ${r === first ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
-                <Card card={r.card} sizes="12vh" />
+              <span className={`mt-[0.6vh] block w-[12vh] animate-card-settle motion-reduce:animate-none ${r === first ? "rounded-[4.8%/3%] ring-4 ring-gold-400" : ""}`}>
+                <Card card={r.card} />
               </span>
               <Who s={s} id={r.playerId} className="mt-[1vh] text-[1.1em]" />
             </div>
@@ -243,7 +243,7 @@ function Stage({ s }: { s: MercanteState }) {
           {last.map((c) => (
             <div key={c} className="flex min-w-0 flex-col items-center">
               <span className="block w-[17vh] animate-card-settle motion-reduce:animate-none">
-                <Card card={c} sizes="17vh" />
+                <Card card={c} />
               </span>
               <Who s={s} id={ownerOf(s, c)} className="mt-[1.4vh] text-[1.5em]" />
             </div>
@@ -268,7 +268,7 @@ function Stage({ s }: { s: MercanteState }) {
     <section aria-label="Estrazione" className={box}>
       <p className={`text-[1.3em] font-bold ${prize ? "text-gold-400" : "text-white/70"}`}>{prize ? PRIZE_LABEL[prize.prize] : s.phase === "premi" ? "L'ultima uscita. Ora i premi!" : "Esce e non vince"}</p>
       <span key={card} className="mt-[1.4vh] block w-[25vh] animate-card-settle motion-reduce:animate-none">
-        <Card card={card} sizes="25vh" />
+        <Card card={card} full />
       </span>
       <div aria-live="polite">
         <Who s={s} id={prize ? prize.playerId : ownerOf(s, card)} className="mt-[1.6vh] text-[1.8em]" />
@@ -291,10 +291,10 @@ function Board({ s }: { s: MercanteState }) {
         const out = s.called.includes(c);
         const prize = s.prizes.some((p) => p.card === c);
         return (
-          <li key={c} className={`relative mx-auto w-full max-w-[9.6vh] ${prize ? "rounded-[7%/4.4%] ring-4 ring-gold-400" : ""}`}>
-            {s.phase !== "asta" || owner ? <Card card={c} dim={out} sizes="10vh" className={c === latest && s.phase === "conta" ? "ring-4 ring-loss" : ""} /> : <CardBack deck="rosso" label={String(c)} />}
+          <li key={c} className={`relative mx-auto w-full max-w-[9.6vh] ${prize ? "rounded-[4.8%/3%] ring-4 ring-gold-400" : ""}`}>
+            {s.phase !== "asta" || owner ? <Card card={c} dim={out} className={c === latest && s.phase === "conta" ? "ring-4 ring-loss" : ""} /> : <CardBack deck="rosso" label={String(c)} />}
             {owner && s.phase !== "fine" && (
-              <span className="absolute inset-x-[6%] top-[62%] truncate rounded-full bg-gold-400 px-[0.4em] text-center text-[0.72em] font-black leading-[1.5] text-night-950 shadow">{owner}</span>
+              <span className="absolute inset-x-[6%] top-[54%] truncate rounded-full bg-gold-400 px-[0.4em] text-center text-[0.72em] font-black leading-[1.5] text-night-950 shadow">{owner}</span>
             )}
           </li>
         );

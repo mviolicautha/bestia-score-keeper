@@ -109,7 +109,7 @@ export function Pointed({ s, at, busy, onShow, onTrade }: { s: MercanteState; at
   switch (t.kind) {
     case "carta": {
       const c = CARDS[t.card - 1], shown = s.shown.includes(t.card), free = !t.out && canTrade(s);
-      picture = <Card card={t.card} sizes="200px" />;
+      picture = <Card card={t.card} />;
       title = c.name;
       named = true;
       notes = [t.out ? (t.mine ? "Era tua: è uscita" : `Uscita: era di ${nameIn(s, t.owner)}`) : t.mine ? (shown ? "Tua, la vedono tutti" : "Tua, la vedi solo tu") : t.owner ? `È di ${nameIn(s, t.owner)}` : "Ancora in gioco"];
@@ -156,7 +156,7 @@ export function Pointed({ s, at, busy, onShow, onTrade }: { s: MercanteState; at
       break;
     case "premio": {
       const r = s.prizes.find((p) => p.prize === t.prize);
-      picture = r ? <Card card={r.card} sizes="200px" /> : <CardBack deck="blu" label={prizeMark(t.prize)} />;
+      picture = r ? <Card card={r.card} /> : <CardBack deck="blu" label={prizeMark(t.prize)} />;
       title = PRIZE_LABEL[t.prize];
       notes = [prizeWorth(s, t.prize), !!r && `${nameIn(s, r.playerId)} con ${CARDS[r.card - 1].name}`];
     }

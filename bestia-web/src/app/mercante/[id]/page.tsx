@@ -228,7 +228,7 @@ export default function MercanteGamePage() {
               <div className="mt-4 flex justify-center gap-3">
                 {sale.cards.map((c, i) => (
                   <span key={c} className="w-[30%] animate-card-in motion-reduce:animate-none" style={{ animationDelay: `${i * 0.25}s` }}>
-                    {saleOpen || isFaceUp(s, c) ? <Card card={c} sizes="160px" /> : <CardBack deck="rosso" />}
+                    {saleOpen || isFaceUp(s, c) ? <Card card={c} /> : <CardBack deck="rosso" />}
                   </span>
                 ))}
               </div>
@@ -519,7 +519,7 @@ function Calling({ s, busy, run, master }: { s: MercanteState; busy: boolean; ru
     <section aria-label="Estrazione" className="rounded-3xl bg-night-800 p-4 text-center ring-1 ring-gold-400/30">
       <p className="text-sm text-white/60">Esce e non vince</p>
       <span key={last} className="mx-auto mt-2 block w-36 animate-card-settle motion-reduce:animate-none">
-        <Card card={last} sizes="144px" />
+        <Card card={last} />
       </span>
       <p className="mt-3 font-bold" aria-live="polite">
         {CARDS[last - 1].name}: era di {nameIn(s, ownerOf(s, last))}

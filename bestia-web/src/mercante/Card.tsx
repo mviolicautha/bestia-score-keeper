@@ -1,62 +1,47 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- figure già pronte in due misure (WebP): non serve l'ottimizzazione di Next */
+/* eslint-disable @next/next/no-img-element -- carte già pronte in due disegni (WebP): non serve l'ottimizzazione di Next */
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
-import { CARDS } from "./cards";
+import { backFile, CARDS, cardFile } from "./cards";
 
-const file = (card: number, small: boolean) => `/mercante/${small ? "s/" : ""}${String(card).padStart(2, "0")}.webp`;
-
-/** Una carta del Mercante: figura, numero e nome. Si dimensiona dalla larghezza del contenitore. */
+/** Una carta del Mercante. Si dimensiona dalla larghezza del contenitore. */
 export function Card({
   card,
   dim = false,
   className = "",
-  sizes = "120px",
+  full = false,
 }: {
   card: number;
   dim?: boolean;
   className?: string;
-  /** Quanto sarà larga a schermo (attributo `sizes`): decide se basta la figura piccola. */
-  sizes?: string;
+  /** Quella incisa, per quando si guarda in grande. */
+  full?: boolean;
 }) {
   const c = CARDS[card - 1];
   return (
     <span
       role="img"
       aria-label={dim ? `${c.name}, uscita` : c.name}
-      className={`@container relative block aspect-[5/8] overflow-hidden rounded-[7%/4.4%] bg-[#f7ecd2] shadow-lg ring-1 ring-black/40 transition duration-500 ${dim ? "opacity-40 grayscale" : ""} ${className}`}
+      // Sotto c'è quella semplice, di solito già scaricata: mentre arriva l'incisa non resta un buco.
+      style={full ? { backgroundImage: `url(${cardFile(card, false)})` } : undefined}
+      className={`relative block aspect-[5/8] overflow-hidden rounded-[4.8%/3%] bg-[#f7ecd2] bg-cover shadow-lg ring-1 ring-black/40 transition duration-500 ${dim ? "opacity-40 grayscale" : ""} ${className}`}
     >
-      <span className="absolute inset-[3.5%] flex flex-col overflow-hidden rounded-[5%/3%] border border-[#7a4a1e]/60">
-        <span className="relative min-h-0 flex-1">
-          <img src={file(card, false)} srcSet={`${file(card, true)} 180w, ${file(card, false)} 540w`} sizes={sizes} alt="" className="absolute inset-0 h-full w-full object-cover" />
-          <span className="tabular absolute left-[5%] top-[3%] rounded-full bg-[#f7ecd2]/90 px-[0.45em] text-[9cqw] font-black leading-[1.5] text-[#5b2c12]">{card}</span>
-        </span>
-        <span className="grid h-[16%] place-items-center border-t border-[#7a4a1e]/60 bg-[#f7ecd2] px-[2%] text-center text-[9.5cqw] font-black leading-[1.02] text-[#5b2c12]">
-          {c.name}
-        </span>
-      </span>
+      <img src={cardFile(card, full)} alt="" className="absolute inset-0 h-full w-full object-cover" />
     </span>
   );
 }
 
 /** Il dorso: rosso per il mazzo che si vende, blu per quello da cui si estraggono i premi. */
 export function CardBack({ deck, label, className = "" }: { deck: "rosso" | "blu"; label?: string; className?: string }) {
-  const [a, b] = deck === "rosso" ? ["#8e1f1f", "#a93030"] : ["#1d3b75", "#2a5096"];
   return (
     <span
       aria-hidden
-      className={`@container relative block aspect-[5/8] overflow-hidden rounded-[7%/4.4%] bg-[#f7ecd2] shadow-lg ring-1 ring-black/40 ${className}`}
+      className={`@container relative block aspect-[5/8] overflow-hidden rounded-[4.8%/3%] bg-[#f7ecd2] shadow-lg ring-1 ring-black/40 ${className}`}
     >
-      <span
-        className="absolute inset-[5%] grid place-items-center rounded-[5%/3%]"
-        style={{ background: `repeating-linear-gradient(45deg, ${a} 0 6cqw, ${b} 6cqw 12cqw)` }}
-      >
-        <span className="grid h-[46cqw] w-[46cqw] place-items-center rounded-full border-[1.5cqw] border-[#f7ecd2] text-[26cqw] font-black text-[#f7ecd2]" style={{ background: a }}>
-          {label ?? "M"}
-        </span>
-      </span>
+      <img src={backFile(deck)} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <span className={`absolute inset-0 grid place-items-center text-[22cqw] font-black leading-none ${deck === "rosso" ? "text-[#8e1f1f]" : "text-[#1d3b75]"}`}>{label ?? "M"}</span>
     </span>
   );
 }
@@ -104,7 +89,7 @@ export function CardGrid({
           return (
             <div key={c}>
               <button type="button" onClick={() => setZoom(c)} className="block w-full transition active:scale-95">
-                <Card card={c} dim={out.includes(c)} sizes="(max-width: 512px) 30vw, 150px" />
+                <Card card={c} dim={out.includes(c)} />
               </button>
               {onShow && alive.includes(c) && (
                 <button
@@ -133,7 +118,7 @@ export function CardGrid({
 export function CardZoom({ card, onClose }: { card: number | null; onClose: () => void }) {
   return (
     <Sheet open={card !== null} onClose={onClose} title={card ? CARDS[card - 1].name : ""}>
-      {card && <Card card={card} sizes="320px" className="mx-auto w-[min(20rem,42dvh)]" />}
+      {card && <Card card={card} full className="mx-auto w-[min(20rem,42dvh)]" />}
     </Sheet>
   );
 }

@@ -73,7 +73,7 @@ export function PrizeList({ s }: { s: MercanteState }) {
         return (
           <li key={prize} className={`flex items-center gap-4 rounded-2xl p-2 ${next.includes(prize) ? "bg-white/5" : ""}`}>
             <span key={r ? "su" : "giù"} className={`block w-16 shrink-0 ${r ? "animate-pop-in motion-reduce:animate-none" : ""}`}>
-              {r ? <Card card={r.card} sizes="64px" /> : <CardBack deck="blu" label={prizeMark(prize)} />}
+              {r ? <Card card={r.card} /> : <CardBack deck="blu" label={prizeMark(prize)} />}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-semibold uppercase tracking-widest text-white/50">{PRIZE_LABEL[prize]}</span>
@@ -162,7 +162,7 @@ export function OthersCards({ s, me }: { s: MercanteState; me: string }) {
                   <span className="mt-2 grid grid-cols-5 gap-2">
                     {up.map((c) => (
                       <button key={c} type="button" onClick={() => setZoom(c)} className="block transition active:scale-95">
-                        <Card card={c} sizes="80px" />
+                        <Card card={c} />
                       </button>
                     ))}
                   </span>
@@ -195,7 +195,7 @@ export function TradeRow({
   const side = (cards: number[], pays: number) => (
     <span className="flex min-w-0 flex-1 flex-col items-center gap-1">
       <span className="flex justify-center gap-1">
-        {cards.map((c, i) => (sees(c) ? <Card key={c} card={c} className="w-12" sizes="48px" /> : <CardBack key={`coperta-${i}`} deck="rosso" className="w-12" />))}
+        {cards.map((c, i) => (sees(c) ? <Card key={c} card={c} className="w-12" /> : <CardBack key={`coperta-${i}`} deck="rosso" className="w-12" />))}
       </span>
       {pays > 0 && <span className="tabular font-black text-gold-400">{formatCents(pays)}</span>}
       {cards.length === 0 && pays <= 0 && <span className="text-xs text-white/40">niente</span>}

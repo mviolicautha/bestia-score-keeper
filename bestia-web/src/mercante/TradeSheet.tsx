@@ -172,7 +172,7 @@ function Picker({
             const on = picked.includes(c);
             return (
               <button key={c} type="button" aria-pressed={on} onClick={() => onChange(on ? picked.filter((x) => x !== c) : [...picked, c])} className={`rounded-md transition ${on ? "-translate-y-1 ring-4 ring-gold-400" : "opacity-75"}`}>
-                <Card card={c} sizes="90px" />
+                <Card card={c} />
               </button>
             );
           })}
