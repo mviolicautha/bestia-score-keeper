@@ -135,6 +135,8 @@ export default function GamePage() {
     setToast({ text, kind, id: Date.now() });
   }, []);
   const clearToast = useCallback(() => setToast(null), []);
+  /** Tocchi su "Annulla" ancora da eseguire. */
+  const undosLeft = useRef(0);
 
   if (game.loading) return <Centered>Caricamento…</Centered>;
   if (game.error || !game.state) {
@@ -161,13 +163,20 @@ export default function GamePage() {
     return res === null;
   }
 
+  /** Ogni tocco annulla un'azione: quelli arrivati mentre si salva aspettano il loro turno. */
   async function undo() {
-    const last = game.history.at(-1);
-    if (!last || !game.state) return;
-    const label = describeEntry(last, shownState).title;
-    const res = await game.undo();
-    if (res === true) notify(`Annullato: ${label}`);
-    else if (typeof res === "string") notify(res, "error");
+    if (++undosLeft.current > 1) return;
+    for (let done = 0; undosLeft.current > 0; done++) {
+      const last = game.history.at(-1 - done);
+      const res = last ? await game.undo() : false;
+      if (res === true) {
+        undosLeft.current--;
+        notify(`Annullato: ${describeEntry(last!, shownState).title}`);
+      } else {
+        undosLeft.current = 0;
+        if (res) notify(res, "error");
+      }
+    }
   }
 
   if (state.status === "ended") {
@@ -284,6 +293,8 @@ export default function GamePage() {
     `${label(p)}${p.id === state.dealerId ? ", mazziere" : ""}, saldo ${formatCents(p.balanceCents, { signed: true })}${badgeFor(p.id) ? ", selezionato" : ""}`;
 
   const lastGroup = handView.linkTarget;
+  // con una scheda aperta i comandi in basso sono coperti: l'avviso va in cima
+  const toastOnTop = sheet !== null || confirm !== null;
 
   return (
     <CharacterOverrides value={overrides}>
@@ -377,7 +388,7 @@ export default function GamePage() {
       </section>
 
       {/* Giocatori */}
-      <main className="flex-1 px-3 pb-48 pt-3">
+      <main className="flex-1 px-3 pb-60 pt-3">
         {players.length === 0 && (
           <div className="rounded-3xl border border-dashed border-white/15 px-6 py-10 text-center text-white/55">
             <UserPlus className="mx-auto mb-3 text-white/40" />
@@ -470,6 +481,8 @@ export default function GamePage() {
 
       {/* Comandi in basso */}
       <footer className="fixed inset-x-0 bottom-0 z-40 border-t border-white/5 bg-night-950/95 backdrop-blur">
+        {/* sopra i comandi, non in cima: lì coprirebbe "Annulla" */}
+        {!toastOnTop && <Toast toast={toast} onDone={clearToast} place="above" />}
         <div className="mx-auto max-w-2xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2.5">
           {phase.step === "idle" && (
             <>
@@ -518,16 +531,30 @@ export default function GamePage() {
                   Passa <span className="text-xs font-semibold tracking-normal text-white/60">+{formatCents(state.baseBetCents)}</span>
                 </Button>
                 <Button
-                  className="min-w-0 flex-[1.5] whitespace-nowrap px-3"
-                  disabled={!canPlay(state) || state.potCents <= 0}
-                  onClick={() => {
+                  variant="secondary"
+                  className="flex min-w-0 flex-1 flex-col items-center justify-center whitespace-nowrap px-2! py-2! leading-tight"
+                  disabled={!canPlay(state)}
+                  title="Passano tutti: ognuno versa la messa e il mazzo torna a chi ce l'ha adesso"
+                  onClick={async () => {
                     haptic();
-                    setPhase(hand.start());
+                    if (await run({ type: "round_passed" }))
+                      notify(`Giro passato: tutti versano la messa, fa ancora le carte ${state.dealerId ? name(state.dealerId) : "?"}`);
                   }}
                 >
-                  Gioca mano
+                  Passa giro{" "}
+                  <span className="text-xs font-semibold tracking-normal text-white/60">+{formatCents(state.baseBetCents * players.length)}</span>
                 </Button>
               </div>
+              <Button
+                className="mt-2 w-full"
+                disabled={!canPlay(state) || state.potCents <= 0}
+                onClick={() => {
+                  haptic();
+                  setPhase(hand.start());
+                }}
+              >
+                Gioca mano
+              </Button>
             </>
           )}
 
@@ -622,7 +649,7 @@ export default function GamePage() {
         </div>
       </footer>
 
-      <Toast toast={toast} onDone={clearToast} />
+      {toastOnTop && <Toast toast={toast} onDone={clearToast} />}
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
 
       {sheet === "add" && (

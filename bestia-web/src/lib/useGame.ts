@@ -30,8 +30,8 @@ export type DispatchResult = string | null | false;
  *
  * Ogni evento viene validato dal motore sullo stato PIÙ RECENTE salvato (non su quello
  * dell'ultimo render) e si esegue una sola azione alla volta: così un doppio tocco su
- * "Passa" o "Fine mano" non registra la mano due volte, e un doppio "Annulla" non
- * cancella due eventi.
+ * "Passa" o "Fine mano" non registra la mano due volte. I tocchi rapidi su "Annulla"
+ * invece contano tutti: li mette in fila la schermata del master.
  */
 export function useGame(gameId: string) {
   const [events, setEvents] = useState<StoredEvent[] | null>(null);

@@ -25,6 +25,8 @@ Il codice è in inglese; tra parentesi il nome usato nel codice.
 
 **Mano passata** (`hand_passed`): nessuno gioca; il mazzo passa e il nuovo mazziere versa la messa, così il piatto sale.
 
+**Giro passato** (`round_passed`): passano tutti, una volta a testa. Ognuno versa la messa e il mazzo torna a chi ce l'aveva. Conta come tante mani passate quanti sono i giocatori, ma è un evento solo: si annulla in un colpo.
+
 **Carte date male** (`misdeal`): il mazziere sbaglia a dare le carte e va in bestia da solo: paga il piatto, che raddoppia.
 
 **Piatto diviso** (`pot_split`, `PotSplit`): un piatto alto giocato in più mani. Ogni mano divisa si gioca da sola; le bestie formano il piatto che si gioca dopo (`nextPotCents`).

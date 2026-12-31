@@ -105,7 +105,7 @@ export function MomentView({ moment, ms }: { moment: Moment; ms: number }) {
       ) : moment.kind === "pass" ? (
         <div key={moment.key} className="absolute inset-x-0 top-[6vh] flex justify-center">
           <p className="animate-moment-life rounded-full bg-night-800/95 px-[1.4em] py-[0.5em] text-[1.4em] font-bold shadow-2xl ring-1 ring-white/10" style={{ animationDuration: `${ms}ms` }}>
-            🂠 Mano passata{moment.dealer ? ` · carte a ${moment.dealer}` : ""}
+            🂠 {moment.round ? "Giro passato" : "Mano passata"}{moment.dealer ? ` · carte a ${moment.dealer}` : ""}
           </p>
         </div>
       ) : (

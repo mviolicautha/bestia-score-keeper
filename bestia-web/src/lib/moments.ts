@@ -8,7 +8,7 @@ import { tauntAt } from "@/lib/taunts";
 export type Moment =
   | { kind: "bestia"; key: number; losers: Share[]; winners: Share[]; potCents: number; taunt: string | null }
   | { kind: "win"; key: number; winners: Share[]; potCents: number; big: boolean }
-  | { kind: "pass"; key: number; dealer: string | null }
+  | { kind: "pass"; key: number; dealer: string | null; /** Hanno passato tutti, un giro intero. */ round?: true }
   | { kind: "split"; key: number; hands: number[] };
 
 /** Quanto ha vinto (positivo) o pagato (negativo) un giocatore nella mano. */
@@ -29,6 +29,9 @@ export function momentAt(history: HistoryEntry[], index: number, state: GameStat
   const e = entry.event;
   if (e.type === "hand_passed") {
     return { kind: "pass", key: index, dealer: entry.outcome.dealerAfter ? name(entry.outcome.dealerAfter) : null };
+  }
+  if (e.type === "round_passed") {
+    return { kind: "pass", key: index, dealer: entry.outcome.dealerAfter ? name(entry.outcome.dealerAfter) : null, round: true };
   }
   if (e.type === "pot_split") {
     return { kind: "split", key: index, hands: entry.outcome.splitAfter?.hands ?? [] };

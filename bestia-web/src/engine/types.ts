@@ -50,6 +50,11 @@ export type GameEvent =
   /** La mano non si gioca: il mazzo passa e il nuovo mazziere versa la messa. */
   | { type: "hand_passed" }
   /**
+   * Passano tutti: come tante mani passate quanti sono i giocatori al tavolo. Ognuno versa la
+   * messa e il mazzo torna a chi ce l'aveva. È un evento solo, così si annulla in un colpo.
+   */
+  | { type: "round_passed" }
+  /**
    * Il mazziere sbaglia a dare le carte: va in bestia (paga quanto il piatto, che quindi
    * raddoppia), la mano non si gioca e il mazzo passa al prossimo, che versa la messa.
    */

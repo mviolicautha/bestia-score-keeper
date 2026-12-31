@@ -113,7 +113,8 @@ export function ConfirmDialog({ request, onClose }: { request: ConfirmRequest | 
 
 export type ToastMessage = { text: string; kind: "error" | "info" | "success"; id: number };
 
-export function Toast({ toast, onDone }: { toast: ToastMessage | null; onDone: () => void }) {
+/** `place`: in cima allo schermo, o appena sopra la barra dei comandi che lo contiene (senza fermare i tocchi). */
+export function Toast({ toast, onDone, place = "top" }: { toast: ToastMessage | null; onDone: () => void; place?: "top" | "above" }) {
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(onDone, toast.kind === "error" ? 4000 : 2200);
@@ -131,7 +132,9 @@ export function Toast({ toast, onDone }: { toast: ToastMessage | null; onDone: (
     <div
       key={toast.id}
       role="status"
-      className={`fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-[60] mx-auto flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-2xl ${style}`}
+      className={`${
+        place === "above" ? "pointer-events-none absolute inset-x-4 bottom-full mb-2" : "fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-[60]"
+      } mx-auto flex max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-sm font-semibold shadow-2xl ${style}`}
     >
       <Icon size={18} className="mt-0.5 shrink-0" />
       <span>{toast.text}</span>

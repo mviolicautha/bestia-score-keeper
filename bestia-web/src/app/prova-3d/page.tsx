@@ -210,6 +210,7 @@ function WholeTable({ children }: { children: React.ReactNode }) {
         <Row>
           <button className={act} onClick={() => add(randomHand(state))}>Mano giocata</button>
           <button className={act} onClick={() => add({ type: "hand_passed" })}>Mano passata</button>
+          <button className={act} onClick={() => add({ type: "round_passed" })}>Giro passato</button>
           <button className={act} onClick={() => add({ type: "misdeal" })}>Carte date male</button>
           <button className={act} disabled={!split} onClick={() => add({ type: "pot_split", hands: 2 })}>Dividi il piatto</button>
           <button className={act} disabled={events.length < 2} onClick={() => setEvents(events.slice(0, -1))}>Annulla</button>
