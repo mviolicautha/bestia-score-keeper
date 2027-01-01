@@ -22,7 +22,7 @@ export default function BiliardoTvPage() {
   const waiting = b.online && b.state.phase !== "fine" && b.snap.seats.length < b.state.players.length;
   return (
     <Faces events={b.events} faces={b.snap.faces}>
-      <Sala tv gameId={b.online ? b.snap.game.id : null} events={b.events} plays={never} play={b.play} exit="/biliardo" corner={waiting && <Join code={code} />} />
+      <Sala tv gameId={b.online ? b.snap.game.id : null} deaf={b.deaf} events={b.events} plays={never} play={b.play} exit="/biliardo" corner={waiting && <Join code={code} />} />
     </Faces>
   );
 }

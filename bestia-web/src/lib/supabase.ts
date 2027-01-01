@@ -12,11 +12,24 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
+/** Oltre questo tempo (ms) il rinnovo dell'accesso è perso. */
+const RENEW_MS = 10_000;
+/**
+ * L'accesso si rinnova ogni ora, e intanto tutte le altre richieste aspettano. Se il telefono cambia rete proprio in quel
+ * momento la risposta può non arrivare mai: senza un limite l'app resterebbe ferma finché non la si riapre. Scaduto il
+ * tempo Supabase riprova da solo, e l'accesso resta. Le altre richieste passano come sono.
+ */
+export const patientFetch = (real: typeof fetch): typeof fetch => (url, init) => {
+  if (!String(url instanceof Request ? url.url : url).includes("/auth/v1/token")) return real(url, init);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), RENEW_MS);
+  return real(url, { ...init, signal: stop.signal }).finally(() => clearTimeout(timer));
+};
+
 let client: SupabaseClient | null = null;
 
 export function getSupabase(): SupabaseClient {
   if (!url || !anonKey) throw new Error("Supabase non configurato (NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY).");
-  if (!client) client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true } });
+  if (!client) client = createClient(url, anonKey, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: patientFetch((...a) => fetch(...a)) } });
   return client;
 }
 

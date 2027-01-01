@@ -66,3 +66,20 @@ it("una lettura che non torna non nasconde le altre", async () => {
   await act(async () => first());
   await waitFor(() => expect(result.current.events).toHaveLength(2));
 });
+
+it("se le letture si fermano mentre si aspetta l'altro lo si dice, e quando tornano l'avviso sparisce", async () => {
+  const f = fake();
+  store.current = f.s;
+  const { result } = renderHook(() => useBiliardo("ABCDE"));
+  await waitFor(() => expect(result.current.status).toBe("ready"));
+  f.net.load = never;
+  await act(() => vi.advanceTimersByTimeAsync(12_000));
+  expect(result.current.deaf).toBe(false);
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(result.current.deaf).toBe(true);
+  f.net.load = null;
+  f.db.push(shot);
+  act(() => f.ring());
+  await waitFor(() => expect(result.current.events).toHaveLength(2));
+  expect(result.current.deaf).toBe(false);
+});
