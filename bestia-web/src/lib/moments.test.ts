@@ -31,6 +31,7 @@ describe("momenti della TV", () => {
 
   it("mano passata: a chi vanno le carte; altri eventi non sono momenti", () => {
     expect(last([...start, { type: "hand_passed" }])).toEqual({ kind: "pass", key: 6, dealer: "Bruno" });
+    expect(last([...start, { type: "round_passed" }])).toEqual({ kind: "pass", key: 6, dealer: "Anna", round: true });
     expect(last([...start, { type: "bet_changed", baseBetCents: 60 }])).toBeNull();
   });
 });

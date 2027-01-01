@@ -51,7 +51,7 @@ describe("schermata del master", () => {
 
   it("aggiunge i giocatori in ordine: il primo fa le carte e versa la messa", async () => {
     const { user } = await openGame([]);
-    expect(screen.getByRole("button", { name: /^Passa/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^Passa \+/ })).toBeDisabled();
     expect(screen.getByText(/Servono almeno 5 giocatori \(0\/5\)/)).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Aggiungi giocatore" }));
@@ -65,7 +65,7 @@ describe("schermata del master", () => {
     expect(card("Anna").getAttribute("aria-label")).toContain("mazziere");
     expect(balanceOf("Anna")).toBe("-0,30 €");
     expect(pot()).toBe("0,30 €");
-    expect(screen.getByRole("button", { name: /^Passa/ })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /^Passa \+/ })).toBeEnabled();
   });
 
   it("rifiuta un nome già presente con un messaggio", async () => {
@@ -165,7 +165,7 @@ describe("schermata del master", () => {
 
   it("un doppio tocco su Passa o Fine mano registra una sola azione", async () => {
     const { id, user } = await openGame();
-    const pass = screen.getByRole("button", { name: /^Passa/ });
+    const pass = screen.getByRole("button", { name: /^Passa \+/ });
     act(() => {
       fireEvent.click(pass);
       fireEvent.click(pass);
@@ -187,12 +187,39 @@ describe("schermata del master", () => {
 
   it("annulla l'ultima azione e lo dice", async () => {
     const { id, user } = await openGame();
-    await user.click(screen.getByRole("button", { name: /^Passa/ }));
+    await user.click(screen.getByRole("button", { name: /^Passa \+/ }));
     await waitFor(() => expect(pot()).toBe("0,60 €"));
     await user.click(screen.getByRole("button", { name: "Annulla ultima azione" }));
     expect(await screen.findByText("Annullato: Mano passata")).toBeTruthy();
     expect(pot()).toBe("0,30 €");
     expect(await eventTypes(id)).not.toContain("hand_passed");
+  });
+
+  it("Passa giro: versano tutti, il mazzo torna a chi ce l'aveva e si annulla in un colpo", async () => {
+    const { id, user } = await openGame();
+    await user.click(screen.getByRole("button", { name: /^Passa giro \+1,50/ }));
+    await waitFor(() => expect(pot()).toBe("1,80 €"));
+    expect(card("Anna").getAttribute("aria-label")).toContain("mazziere");
+    expect(NAMES.map(balanceOf)).toEqual(["-0,60 €", "-0,30 €", "-0,30 €", "-0,30 €", "-0,30 €"]);
+
+    await user.click(screen.getByRole("button", { name: "Annulla ultima azione" }));
+    expect(await screen.findByText("Annullato: Giro passato")).toBeTruthy();
+    expect(pot()).toBe("0,30 €");
+    expect(await eventTypes(id)).not.toContain("round_passed");
+  });
+
+  it("quattro tocchi rapidi su Annulla tolgono quattro azioni, e l'avviso non copre il pulsante", async () => {
+    const pass: GameEvent = { type: "hand_passed" };
+    const { id } = await openGame(NAMES, [pass, pass, pass, pass, pass]);
+    const back = screen.getByRole("button", { name: "Annulla ultima azione" });
+    act(() => {
+      for (let i = 0; i < 4; i++) fireEvent.click(back);
+    });
+    await waitFor(() => expect(pot()).toBe("0,60 €"));
+    expect((await eventTypes(id)).filter((t) => t === "hand_passed")).toHaveLength(1);
+    const toast = await screen.findByText("Annullato: Mano passata");
+    expect(toast.closest("footer")).toBeTruthy();
+    expect(toast.closest(".pointer-events-none")).toBeTruthy();
   });
 
   it("a piatto sporco non si aggiungono giocatori e non si chiude la partita", async () => {
@@ -336,7 +363,7 @@ describe("schermata del master", () => {
     expect(screen.getByRole("radio", { name: /Fabio/ })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("button", { name: "Fatto" }));
 
-    await user.click(screen.getByRole("button", { name: /^Passa/ }));
+    await user.click(screen.getByRole("button", { name: /^Passa \+/ }));
     await waitFor(() => expect(card("Fabio").getAttribute("aria-label")).toContain("mazziere"));
   });
 

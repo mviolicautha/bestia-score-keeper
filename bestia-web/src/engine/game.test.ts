@@ -147,6 +147,18 @@ describe("passa", () => {
     expect(state.handsPassed).toBe(2);
   });
 
+  it("passa giro: come passare una volta a testa, in un evento solo", () => {
+    const events: GameEvent[] = [...setup(6), { type: "player_left", playerId: "b" }, { type: "hand_passed" }];
+    const one = replay([...events, { type: "round_passed" }]);
+    const many = replay([...events, ...Array.from({ length: 5 }, () => ({ type: "hand_passed" as const }))]);
+    expect(one.state).toEqual(many.state);
+    expect(one.state.dealerId).toBe("c");
+    const { ante, net } = one.history.at(-1)!.outcome;
+    expect(ante).toEqual({ a: -30, c: -30, d: -30, e: -30, f: -30 });
+    expect(Object.values(net).every((c) => c === 0)).toBe(true);
+    expectError([...setup(4), { type: "round_passed" }], "NOT_ENOUGH_PLAYERS");
+  });
+
   it("dopo l'ultimo posto torna al primo, saltando chi è uscito", () => {
     const events: GameEvent[] = [...setup(6), { type: "player_left", playerId: "b" }];
     let { state } = replay(events);

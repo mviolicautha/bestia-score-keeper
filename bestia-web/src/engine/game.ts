@@ -409,6 +409,17 @@ export function applyEvent(prev: GameState, event: GameEvent): { state: GameStat
       break;
     }
 
+    case "round_passed": {
+      requireInProgress(s);
+      if (!canPlay(s)) {
+        throw new EngineError("NOT_ENOUGH_PLAYERS", `Servono almeno ${s.rules.minPlayers} giocatori.`);
+      }
+      const hands = activePlayers(s).length;
+      for (let i = 0; i < hands; i++) rotateDealerAndAnte(d);
+      s.handsPassed += hands;
+      break;
+    }
+
     case "misdeal": {
       requireInProgress(s);
       if (!canPlay(s)) {

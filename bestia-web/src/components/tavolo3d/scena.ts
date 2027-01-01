@@ -47,7 +47,7 @@ export const tableNow = (s: GameState, seatOf: PlayerId | null): TableNow => ({
   potCents: s.potCents, split: s.split, betCents: s.baseBetCents,
 });
 /** Gli eventi che si animano; gli altri cambiano solo cartello, posti ed etichette. */
-export const isHand = ({ event }: HistoryEntry) => event.type === "hand_played" || event.type === "hand_passed" || event.type === "misdeal";
+export const isHand = ({ event }: HistoryEntry) => event.type === "hand_played" || event.type === "hand_passed" || event.type === "round_passed" || event.type === "misdeal";
 
 const canvasTexture = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
   const c = document.createElement("canvas");
@@ -505,6 +505,9 @@ export class TableScene {
       const shy = seats.filter((_, i) => i !== next).sort(() => Math.random() - 0.5).slice(0, 2);
       this.at(t, () => shy.forEach((id) => this.act(id, "passa")));
     }
+    // Passano tutti: ognuno fa no e mette la sua messa, a partire da chi sta dopo il mazziere.
+    const round = event.type === "round_passed" ? seats.map((_, k) => (next + 1 + k) % seats.length) : null;
+    round?.forEach((seat, k) => this.at(t + k * 0.12, () => this.act(seats[seat], "passa")));
     if (winners.length) {
       // Il piatto della mano va ai vincitori, a ognuno la sua parte.
       this.at(t, () => {
@@ -537,7 +540,11 @@ export class TableScene {
         u = Math.max(u, this.pay(0.5, l.seat, Math.floor(each / losers.length) + (i < each % losers.length ? 1 : 0), full));
       });
       u = this.collect(u + (losers.length ? 0.3 : 0), next);
-      u = this.pay(u, next, Math.max(1, ante), full);
+      if (round)
+        round.forEach((seat, k) => {
+          u = this.pay(u, seat, Math.floor(ante / round.length) + (k < ante % round.length ? 1 : 0), full) - 0.35;
+        });
+      else u = this.pay(u, next, Math.max(1, ante), full);
       this.deal(u - 0.2, next);
     });
   }

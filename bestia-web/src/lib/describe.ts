@@ -72,6 +72,14 @@ export function describeEntry(entry: HistoryEntry, state: GameState): EventDescr
           ? `Poi fa le carte ${name(outcome.dealerAfter)} · si rigioca la ${handOf!.toLowerCase()}, ora da ${formatCents(outcome.potAfter)}`
           : `Poi fa le carte ${name(outcome.dealerAfter)} · piatto ${formatCents(outcome.potAfter)}`,
       };
+    case "round_passed":
+      return {
+        kind: "pass",
+        title: "Giro passato",
+        detail: nextPot
+          ? `Tutti versano la messa · fa ancora le carte ${name(outcome.dealerAfter)} · si rigioca la ${handOf!.toLowerCase()}, ora da ${formatCents(outcome.potAfter)}`
+          : `Tutti versano la messa · fa ancora le carte ${name(outcome.dealerAfter)} · piatto ${formatCents(outcome.potAfter)}`,
+      };
     case "pot_split": {
       const hands = outcome.splitAfter?.hands ?? [];
       const equal = hands.every((h) => h === hands[0]);

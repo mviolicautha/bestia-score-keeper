@@ -88,7 +88,7 @@ describe("schermata del master: dividere il piatto", () => {
     const user = userEvent.setup();
     const { id } = await seed([BIG, { type: "pot_split", hands: 2 }]);
     render(<GamePage />);
-    await user.click(await screen.findByRole("button", { name: /Passa/ }));
+    await user.click(await screen.findByRole("button", { name: /^Passa \+/ }));
     await waitFor(async () => expect((await stateOf(id)).potCents).toBe(300 + 120));
     expect(await screen.findByText("Mano passata: il mazzo gira e la mano sale")).toBeInTheDocument();
     expect(body()).toContain("4,20 €");

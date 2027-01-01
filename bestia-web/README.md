@@ -40,7 +40,7 @@ senza configurazione l'app salva tutto in locale.
 ## Come funziona il motore
 
 La partita è una **sequenza di eventi** (`game_started`, `player_added`, `player_left`,
-`bet_changed`, `hand_passed`, `hand_played`, `game_ended`). Lo stato si ottiene
+`bet_changed`, `hand_passed`, `round_passed`, `hand_played`, `game_ended`). Lo stato si ottiene
 rigiocandoli con `replay()`. Ne derivano:
 
 - annulla illimitato (si toglie l'ultimo evento, anche dopo aver chiuso il browser);
