@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { ShoppingBasket, Sigma, Spade } from "lucide-react";
+import { Crosshair, ShoppingBasket, Sigma, Spade } from "lucide-react";
 import { EightBall } from "./EightBall";
 
 export type Game = "bestia" | "mercante" | "biliardo";
+/** Lo sparatutto sta solo tra le partite: i suoi conti restano sul dispositivo. */
+type Playable = Game | "sparatutto";
 type Choice = { id: string; label: string; /** Per chi ascolta, se l'etichetta è accorciata. */ full?: string; href: string; icon: React.ReactNode };
 
 const BESTIA = { id: "bestia", label: "Bestia", icon: <Spade size={17} aria-hidden /> };
 const MERCANTE = { id: "mercante", label: "Mercante", full: "Mercante in Fiera", icon: <ShoppingBasket size={17} aria-hidden /> };
 const BILIARDO = { id: "biliardo", label: "Biliardo", icon: <EightBall size={17} /> };
+const SPARATUTTO = { id: "sparatutto", label: "Sparatutto", icon: <Crosshair size={17} aria-hidden />, href: "/sparatutto" };
 
 function Switch({ choices, current, className }: { choices: Choice[]; current: string; className: string }) {
   return (
@@ -35,9 +38,9 @@ function Switch({ choices, current, className }: { choices: Choice[]; current: s
 }
 
 /** I giochi dell'app: da una pagina di uno si passa alla stessa pagina di un altro. */
-export function GameSwitch({ current, page, className = "" }: { current: Game; page: "partite" | "statistiche"; className?: string }) {
+export function GameSwitch({ current, page, className = "" }: { current: Playable; page: "partite" | "statistiche"; className?: string }) {
   const [bestia, mercante, biliardo] = page === "partite" ? ["/", "/mercante", "/biliardo"] : ["/statistiche", "/mercante/statistiche", "/biliardo/statistiche"];
-  return <Switch current={current} className={className} choices={[{ ...BESTIA, href: bestia }, { ...MERCANTE, href: mercante }, { ...BILIARDO, href: biliardo }]} />;
+  return <Switch current={current} className={className} choices={[{ ...BESTIA, href: bestia }, { ...MERCANTE, href: mercante }, { ...BILIARDO, href: biliardo }, ...(page === "partite" ? [SPARATUTTO] : [])]} />;
 }
 
 /** Le statistiche di una compagnia: un gioco per volta, o la classifica che somma i soldi di Bestia e Mercante. */

@@ -87,6 +87,8 @@ export function labelFor(path: string): string {
   if (path === "/statistiche" || path === "/mercante/statistiche" || path === "/biliardo/statistiche") return "Statistiche";
   if (path === "/mercante") return "Mercante";
   if (path === "/biliardo") return "Biliardo";
+  if (path === "/sparatutto") return "Sparatutto";
+  if (path === "/sparatutto/gioca") return "Partita";
   if (/^\/(partita|gioca|guarda)\//.test(path)) return "Partita";
   if (/^\/mercante\/(g\/)?[^/]+$/.test(path) && path !== "/mercante/tv") return "Partita";
   if (/^\/biliardo\/(g\/[^/]+|prova)$/.test(path)) return "Partita";
@@ -108,6 +110,7 @@ const ARIA: Record<string, string> = {
   Partita: "Torna alla partita",
   Mercante: "Torna al Mercante in Fiera",
   Biliardo: "Torna al biliardo",
+  Sparatutto: "Torna allo sparatutto",
 };
 
 /** Etichetta per chi usa lo screen reader ("Torna alle partite"). */

@@ -1,0 +1,267 @@
+/** La piazza accesa: personaggi, armi, effetti e camera alle spalle di chi gioca. */
+import * as THREE from "three";
+import type { Assets, Look } from "@/components/tavolo3d/characters3d";
+import { createPacer } from "@/components/tavolo3d/ritmo";
+import { createView } from "@/components/tavolo3d/stage";
+import { cast } from "../arena";
+import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
+import { createArms } from "./armi3d";
+import { painted } from "./batch";
+import { createEffects } from "./effetti";
+import { createSquare } from "./piazza";
+import { Shooter } from "./tiratore";
+
+export interface Scene {
+  ready: Promise<void>;
+  frame: (now: number, dt: number, events: readonly WorldEvent[]) => void;
+  dispose: () => void;
+}
+interface Options { world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
+
+const { damp, lerp } = THREE.MathUtils;
+const v3 = (p: readonly [number, number, number], to = new THREE.Vector3()) => to.set(p[0], p[1], p[2]);
+const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
+
+export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
+  const own: { dispose: () => void }[] = [];
+  const shape = () => {
+    // In verticale lo schermo è stretto: la camera sta più indietro e quasi dietro alla testa.
+    const tall = camera.aspect < 1;
+    Object.assign(world.view, tall ? { side: 0.36, up: 0.24, back: 3.1 } : { side: 0.52, up: 0.14, back: 2.5 });
+    camera.fov = tall ? 72 : 58;
+    camera.updateProjectionMatrix();
+  };
+  const view = createView(el, () => shape()), { scene, camera, renderer } = view;
+  view.light("bassa");
+  camera.near = 0.08;
+  camera.far = 160;
+  scene.background = null;
+  scene.fog = new THREE.Fog("#f3b98c", 30, 120);
+  scene.environmentIntensity = 0.42;
+  const square = createSquare(own), arms = createArms(own), effects = createEffects(own);
+  scene.add(square.group, effects.group);
+
+  // Un cerchio ai piedi dice subito da che parte sta.
+  const halo = new THREE.RingGeometry(0.36, 0.44, 36).rotateX(-Math.PI / 2);
+  own.push(halo);
+  const friend = (f: Fighter) => f === world.me || !world.foes(world.me, f);
+  const inkOf = (f: Fighter) => (world.setup.mode === "squadre" ? TEAMS[f.team].color : f === world.me ? ME : FOE);
+  const people = world.fighters.map((f) => {
+    const s = new Shooter(arms), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
+    own.push(m);
+    ring.position.y = 0.02;
+    scene.add(s.group, ring);
+    return { f, s, ring, gone: false };
+  });
+
+  // Dove si raccolgono armi e panini.
+  const glow = painted(128, 128, (c) => {
+    const g = c.createRadialGradient(64, 64, 8, 64, 64, 62);
+    g.addColorStop(0, "rgba(255,255,255,.55)");
+    g.addColorStop(0.8, "rgba(255,255,255,.14)");
+    g.addColorStop(0.9, "rgba(255,255,255,.9)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 128, 128);
+  }, own);
+  const disc = new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2);
+  own.push(disc);
+  const pads = world.pads.map((p) => {
+    const m = new THREE.MeshBasicMaterial({ map: glow, color: p.what === "panino" ? "#8dffb5" : p.what === "bombarda" ? "#ff8d5c" : "#ffd76a", transparent: true, depthWrite: false }), base = new THREE.Mesh(disc, m), goods = arms.goods(p.what);
+    own.push(m);
+    base.position.set(p.x, 0.025, p.z);
+    goods.position.set(p.x, 0.75, p.z);
+    scene.add(base, goods);
+    return { p, m, goods, size: 1 };
+  });
+  const round = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), new THREE.MeshStandardMaterial({ color: "#22201e", emissive: "#ff6a1f", emissiveIntensity: 0.7 }));
+  own.push(round.geometry, round.material);
+  const shells = Array.from({ length: 8 }, () => { const m = round.clone(); m.visible = false; scene.add(m); return m; });
+
+  // --- Nomi sopra le teste: i compagni sempre, gli altri quando ci si mira sopra ---
+  const tags = world.fighters.map((f) => {
+    const t = document.createElement("div");
+    t.className = "absolute left-0 top-0 flex flex-col items-center opacity-0 transition-opacity duration-150";
+    const name = document.createElement("span"), bar = document.createElement("span"), fill = document.createElement("span");
+    name.className = "whitespace-nowrap rounded-full bg-night-950/70 px-2 py-0.5 text-xs font-bold";
+    name.style.color = friend(f) ? FRIEND : "#fff";
+    name.textContent = f.name;
+    bar.className = "mt-0.5 h-1.5 w-12 overflow-hidden rounded-full bg-black/60";
+    fill.className = "block h-full rounded-full";
+    fill.style.background = friend(f) ? FRIEND : FOE;
+    bar.append(fill);
+    t.append(name, bar);
+    names.append(t);
+    return { t, fill, shown: 0 };
+  });
+  const v = new THREE.Vector3(), w = new THREE.Vector3();
+  const label = (dt: number) => {
+    const wide = el.clientWidth, high = el.clientHeight;
+    people.forEach(({ f, s }, i) => {
+      const tag = tags[i];
+      tag.shown = world.target === f ? 0.7 : Math.max(0, tag.shown - dt);
+      const on = f !== world.me && f.out <= 0 && world.phase !== "fine" && (friend(f) || tag.shown > 0);
+      if (on) s.face(v).setY(v.y + 0.34).project(camera);
+      const seen = on && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+      tag.t.style.opacity = seen ? "1" : "0";
+      if (!seen) return;
+      tag.t.style.transform = `translate(${((v.x + 1) / 2) * wide}px, ${((1 - v.y) / 2) * high}px) translate(-50%, -100%)`;
+      tag.fill.style.width = `${(f.hp / HP) * 100}%`;
+    });
+  };
+
+  // --- Camera ---
+  const at = new THREE.Vector3(), dir = new THREE.Vector3(), lookTo = new THREE.Vector3();
+  let shake = 0, kick = 0, clock = 0, ended = 0, slack = 0, front = 0, star: Fighter | null = null;
+  const shoot = (dt: number) => {
+    const me = world.me;
+    shake = damp(shake, 0, 6, dt);
+    kick = damp(kick, 0, 14, dt);
+    if (world.phase === "fine") {
+      // Si gira davanti a chi ha vinto.
+      star ??= world.leaders().includes(me) ? me : world.leaders().reduce((a, b) => (b.kills > a.kills ? b : a));
+      const far = camera.aspect < 1 ? 4.2 : 3.4, { x, z, yaw } = star;
+      // Di fronte, o dal primo lato senza un muro in mezzo.
+      if (!ended) front = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI].map((d) => yaw + d).find((d) => [-0.5, 0, 0.5].every((k) => cast([x, 1.4, z], [Math.sin(d + k), 0, Math.cos(d + k)], far + 0.3) > far + 0.2)) ?? yaw;
+      ended += dt;
+      const a = front + Math.sin(ended * 0.35) * 0.5;
+      w.set(star.x + Math.sin(a) * far, 1.75, star.z + Math.cos(a) * far);
+      const k = 1 - Math.exp(-dt * 2.6);
+      camera.position.lerp(w, k);
+      // In orizzontale a destra c'è il tabellone: chi ha vinto sta a sinistra.
+      const off = camera.aspect < 1 ? 0 : 0.95;
+      lookTo.lerp(v.set(star.x + Math.cos(a) * off, camera.aspect < 1 ? 0.55 : 0.95, star.z - Math.sin(a) * off), k);
+      camera.lookAt(lookTo);
+      return;
+    }
+    slack = damp(slack, me.out > 0 ? 1 : 0, 5, dt);
+    const { side, up, back } = world.view;
+    // Fuori gioco: si sale e ci si allontana.
+    Object.assign(world.view, { back: lerp(back, back + 1.8, slack) });
+    const eye = world.eye(me, { yaw: me.yaw, pitch: me.pitch - slack * 0.35 });
+    Object.assign(world.view, { side, up, back });
+    v3(eye.at, at);
+    v3(eye.dir, dir);
+    at.y = Math.max(0.25, at.y);
+    camera.position.copy(at);
+    if (shake > 0.002) camera.position.add(w.set(Math.sin(clock * 71), Math.sin(clock * 83), Math.sin(clock * 97)).multiplyScalar(shake * 0.06));
+    camera.lookAt(lookTo.copy(camera.position).add(dir).setY(camera.position.y + dir.y + kick * 0.02));
+    // Con le spalle al muro la camera finirebbe dentro alla testa.
+    people[0].s.group.visible &&= at.distanceTo(w.set(me.x, 1.6, me.z)) > 0.75;
+  };
+
+  const react = (e: WorldEvent) => {
+    const who = "who" in e ? people[e.who] : null;
+    if (e.type === "sparo") {
+      const mine = e.who === 0, tip = who!.s.muzzle();
+      who!.s.shot(e.weapon);
+      effects.shot(tip, e.weapon !== "pistola" && e.weapon !== "mitra", mine);
+      for (const x of e.ends) {
+        v3(x.at, v);
+        effects.trace(tip, v);
+        if (x.wall && (e.weapon !== "doppietta" || Math.random() < 0.5)) effects.spark(v);
+      }
+      if (mine) { kick = 1; shake = Math.max(shake, e.weapon === "doppietta" || e.weapon === "bombarda" ? 0.5 : 0.1); }
+    } else if (e.type === "colpito") {
+      who!.s.ouch();
+      effects.hit(v3(e.at, v), e.head);
+      if (e.who === 0) shake = Math.max(shake, 0.45);
+    } else if (e.type === "fuori") {
+      effects.out(v.set(who!.f.x, 1.1, who!.f.z), inkOf(who!.f));
+      who!.gone = true;
+    } else if (e.type === "scoppio") {
+      effects.blow(v3(e.at, v));
+      shake = Math.max(shake, Math.min(1.6, 9 / (2 + v.distanceTo(camera.position))));
+    }
+  };
+
+  const pacer = createPacer(() => {
+    if (view.sharpness > 0.8) {
+      view.sharpness = Math.max(0.8, renderer.getPixelRatio() * 0.7);
+      view.resize();
+    } else if (square.sun.shadow.autoUpdate) {
+      square.sun.shadow.autoUpdate = false;
+      square.sun.shadow.intensity = 0;
+    } else return false;
+    return true;
+  }, slow);
+  let alive = true;
+  const contextLost = (e: Event) => { e.preventDefault(); if (alive) lost(); };
+  renderer.domElement.addEventListener("webglcontextlost", contextLost);
+
+  const lens = new THREE.Frustum(), sees = new THREE.Matrix4(), near = new THREE.Sphere(new THREE.Vector3(), 2.4);
+  const update = (dt: number, all = false) => {
+    clock += dt;
+    if (world.phase === "fine") {
+      const won = world.leaders();
+      for (const p of people) p.s.ending ??= won.includes(p.f) ? "vinto" : "perso";
+    }
+    lens.setFromProjectionMatrix(sees.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const p of people) {
+      const { f, s, ring } = p;
+      // Largo: anche l'ombra di chi è appena fuori si deve vedere.
+      near.center.set(f.x, 1, f.z);
+      s.update(f, dt, all || lens.intersectsSphere(near));
+      s.shade(near.center.distanceTo(camera.position) < 14);
+      if (p.gone && !s.group.visible) { p.gone = false; effects.vanish(v.set(f.x, 0.2, f.z)); }
+      ring.visible = f.out <= 0 && s.group.visible;
+      ring.position.set(f.x, 0.02, f.z);
+      // Intoccabile: il cerchio pulsa.
+      ring.scale.setScalar(f.safe > 0 ? 1.25 + 0.2 * Math.sin(clock * 12) : 1);
+    }
+    pads.forEach((x, i) => {
+      const on = x.p.back <= 0;
+      x.size = damp(x.size, on ? 1 : 0, 9, dt);
+      x.goods.visible = x.size > 0.02;
+      x.goods.scale.setScalar(Math.max(0.01, x.size));
+      x.goods.rotation.y = clock * 1.5 + i;
+      x.goods.position.y = 0.78 + Math.sin(clock * 2.2 + i) * 0.07;
+      x.m.opacity = 0.2 + 0.55 * x.size;
+    });
+    shells.forEach((m, i) => {
+      const s = world.shells[i];
+      m.visible = !!s;
+      if (s) m.position.set(s.x, s.y, s.z);
+    });
+    effects.update(dt);
+    square.update(dt, v.set(world.me.x, 0, world.me.z));
+  };
+
+  view.resize();
+  shape();
+  const ready = (async () => {
+    await Promise.all(people.map(async ({ f, s }) => {
+      const fitted = await assets.fit(lookOf(f.name, f.id));
+      if (alive) s.dress(assets, fitted);
+    }));
+    if (!alive) return;
+    update(0.016, true);
+    shoot(0.016);
+    // Tutti in scena anche se fuori dall'inquadratura: così i materiali si preparano adesso e non al primo incontro.
+    await renderer.compileAsync(scene, camera);
+    renderer.render(scene, camera);
+    pacer.ignore(performance.now(), 2500);
+  })();
+
+  return {
+    ready,
+    frame(now, dt, events) {
+      update(dt);
+      events.forEach(react);
+      shoot(dt);
+      label(dt);
+      // Prima del disegno: se abbassa la qualità la tela si svuota.
+      pacer.frame(now);
+      renderer.render(scene, camera);
+    },
+    dispose() {
+      alive = false;
+      renderer.domElement.removeEventListener("webglcontextlost", contextLost);
+      for (const p of people) p.s.dispose();
+      for (const t of tags) t.t.remove();
+      for (const x of own) x.dispose();
+      assets.release();
+      view.dispose();
+    },
+  };
+}
