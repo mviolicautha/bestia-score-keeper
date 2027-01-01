@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { ShoppingBasket, Sigma, Spade } from "lucide-react";
+import { EightBall } from "./EightBall";
 
-export type Game = "bestia" | "mercante";
-type Choice = { id: string; label: string; href: string; icon: React.ReactNode };
+export type Game = "bestia" | "mercante" | "biliardo";
+type Choice = { id: string; label: string; /** Per chi ascolta, se l'etichetta è accorciata. */ full?: string; href: string; icon: React.ReactNode };
 
 const BESTIA = { id: "bestia", label: "Bestia", icon: <Spade size={17} aria-hidden /> };
-const MERCANTE = { id: "mercante", label: "Mercante in Fiera", icon: <ShoppingBasket size={17} aria-hidden /> };
+const MERCANTE = { id: "mercante", label: "Mercante", full: "Mercante in Fiera", icon: <ShoppingBasket size={17} aria-hidden /> };
+const BILIARDO = { id: "biliardo", label: "Biliardo", icon: <EightBall size={17} /> };
 
 function Switch({ choices, current, className }: { choices: Choice[]; current: string; className: string }) {
   return (
@@ -17,8 +19,9 @@ function Switch({ choices, current, className }: { choices: Choice[]; current: s
             <li key={c.id}>
               <Link
                 href={c.href}
+                aria-label={c.full}
                 aria-current={on ? "page" : undefined}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-bold transition ${on ? "bg-night-600 text-white shadow" : "text-white/55 hover:text-white/80"}`}
+                className={`flex items-center justify-center rounded-xl font-bold transition ${choices.length > 3 ? "flex-col gap-0.5 py-1.5 text-xs" : "gap-1.5 py-2.5 text-sm"} ${on ? "bg-night-600 text-white shadow" : "text-white/55 hover:text-white/80"}`}
               >
                 {c.icon}
                 {c.label}
@@ -31,13 +34,13 @@ function Switch({ choices, current, className }: { choices: Choice[]; current: s
   );
 }
 
-/** I due giochi dell'app: da una pagina di uno si passa alla stessa pagina dell'altro. */
+/** I giochi dell'app: da una pagina di uno si passa alla stessa pagina di un altro. */
 export function GameSwitch({ current, page, className = "" }: { current: Game; page: "partite" | "statistiche"; className?: string }) {
-  const [bestia, mercante] = page === "partite" ? ["/", "/mercante"] : ["/statistiche", "/mercante/statistiche"];
-  return <Switch current={current} className={className} choices={[{ ...BESTIA, href: bestia }, { ...MERCANTE, href: mercante }]} />;
+  const [bestia, mercante, biliardo] = page === "partite" ? ["/", "/mercante", "/biliardo"] : ["/statistiche", "/mercante/statistiche", "/biliardo/statistiche"];
+  return <Switch current={current} className={className} choices={[{ ...BESTIA, href: bestia }, { ...MERCANTE, href: mercante }, { ...BILIARDO, href: biliardo }]} />;
 }
 
-/** Le statistiche di una compagnia: un gioco per volta, o la classifica che li somma. */
+/** Le statistiche di una compagnia: un gioco per volta, o la classifica che somma i soldi di Bestia e Mercante. */
 export function GroupStatsSwitch({ groupId, current }: { groupId: string; current: Game | "generale" }) {
   const base = `/compagnie/${groupId}/statistiche`;
   return (
@@ -46,7 +49,8 @@ export function GroupStatsSwitch({ groupId, current }: { groupId: string; curren
       className="mt-4"
       choices={[
         { ...BESTIA, href: base },
-        { ...MERCANTE, label: "Mercante", href: `${base}/mercante` },
+        { ...MERCANTE, href: `${base}/mercante` },
+        { ...BILIARDO, href: `${base}/biliardo` },
         { id: "generale", label: "Generale", icon: <Sigma size={17} aria-hidden />, href: `${base}/generale` },
       ]}
     />
