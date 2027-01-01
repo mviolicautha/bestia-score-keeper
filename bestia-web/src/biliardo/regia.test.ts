@@ -102,6 +102,19 @@ describe("regia del biliardo", () => {
     expect(r.state).toEqual(replay(two));
   });
 
+  it("se qualcosa si rompe a metà di un tiro si salta a com'è finito, e si va avanti", () => {
+    const one = next([started]), two = next(one), r = new Regia([started]);
+    r.sync(one);
+    run(r, 4);
+    expect(r.phase).not.toBe("mira");
+    r.recover();
+    expect(r.phase).toBe("mira");
+    expect(r.state).toEqual(replay(one));
+    r.sync(two);
+    run(r, 40);
+    expect(r.state).toEqual(replay(two));
+  });
+
   it("forza e cursore vanno d'accordo, e la mira gira dalla parte corta", () => {
     for (const p of [0, 0.2, 0.7, 1]) expect(pullOf(speedOf(p))).toBeCloseTo(p, 3);
     const half = turnTo([1, 0.05], [1, -0.05], 0.5);

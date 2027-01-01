@@ -92,13 +92,17 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
     regia.point(change);
     send(shooter, regia.aim);
   };
+  const fail = () => {
+    setFailed(true);
+    setToast({ text: "Il 3D non va su questo dispositivo: si gioca dall'alto.", kind: "info", id: Date.now() });
+  };
   useClock(regia, view, (dt) => {
     const r = remote.current;
     if (!r || can || phase !== "mira" || r.playerId !== s.turn.playerId) return;
     // La mira degli altri arriva a scatti: la si segue un po' per volta.
     const k = 1 - Math.exp(-dt * 9), place = r.aim.place && settle(s, r.aim.place);
     regia.point({ dir: turnTo(regia.aim.dir, r.aim.dir, k), pull: regia.aim.pull + (r.aim.pull - regia.aim.pull) * k, spin: r.aim.spin, ...(place && { place }) });
-  });
+  }, () => seen !== "alto" && fail());
   const touch = useTouch({ regia, view, can, eyes: seen === "occhi", steer });
 
   async function shoot(pull: number) {
@@ -151,10 +155,6 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
   const choose = (id: ViewId) => {
     setFailed(false);
     setPref(id);
-  };
-  const fail = () => {
-    setFailed(true);
-    setToast({ text: "Il 3D non parte su questo dispositivo: si gioca dall'alto.", kind: "info", id: Date.now() });
   };
   const resigning = shooter ?? s.players.find((p) => plays(p.id))?.id ?? null;
 

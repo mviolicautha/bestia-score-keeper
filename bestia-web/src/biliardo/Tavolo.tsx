@@ -60,6 +60,8 @@ export function useTouch({ regia, view, can, eyes, steer }: { regia: Regia; view
     const v = view.current;
     if (!v) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    // Il primo dito: se ne risultano altri, il telefono non ha detto che si erano alzati.
+    if (e.isPrimary) fingers.current.clear();
     fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
     const d = drag.current;
     if (fingers.current.size === 2) {
@@ -104,21 +106,34 @@ export function useTouch({ regia, view, can, eyes, steer }: { regia: Regia; view
     else steer({ dir: turned(regia.aim.dir, (-dx / box.width) * v.sweep() * Math.min(1.9, 0.45 + Math.abs(dx) / 9)) });
   };
   const onPointerUp = (e: React.PointerEvent) => void fingers.current.delete(e.pointerId);
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onWheel: (e: React.WheelEvent) => view.current?.zoom(Math.exp(e.deltaY * 0.001)) };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onPointerUp, onLostPointerCapture: onPointerUp, onWheel: (e: React.WheelEvent) => view.current?.zoom(Math.exp(e.deltaY * 0.001)) };
 }
 
-/** Il tempo che passa: fa andare la regia e ridisegna la vista accesa. */
-export function useClock(regia: Regia, view: React.RefObject<TableView | null>, each: (dt: number) => void) {
-  const step = useEffectEvent(each);
+/**
+ * Il tempo che passa: fa andare la regia e ridisegna la vista accesa. Un errore non deve lasciare un'immagine ferma: se è nel
+ * tiro si salta a com'è finito, se è nel disegno lo si dice (`onBroken`) e si cambia vista.
+ */
+export function useClock(regia: Regia, view: React.RefObject<TableView | null>, each: (dt: number) => void, onBroken: () => void) {
+  const step = useEffectEvent(each), broken = useEffectEvent(onBroken);
   useEffect(() => {
     let last = performance.now(), id = 0;
     const loop = (now: number) => {
       id = requestAnimationFrame(loop);
       const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
       last = now;
-      regia.tick(dt);
-      step(dt);
-      view.current?.frame(now, dt);
+      try {
+        regia.tick(dt);
+        step(dt);
+      } catch (e) {
+        console.error(e);
+        regia.recover();
+      }
+      try {
+        view.current?.frame(now, dt);
+      } catch (e) {
+        console.error(e);
+        broken();
+      }
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);

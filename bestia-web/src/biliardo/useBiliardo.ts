@@ -4,7 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { getCharacter } from "@/lib/avatar/store";
 import { apply, replay, sameEvent, sideOf, type BiliardoEvent, type BiliardoState } from "./engine";
-import { ConflictError, getStore, type BiliardoStore, type GameInfo, type Snapshot } from "./store";
+import { ConflictError, getStore, soon, type BiliardoStore, type GameInfo, type Snapshot } from "./store";
+
+/** Se dopo tanto (ms) il tiro non è ancora salvato non si insiste: meglio dirlo e ridare la stecca. */
+const GIVE_UP_MS = 12_000;
 
 const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "Salvataggio non riuscito: riprova");
 
@@ -72,12 +75,14 @@ export function useBiliardo(code: string): BiliardoHandle {
   const [store, setStore] = useState<BiliardoStore | null>(null);
   const [pending, setPending] = useState<{ after: number; event: BiliardoEvent } | null>(null);
   const latest = useRef<Snapshot | null>(null);
-  const turn = useRef(0);
+  /** Letture partite, e l'ultima che si è vista. */
+  const asked = useRef(0), shown = useRef(0);
 
   const reload = useCallback(async (gameId: string) => {
-    const mine = ++turn.current, next = await (await getStore()).load(gameId, latest.current);
+    const mine = ++asked.current, next = await soon((await getStore()).load(gameId, latest.current));
     // una lettura più vecchia arrivata in ritardo non deve coprire quella nuova
-    if (mine !== turn.current) return;
+    if (mine < shown.current) return;
+    shown.current = mine;
     if (next) replay(next.events.slice(0, 1)); // dati illeggibili: meglio dirlo che mostrare una pagina rotta
     latest.current = next;
     setSnap(next);
@@ -88,7 +93,7 @@ export function useBiliardo(code: string): BiliardoHandle {
     let alive = true, stop = () => {};
     void (async () => {
       try {
-        const s = await getStore(), found = await s.open(code);
+        const s = await getStore(), found = await soon(s.open(code));
         if (!alive) return;
         setStore(s);
         if (!found) return setStatus("missing");
@@ -116,9 +121,10 @@ export function useBiliardo(code: string): BiliardoHandle {
     const before = replay(now.events), after = apply(before, event);
     if (after === before) return event.type === "racked" && before.phase === "gioco" ? null : "La partita è andata avanti: guarda di nuovo il tavolo";
     setPending({ after: now.events.length, event });
+    const since = Date.now();
     for (let attempt = 0; ; attempt++) {
       try {
-        await (await getStore()).play(id, event, now.events.length, after.phase === "fine");
+        await soon((await getStore()).play(id, event, now.events.length, after.phase === "fine"));
         await reload(id).catch(() => null);
         return null;
       } catch (e) {
@@ -126,7 +132,7 @@ export function useBiliardo(code: string): BiliardoHandle {
         const last = latest.current?.events.at(-1);
         // Il tiro era arrivato, si era persa solo la risposta.
         if (latest.current && latest.current.events.length > now.events.length && last && sameEvent(last, event)) return null;
-        if (!(e instanceof ConflictError) && attempt < 2 && latest.current?.events.length === now.events.length) {
+        if (!(e instanceof ConflictError) && attempt < 2 && Date.now() - since < GIVE_UP_MS && latest.current?.events.length === now.events.length) {
           await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
           continue;
         }
@@ -141,7 +147,7 @@ export function useBiliardo(code: string): BiliardoHandle {
   const simple = useCallback(async (fn: (s: BiliardoStore) => Promise<void>) => {
     if (!id) return "Partita non trovata";
     try {
-      await fn(await getStore());
+      await soon(fn(await getStore()));
       await reload(id).catch(() => null);
       return null;
     } catch (e) {

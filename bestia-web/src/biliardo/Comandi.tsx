@@ -54,6 +54,8 @@ export function Power({ disabled, onPull, onShoot }: { disabled: boolean; onPull
       }}
       onPointerUp={(e) => drag.current?.id === e.pointerId && end(true)}
       onPointerCancel={(e) => drag.current?.id === e.pointerId && end(false)}
+      // Il dito se n'è andato senza dirlo (una notifica, un gesto del telefono): la stecca torna libera.
+      onLostPointerCapture={(e) => drag.current?.id === e.pointerId && end(false)}
       onKeyDown={(e) => {
         const step = { ArrowDown: 0.05, ArrowUp: -0.05 }[e.key];
         if (disabled) return;
@@ -86,6 +88,8 @@ export function Power({ disabled, onPull, onShoot }: { disabled: boolean; onPull
 export function Nudge({ disabled, onTurn }: { disabled: boolean; /** Radianti, + verso sinistra. */ onTurn: (by: number) => void }) {
   /** Da che parte si sta tenendo premuto. */
   const [held, setHeld] = useState(0);
+  // Un bottone che si spegne sotto il dito non dice quando lo si lascia.
+  if (disabled && held) setHeld(0);
   const turn = useEffectEvent(onTurn);
   useEffect(() => {
     if (!held || disabled) return;
