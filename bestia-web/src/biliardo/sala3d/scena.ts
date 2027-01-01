@@ -267,8 +267,11 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     if (view.sharpness > 0.8) {
       view.sharpness = Math.max(0.8, renderer.getPixelRatio() * 0.7);
       view.resize();
-    } else if (room.beam.castShadow) room.beam.castShadow = false;
-    else return false;
+    } else if (room.beam.shadow.autoUpdate) {
+      // Ombre spente senza toccare `castShadow`: quello farebbe rifare tutti i materiali, e l'immagine si fermerebbe proprio a chi va già piano.
+      room.beam.shadow.autoUpdate = false;
+      room.beam.shadow.intensity = 0;
+    } else return false;
     return true;
   }, on.slow);
   const contextLost = (e: Event) => {

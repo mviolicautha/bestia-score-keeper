@@ -41,12 +41,14 @@ export interface SalaProps {
   /** Sulla TV: si guarda e basta, e nell'angolo c'è il codice. */
   tv?: boolean;
   corner?: React.ReactNode;
+  /** I tiri degli altri non arrivano più: lo si dice, e si può ricaricare. */
+  deaf?: boolean;
   /** Si ricomincia subito, a partita finita. */
   onAgain?: () => void;
 }
 
 /** La sala: il tavolo a tutto schermo, in 3D o dall'alto, con i comandi per chi tira. */
-export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corner, onAgain }: SalaProps) {
+export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corner, deaf = false, onAgain }: SalaProps) {
   const [regia] = useState(() => new Regia(events));
   const showing = useSyncExternalStore(regia.subscribe, regia.snapshot, regia.snapshot);
   const { state: s, phase, fallen } = showing;
@@ -92,13 +94,17 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
     regia.point(change);
     send(shooter, regia.aim);
   };
+  const fail = () => {
+    setFailed(true);
+    setToast({ text: "Il 3D non va su questo dispositivo: si gioca dall'alto.", kind: "info", id: Date.now() });
+  };
   useClock(regia, view, (dt) => {
     const r = remote.current;
     if (!r || can || phase !== "mira" || r.playerId !== s.turn.playerId) return;
     // La mira degli altri arriva a scatti: la si segue un po' per volta.
     const k = 1 - Math.exp(-dt * 9), place = r.aim.place && settle(s, r.aim.place);
     regia.point({ dir: turnTo(regia.aim.dir, r.aim.dir, k), pull: regia.aim.pull + (r.aim.pull - regia.aim.pull) * k, spin: r.aim.spin, ...(place && { place }) });
-  });
+  }, () => seen !== "alto" && fail());
   const touch = useTouch({ regia, view, can, eyes: seen === "occhi", steer });
 
   async function shoot(pull: number) {
@@ -151,10 +157,6 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
   const choose = (id: ViewId) => {
     setFailed(false);
     setPref(id);
-  };
-  const fail = () => {
-    setFailed(true);
-    setToast({ text: "Il 3D non parte su questo dispositivo: si gioca dall'alto.", kind: "info", id: Date.now() });
   };
   const resigning = shooter ?? s.players.find((p) => plays(p.id))?.id ?? null;
 
@@ -223,6 +225,12 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
         </p>
       )}
       {late && <p role="status" className="pointer-events-none absolute inset-x-4 top-[max(8.5rem,calc(env(safe-area-inset-top)+8rem))] z-10 mx-auto w-fit rounded-full bg-night-800 px-4 py-1.5 text-center text-[0.9em] font-semibold ring-1 ring-gold-400/50 landscape:top-16">La rete è lenta: salvo il tiro…</p>}
+      {deaf && !late && (
+        <div role="status" className="absolute inset-x-2 top-[max(8.5rem,calc(env(safe-area-inset-top)+8rem))] z-10 mx-auto flex w-fit max-w-full items-center gap-1 rounded-2xl bg-night-800 py-1 pl-4 pr-1 text-[0.9em] ring-1 ring-gold-400/50 landscape:top-16">
+          <span className="flex-1 font-semibold">Collegamento perso: riprovo…</span>
+          <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-full px-3 font-bold text-gold-400">Ricarica</button>
+        </div>
+      )}
       {corner && <div className="absolute bottom-[1em] right-[1em] w-[9em]">{corner}</div>}
 
       {s.phase !== "gioco" && phase === "mira" && (

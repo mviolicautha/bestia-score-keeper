@@ -144,6 +144,11 @@ export class Regia {
     if (this.phase === "mira") this.advance();
   }
 
+  /** Qualcosa è andato storto mentre si mostrava un tiro: si va dritti a com'è adesso la partita. */
+  recover() {
+    this.jump(this.events.length);
+  }
+
   /** Si va dritti a un punto della partita, senza far vedere come ci si è arrivati. */
   private jump(to: number) {
     this.seen = to;

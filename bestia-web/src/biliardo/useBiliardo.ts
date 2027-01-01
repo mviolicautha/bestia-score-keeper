@@ -4,7 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { getCharacter } from "@/lib/avatar/store";
 import { apply, replay, sameEvent, sideOf, type BiliardoEvent, type BiliardoState } from "./engine";
-import { ConflictError, getStore, type BiliardoStore, type GameInfo, type Snapshot } from "./store";
+import { ConflictError, getStore, soon, type BiliardoStore, type GameInfo, type Snapshot } from "./store";
+
+/** Se dopo tanto (ms) il tiro non è ancora salvato non si insiste: meglio dirlo e ridare la stecca. */
+const GIVE_UP_MS = 12_000;
+/** La partita si rilegge ogni pochi secondi: se per tanto (ms) non arriva niente, il collegamento è caduto. */
+const DEAF_MS = 18_000;
 
 const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message : "Salvataggio non riuscito: riprova");
 
@@ -53,6 +58,8 @@ export interface BiliardoHandle {
   events: readonly BiliardoEvent[];
   state: BiliardoState | null;
   online: boolean;
+  /** Da un po' non si riesce a leggere la partita: i tiri degli altri non arrivano. */
+  deaf: boolean;
   /** Questo dispositivo può tirare per quel giocatore? */
   plays: (playerId: string) => boolean;
   /** Salva un tiro, il triangolo nuovo o la resa; dà il messaggio d'errore, o null. */
@@ -72,12 +79,17 @@ export function useBiliardo(code: string): BiliardoHandle {
   const [store, setStore] = useState<BiliardoStore | null>(null);
   const [pending, setPending] = useState<{ after: number; event: BiliardoEvent } | null>(null);
   const latest = useRef<Snapshot | null>(null);
-  const turn = useRef(0);
+  /** Letture partite, e l'ultima che si è vista. */
+  const asked = useRef(0), shown = useRef(0);
+  const [deaf, setDeaf] = useState(false), heard = useRef(0);
 
   const reload = useCallback(async (gameId: string) => {
-    const mine = ++turn.current, next = await (await getStore()).load(gameId, latest.current);
+    const mine = ++asked.current, next = await soon((await getStore()).load(gameId, latest.current));
     // una lettura più vecchia arrivata in ritardo non deve coprire quella nuova
-    if (mine !== turn.current) return;
+    if (mine < shown.current) return;
+    shown.current = mine;
+    heard.current = Date.now();
+    setDeaf(false);
     if (next) replay(next.events.slice(0, 1)); // dati illeggibili: meglio dirlo che mostrare una pagina rotta
     latest.current = next;
     setSnap(next);
@@ -88,7 +100,7 @@ export function useBiliardo(code: string): BiliardoHandle {
     let alive = true, stop = () => {};
     void (async () => {
       try {
-        const s = await getStore(), found = await s.open(code);
+        const s = await getStore(), found = await soon(s.open(code));
         if (!alive) return;
         setStore(s);
         if (!found) return setStatus("missing");
@@ -106,6 +118,19 @@ export function useBiliardo(code: string): BiliardoHandle {
     };
   }, [code, reload]);
 
+  const online = store?.online ?? false;
+  useEffect(() => {
+    if (!online) return;
+    // Con lo schermo spento non si legge: si riconta da quando si riaccende.
+    const wake = () => { heard.current = Date.now(); };
+    const timer = setInterval(() => document.visibilityState === "visible" && heard.current > 0 && setDeaf(Date.now() - heard.current > DEAF_MS), 2000);
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [online]);
+
   const saved = snap?.events ?? NONE;
   const events = useMemo(() => (pending && pending.after === saved.length ? [...saved, pending.event] : saved), [saved, pending]);
   const state = useMemo(() => (events.length ? replay(events) : null), [events]);
@@ -116,9 +141,10 @@ export function useBiliardo(code: string): BiliardoHandle {
     const before = replay(now.events), after = apply(before, event);
     if (after === before) return event.type === "racked" && before.phase === "gioco" ? null : "La partita è andata avanti: guarda di nuovo il tavolo";
     setPending({ after: now.events.length, event });
+    const since = Date.now();
     for (let attempt = 0; ; attempt++) {
       try {
-        await (await getStore()).play(id, event, now.events.length, after.phase === "fine");
+        await soon((await getStore()).play(id, event, now.events.length, after.phase === "fine"));
         await reload(id).catch(() => null);
         return null;
       } catch (e) {
@@ -126,7 +152,7 @@ export function useBiliardo(code: string): BiliardoHandle {
         const last = latest.current?.events.at(-1);
         // Il tiro era arrivato, si era persa solo la risposta.
         if (latest.current && latest.current.events.length > now.events.length && last && sameEvent(last, event)) return null;
-        if (!(e instanceof ConflictError) && attempt < 2 && latest.current?.events.length === now.events.length) {
+        if (!(e instanceof ConflictError) && attempt < 2 && Date.now() - since < GIVE_UP_MS && latest.current?.events.length === now.events.length) {
           await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
           continue;
         }
@@ -141,7 +167,7 @@ export function useBiliardo(code: string): BiliardoHandle {
   const simple = useCallback(async (fn: (s: BiliardoStore) => Promise<void>) => {
     if (!id) return "Partita non trovata";
     try {
-      await fn(await getStore());
+      await soon(fn(await getStore()));
       await reload(id).catch(() => null);
       return null;
     } catch (e) {
@@ -153,7 +179,6 @@ export function useBiliardo(code: string): BiliardoHandle {
   const release = useCallback((playerId: string) => simple((s) => s.release(id!, playerId)), [simple, id]);
   const saveCharacter = useCallback((c: CharacterConfig | null) => simple((s) => s.saveCharacter(c)), [simple]);
 
-  const online = store?.online ?? false;
   const plays = useCallback((playerId: string) => {
     if (!snap || !state || sideOf(state, playerId) === null) return false;
     if (!online) return true;
@@ -161,5 +186,5 @@ export function useBiliardo(code: string): BiliardoHandle {
     return snap.mySeat === playerId || (snap.game.mine && !snap.seats.includes(playerId));
   }, [snap, state, online]);
 
-  return { status, snap, events, state, online, plays, play, claim, release, saveCharacter };
+  return { status, snap, events, state, online, deaf, plays, play, claim, release, saveCharacter };
 }

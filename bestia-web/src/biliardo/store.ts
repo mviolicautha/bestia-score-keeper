@@ -77,6 +77,20 @@ export interface BiliardoStore {
   subscribe(id: string | null, onChange: () => void): () => void;
 }
 
+/** Oltre questo tempo (ms) una richiesta è persa. */
+const ANSWER_MS = 7_000;
+/**
+ * Una risposta entro un tempo massimo. Quando il telefono cambia rete (dal Wi-Fi al 5G, in ascensore) una richiesta può non
+ * tornare mai, nemmeno con un errore: senza un limite il gioco resterebbe fermo ad aspettarla.
+ */
+export function soon<T>(work: Promise<T>, ms = ANSWER_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Connessione non riuscita: riprova")), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 let store: Promise<BiliardoStore> | null = null;
 
 /**
@@ -87,8 +101,8 @@ export function getStore(): Promise<BiliardoStore> {
   store ??= (async () => {
     if (!isSupabaseConfigured) return new LocalStore();
     // prima l'accesso come ospite: senza, il database rifiuta la domanda
-    await ensureUser().catch(() => null);
-    const { error } = await getSupabase().from("biliardo_games").select("id").limit(1);
+    await soon(ensureUser()).catch(() => null);
+    const { error } = await soon(Promise.resolve(getSupabase().from("biliardo_games").select("id").limit(1))).catch(() => ({ error: null }));
     return error && isMissingTable(error) ? new LocalStore() : new OnlineStore(getSupabase());
   })();
   return store;

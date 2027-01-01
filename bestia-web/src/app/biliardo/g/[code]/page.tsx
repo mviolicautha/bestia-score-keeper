@@ -42,7 +42,7 @@ export default function BiliardoGamePage() {
   return (
     <Faces events={b.events} faces={b.snap.faces}>
       {inside ? (
-        <Sala key={b.snap.game.id} gameId={b.online ? b.snap.game.id : null} events={b.events} plays={watching ? never : b.plays} play={b.play} exit="/biliardo" menu={<Extras b={b} s={s} me={me} run={run} onLeave={() => setWatching(false)} watching={watching} />} />
+        <Sala key={b.snap.game.id} gameId={b.online ? b.snap.game.id : null} deaf={b.deaf} events={b.events} plays={watching ? never : b.plays} play={b.play} exit="/biliardo" menu={<Extras b={b} s={s} me={me} run={run} onLeave={() => setWatching(false)} watching={watching} />} />
       ) : (
         <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1rem,env(safe-area-inset-top))]">
           <WhoAreYou b={b} s={s} run={run} onWatch={() => setWatching(true)} />
