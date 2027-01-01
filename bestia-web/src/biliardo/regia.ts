@@ -20,7 +20,7 @@ export interface Aim {
 /** Chi mira · va al suo posto e prende la mira · la stecca parte · le bilie corrono · si guarda com'è andata. */
 export type Phase = "mira" | "prepara" | "colpo" | "bilie" | "esito";
 
-export interface BallView { x: number; y: number; wx: number; wy: number; wz: number; /** Da quanto cade, e in quale buca. */ drop: { since: number; pocket: number } | null }
+export interface BallView { x: number; y: number; wx: number; wy: number; wz: number; /** Da quanto cade, e in quale buca. */ drop: { since: number; pocket: number; /** La velocità con cui ci è arrivata. */ v: Point } | null }
 
 export interface Showing {
   /** Lo stato prima del tiro che si sta vedendo, o quello di adesso. */
@@ -42,6 +42,8 @@ export function pullOf(speed: number): number {
   return lo;
 }
 
+/** Con la mira presa si fa scorrere la stecca due volte, per prova. */
+const WARM = 1.15;
 const PREPARE = 0.9, PREPARE_MAX = 3.2, DRAW = 0.55, HIT = 0.075, AFTER = 0.75;
 const norm = ([x, y]: Point): Point => { const d = Math.hypot(x, y) || 1; return [x / d, y / d]; };
 const ease = (x: number) => x * x * (3 - 2 * x);
@@ -77,6 +79,8 @@ export class Regia {
   private event: ShotEvent | null = null;
   private clock = 0;
   private knocked = 0;
+  /** Da quanto chi tira prova il colpo; negativo se non è ancora pronto. */
+  private warm = -1;
   private from: Aim;
   /** Il tiro l'ho fatto io qui: la mira è già quella giusta. */
   private own = false;
@@ -133,7 +137,9 @@ export class Regia {
     const before = this.events;
     this.events = events;
     const same = events.length >= this.seen && sameEvent(events[this.seen - 1], before[this.seen - 1]);
-    if (!same) return this.jump(events.length);
+    // Il tiro che si sta vedendo non c'è più: non si era salvato, si rimettono le bilie dov'erano.
+    const lost = this.event !== null && !(events.length > this.seen && sameEvent(events[this.seen], this.event));
+    if (!same || lost) return this.jump(events.length);
     if (own) this.own = true;
     if (this.phase === "mira") this.advance();
   }
@@ -168,6 +174,7 @@ export class Regia {
     this.from = { ...this.aim };
     this.clock = 0;
     this.knocked = 0;
+    this.warm = -1;
     if (this.own) this.take(e);
     this.show({ phase: this.own ? "colpo" : "prepara", fallen: [] });
   }
@@ -195,7 +202,10 @@ export class Regia {
       const k = ease(Math.min(1, this.clock / PREPARE)), cue = this.balls.get(0);
       this.aim = { dir: turnTo(this.from.dir, e.dir, k), spin: e.spin, pull: this.from.pull * (1 - k), ...(e.place && { place: e.place }) };
       if (cue && e.place) [cue.x, cue.y] = e.place;
-      if (this.clock > PREPARE && (this.ready() || this.clock > PREPARE_MAX)) {
+      if (this.warm < 0 && this.clock > PREPARE && (this.ready() || this.clock > PREPARE_MAX)) this.warm = 0;
+      else if (this.warm >= 0) this.warm += dt;
+      if (this.warm > 0) this.aim = { ...this.aim, pull: 0.3 * Math.sin((Math.PI * 2 * Math.min(this.warm, WARM)) / WARM) ** 2 };
+      if (this.warm >= WARM) {
         this.aim = { ...this.aim, dir: e.dir, pull: 0 };
         this.step("colpo");
       }
@@ -229,7 +239,7 @@ export class Regia {
     s.numbers.forEach((n, k) => {
       const b = this.balls.get(n)!, a = i * row + k * FIELDS, z = j * row + k * FIELDS, mix = (o: number) => s.frames[a + o] + (s.frames[z + o] - s.frames[a + o]) * f;
       const fall = s.drops.get(n);
-      b.drop = fall && this.clock >= fall.t ? { since: this.clock - fall.t, pocket: fall.pocket } : null;
+      b.drop = fall && this.clock >= fall.t ? { since: this.clock - fall.t, pocket: fall.pocket, v: fall.v } : null;
       [b.x, b.y, b.wx, b.wy, b.wz] = [mix(0), mix(1), mix(2), mix(3), mix(4)];
     });
     while (this.knocked < s.knocks.length && s.knocks[this.knocked].t <= this.clock) {

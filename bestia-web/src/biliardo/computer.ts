@@ -2,7 +2,7 @@
  * Il computer che gioca: per ogni sua bilia e ogni buca cerca l'angolo giusto, scarta i tiri coperti, prova i migliori con
  * la fisica vera e poi sbaglia un po', come una persona.
  */
-import { MAX_SPEED, strike, type Outcome, type Strike } from "./physics";
+import { MAX_SPEED, sightOf, strike, type Outcome, type Strike } from "./physics";
 import { canPlace, groupOf, other, targetsOf, type BiliardoState, type Group, type Side } from "./engine";
 import { CUE_SPOT, HALF_L, HALF_W, HEAD_X, POCKETS, R, type Balls, type Point } from "./table";
 
@@ -27,7 +27,7 @@ function blocked(balls: Balls, a: Point, b: Point, skip: number[]): boolean {
   });
 }
 
-interface Idea { dir: Point; speed: number; worth: number }
+interface Idea { dir: Point; speed: number; worth: number; ball: number; /** Dove deve andare la bilia. */ line: Point }
 
 function ideas(s: BiliardoState, balls: Balls): Idea[] {
   const cue = balls[0], out: Idea[] = [];
@@ -43,9 +43,22 @@ function ideas(s: BiliardoState, balls: Balls): Idea[] {
       const entry = p.corner ? 1 : Math.abs(line[1]);
       if (cut < 0.2 || entry < 0.55 || blocked(balls, cue, ghost, [0, n]) || blocked(balls, ball, p.mouth, [0, n])) continue;
       const need = Math.sqrt(2 * 0.19 * (near * cut * cut + far) + 0.5) / cut;
-      out.push({ dir, speed: Math.min(MAX_SPEED * 0.6, 0.7 + need * 0.95), worth: cut * entry / (0.5 + near * 0.5 + far) });
+      out.push({ dir, ball: n, line, speed: Math.min(MAX_SPEED * 0.6, 0.7 + need * 0.95), worth: cut * entry / (0.5 + near * 0.5 + far) });
     }
   return out.sort((a, b) => b.worth - a.worth);
+}
+
+/** La mira giusta per quella forza e quell'effetto: lo striscio porta la bilia un po' di lato, e si corregge. */
+function corrected(balls: Balls, { dir, line, ball, speed }: Idea, spin: Point): Point {
+  let want = line, now = dir;
+  for (let i = 0; i < 3; i++) {
+    const s = sightOf(balls, now, { speed, spin });
+    if (s.ball !== ball || !s.out) return dir;
+    const off = s.out[0] * line[1] - s.out[1] * line[0];
+    want = unit([want[0] - want[1] * off, want[1] + want[0] * off]);
+    now = unit(sub([balls[ball][0] - want[0] * 2 * R, balls[ball][1] - want[1] * 2 * R], balls[0]));
+  }
+  return now;
 }
 
 /** Quanto è andato bene un tiro per chi l'ha fatto. */
@@ -89,7 +102,7 @@ export function* think(s: BiliardoState, level: Level, random: () => number = Ma
   let best: (Strike & { place?: Point }) | null = null, top = -Infinity;
   for (const o of options)
     for (const spinY of scratchy ? [0] : [0, -0.55, 0.45]) {
-      const shot = { dir: o.dir, speed: o.speed, spin: [0, spinY] as Point }, v = value(s, side, strike(o.balls, shot).outcome) + o.worth;
+      const turn: Point = [0, spinY], shot = { dir: corrected(o.balls, o, turn), speed: o.speed, spin: turn }, v = value(s, side, strike(o.balls, shot).outcome) + o.worth;
       if (v > top) [top, best] = [v, { ...shot, ...(o.place && { place: o.place }) }];
       yield;
     }

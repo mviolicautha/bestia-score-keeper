@@ -9,7 +9,7 @@ import { bridgeFrom, edgeFrom, pointOf, shootingSpot, SPREAD, wayTo, type Spot }
 import { BED, RAIL_UP, toDir, toRoom } from "./misure";
 
 const { clamp, damp, degToRad, radToDeg, smoothstep } = THREE.MathUtils;
-const WALK = 1.75, RUN = 2.9;
+const WALK = 1.75, RUN = 2.25;
 const Z = new THREE.Vector3(0, 0, 1);
 
 /** In piedi, con la stecca dritta accanto. */

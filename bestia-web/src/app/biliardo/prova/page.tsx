@@ -30,7 +30,7 @@ export default function TrialPage() {
   const [game, setGame] = useState<{ n: number; first: StartedEvent } | null>(null);
   const start = () =>
     setGame((g) => {
-      const n = (g?.n ?? 0) + 1, name = tableNameOf(account) ?? "Tu", rival = RIVALS[level].name;
+      const n = (g?.n ?? 0) + 1, name = tableNameOf(account) ?? "Ospite", rival = RIVALS[level].name;
       return { n, first: {
         type: "started", target: 1, aid: true, rack: rack(), players: [{ id: ME, name }, { id: BOT, name: rival === name ? `${rival} (computer)` : rival }],
         // Spaccano una volta per uno.

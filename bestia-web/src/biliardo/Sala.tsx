@@ -52,6 +52,16 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
   const { state: s, phase, fallen } = showing;
   const view = useRef<TableView | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Il salvataggio ci sta mettendo troppo: lo si dice. */
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!saving) return;
+    const t = setTimeout(() => setLate(true), 2500);
+    return () => {
+      clearTimeout(t);
+      setLate(false);
+    };
+  }, [saving]);
   const shooter = s.phase === "gioco" && plays(s.turn.playerId) ? s.turn.playerId : null;
   const can = shooter !== null && phase === "mira" && !saving;
   const watching = !s.players.some((p) => plays(p.id));
@@ -212,6 +222,7 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
           {can ? (s.hand === "testa" ? "Trascina la bianca dietro la linea" : "Bilia in mano: trascina la bianca") : `Tira ${nameOf(s, s.turn.playerId)}…`}
         </p>
       )}
+      {late && <p role="status" className="pointer-events-none absolute inset-x-4 top-[max(8.5rem,calc(env(safe-area-inset-top)+8rem))] z-10 mx-auto w-fit rounded-full bg-night-800 px-4 py-1.5 text-center text-[0.9em] font-semibold ring-1 ring-gold-400/50 landscape:top-16">La rete è lenta: salvo il tiro…</p>}
       {corner && <div className="absolute bottom-[1em] right-[1em] w-[9em]">{corner}</div>}
 
       {s.phase !== "gioco" && phase === "mira" && (

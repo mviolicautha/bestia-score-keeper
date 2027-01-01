@@ -114,7 +114,7 @@ export function useBiliardo(code: string): BiliardoHandle {
     const now = latest.current;
     if (!id || !now) return "Partita non trovata";
     const before = replay(now.events), after = apply(before, event);
-    if (after === before) return "La partita è andata avanti: guarda di nuovo il tavolo";
+    if (after === before) return event.type === "racked" && before.phase === "gioco" ? null : "La partita è andata avanti: guarda di nuovo il tavolo";
     setPending({ after: now.events.length, event });
     for (let attempt = 0; ; attempt++) {
       try {
@@ -131,6 +131,8 @@ export function useBiliardo(code: string): BiliardoHandle {
           continue;
         }
         setPending(null);
+        // Il triangolo l'ha messo un altro un attimo prima: va bene lo stesso.
+        if (event.type === "racked" && last?.type === "racked") return null;
         return messageOf(e);
       }
     }

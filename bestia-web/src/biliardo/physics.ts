@@ -36,6 +36,9 @@ export interface Knock {
   at: Point;
 }
 
+/** Quando cade una bilia, in quale buca, e con che velocità ci arriva. */
+export interface Drop { t: number; pocket: number; v: Point }
+
 /** Il tiro fotogramma per fotogramma. */
 export interface Shot {
   outcome: Outcome;
@@ -45,8 +48,7 @@ export interface Shot {
   count: number;
   seconds: number;
   knocks: readonly Knock[];
-  /** Quando cade ogni bilia, e dove. */
-  drops: ReadonlyMap<number, { t: number; pocket: number }>;
+  drops: ReadonlyMap<number, Drop>;
 }
 
 export const MAX_SPEED = 8.2, MIN_SPEED = 0.25;
@@ -62,21 +64,28 @@ const BOUNCE = 0.95, CUSHION = 0.84, CUSHION_LOSS = 0.032, CUSHION_MIN = 0.58, C
 /** Dopo la sponda resta poco del rotolamento verso di lei: il bordo lo frena. */
 const ROLL_BACK = -0.3;
 const STILL = 0.006;
+/** Quando resta solo una bilia che gira su sé stessa non succede più niente: dopo questi passi il tiro è finito. */
+const SPINNING = 512;
 /** Il punto più lontano dal centro dove si può colpire, in raggi: oltre si "stecca". */
 const EDGE = 0.5;
 
 interface Body { n: number; x: number; y: number; vx: number; vy: number; wx: number; wy: number; wz: number; still: boolean; gone: boolean }
 
-export function strike(balls: Balls, { dir, speed, spin }: Strike): Shot {
-  const numbers = Object.keys(balls).map(Number).sort((a, b) => a - b);
-  const list = numbers.map((n): Body => ({ n, x: balls[n][0], y: balls[n][1], vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, still: true, gone: false }));
-  const cue = list[0];
+const resting = (n: number, [x, y]: Point): Body => ({ n, x, y, vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, still: true, gone: false });
+/** La bianca appena colpita dalla stecca. */
+function struck(n: number, at: Point, { dir, speed, spin }: Strike): Body {
   const k = (2.5 * EDGE * speed) / R;
-  Object.assign(cue, { vx: dir[0] * speed, vy: dir[1] * speed, wx: -dir[1] * k * spin[1], wy: dir[0] * k * spin[1], wz: k * spin[0], still: false });
+  return { ...resting(n, at), vx: dir[0] * speed, vy: dir[1] * speed, wx: -dir[1] * k * spin[1], wy: dir[0] * k * spin[1], wz: k * spin[0], still: false };
+}
 
-  const frames: number[] = [], knocks: Knock[] = [], drops = new Map<number, { t: number; pocket: number }>();
+export function strike(balls: Balls, shot: Strike): Shot {
+  const numbers = Object.keys(balls).map(Number).sort((a, b) => a - b);
+  const list = numbers.map((n) => (n === 0 ? struck(n, balls[n], shot) : resting(n, balls[n])));
+  const cue = list[0];
+
+  const frames: number[] = [], knocks: Knock[] = [], drops = new Map<number, Drop>();
   const potted: [number, number][] = [];
-  let first: number | null = null, rail = false, t = 0;
+  let first: number | null = null, rail = false, t = 0, idle = 0;
   const record = () => { for (const b of list) frames.push(b.x, b.y, b.wx, b.wy, b.wz); };
   const hitRail = (b: Body, force: number) => {
     if (first !== null) rail = true;
@@ -93,8 +102,9 @@ export function strike(balls: Balls, { dir, speed, spin }: Strike): Shot {
       b.x += b.vx * DT;
       b.y += b.vy * DT;
       moving = true;
+      if (b.vx !== 0 || b.vy !== 0) idle = -1;
     }
-    if (!moving) break;
+    if (!moving || ++idle > SPINNING) break;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (a.gone) continue;
@@ -115,7 +125,7 @@ export function strike(balls: Balls, { dir, speed, spin }: Strike): Shot {
       if (hole >= 0 || out) {
         const pocket = hole >= 0 ? hole : nearestPocket(b);
         knocks.push({ t, kind: "buca", force: Math.sqrt(b.vx * b.vx + b.vy * b.vy), ball: b.n, at: POCKETS[pocket].at });
-        drops.set(b.n, { t, pocket });
+        drops.set(b.n, { t, pocket, v: [b.vx, b.vy] });
         potted.push([b.n, pocket]);
         Object.assign(b, { gone: true, still: true, vx: 0, vy: 0 });
         continue;
@@ -155,7 +165,10 @@ function roll(b: Body) {
     b.vy *= left;
     b.wx = -b.vy / R;
     b.wy = b.vx / R;
-    if (v < STILL && Math.abs(b.wz) < 1) Object.assign(b, { vx: 0, vy: 0, wx: 0, wy: 0, wz: 0, still: true });
+    if (v < STILL) {
+      b.vx = b.vy = b.wx = b.wy = 0;
+      if (Math.abs(b.wz) < 1) Object.assign(b, { wz: 0, still: true });
+    }
   }
   const lost = TWIST * DT;
   b.wz = b.wz > lost ? b.wz - lost : b.wz < -lost ? b.wz + lost : 0;
@@ -179,15 +192,34 @@ function collide(a: Body, b: Body): number {
   const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
   const speed = -(rx * nx + ry * ny);
   if (speed > 0) {
-    // Niente attrito tra le bilie: la mira che si vede è quella vera. L'effetto resta nella bianca e lavora dopo.
     const push = ((1 + BOUNCE) / 2) * speed;
     a.vx -= push * nx; a.vy -= push * ny;
     b.vx += push * nx; b.vy += push * ny;
+    rub(a, b, nx, ny, push);
     a.still = b.still = false;
   }
   a.x += a.vx * back; a.y += a.vy * back;
   b.x += b.vx * back; b.y += b.vy * back;
   return Math.max(0, speed);
+}
+
+/**
+ * Lo striscio tra due bilie che si urtano: trascina un po' di lato quella colpita di taglio e le passa parte dell'effetto,
+ * al contrario. Più si strisciano in fretta meno si aggrappano (misure di D. Alciatore: da 0,11 quasi da ferme a 0,01).
+ */
+function rub(a: Body, b: Body, nx: number, ny: number, push: number) {
+  const side = (b.vx - a.vx) * ny - (b.vy - a.vy) * nx + R * (a.wz + b.wz), up = R * ((a.wx + b.wx) * ny - (a.wy + b.wy) * nx);
+  const slip = Math.sqrt(side * side + up * up);
+  if (slip < 1e-6) return;
+  const x = 1.088 * slip, grip = 0.00995 + 0.108 / (1 + x + (x * x) / 2 + (x * x * x) / 6);
+  const pull = Math.min(grip * push, slip / 7), s = (pull * side) / slip, u = (pull * up) / slip, k = 2.5 / R;
+  a.vx += s * ny; a.vy -= s * nx;
+  b.vx -= s * ny; b.vy += s * nx;
+  for (const c of [a, b]) {
+    c.wx -= k * u * ny;
+    c.wy += k * u * nx;
+    c.wz -= k * s;
+  }
 }
 
 /** Rimbalzo su una sponda (o sul suo spigolo); dà la forza, o -1 se non la tocca. */
@@ -228,7 +260,8 @@ export interface Sight {
   out: Point | null;
 }
 
-export function sightOf(balls: Balls, dir: Point): Sight {
+/** Con forza ed effetto il verso della bilia colpita tiene conto dello striscio, com'è davvero. */
+export function sightOf(balls: Balls, dir: Point, shot?: Pick<Strike, "speed" | "spin">): Sight {
   const [x, y] = balls[0];
   let best = Infinity, ball: number | null = null;
   for (const [key, [bx, by]] of Object.entries(balls)) {
@@ -247,5 +280,18 @@ export function sightOf(balls: Balls, dir: Point): Sight {
   const at: Point = [x + dir[0] * best, y + dir[1] * best];
   if (ball === null) return { at, ball, out: null };
   const [bx, by] = balls[ball], d = Math.sqrt((bx - at[0]) ** 2 + (by - at[1]) ** 2);
-  return { at, ball, out: [(bx - at[0]) / d, (by - at[1]) / d] };
+  const full: Point = [(bx - at[0]) / d, (by - at[1]) / d];
+  if (!shot) return { at, ball, out: full };
+  // La bianca fa la sua strada fino al contatto: conta come ci arriva, se striscia o già rotola.
+  const a = struck(0, balls[0], { dir, ...shot }), b = resting(ball, balls[ball]);
+  for (let gone = 0; gone < best && !a.still; gone += Math.sqrt(a.vx * a.vx + a.vy * a.vy) * DT) {
+    roll(a);
+    if (a.vx === 0 && a.vy === 0) return { at, ball, out: full };
+  }
+  const speed = (a.vx * full[0] + a.vy * full[1]) * ((1 + BOUNCE) / 2);
+  a.vx -= speed * full[0]; a.vy -= speed * full[1];
+  b.vx = speed * full[0]; b.vy = speed * full[1];
+  rub(a, b, full[0], full[1], speed);
+  const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+  return { at, ball, out: v > 0 ? [b.vx / v, b.vy / v] : full };
 }

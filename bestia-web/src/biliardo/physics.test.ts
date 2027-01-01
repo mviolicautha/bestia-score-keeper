@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_SPEED, sightOf, strike } from "./physics";
+import { FIELDS, FRAME, MAX_SPEED, sightOf, strike, type Strike } from "./physics";
 import { CUE_SPOT, HALF_L, HALF_W, POCKETS, R, rack, type Balls, type Point } from "./table";
 
 const unit = ([x, y]: Point): Point => [x / Math.hypot(x, y), y / Math.hypot(x, y)];
@@ -53,7 +53,7 @@ describe("fisica delle bilie", () => {
   });
 
   it("la mira mostra la bilia che si colpisce e dove va", () => {
-    const balls: Balls = { 0: [-0.5, 0], 3: [0, 0.03], 4: [0.5, 0] }, sight = sightOf(balls, [1, 0]);
+    const balls: Balls = { 0: [-0.5, 0], 3: [0, 0.03], 4: [0.5, 0] }, sight = sightOf(balls, [1, 0], { speed: 0.6, spin: [0, 0] });
     expect(sight.ball).toBe(3);
     const { outcome } = straight(balls, [1, 0], 0.6);
     expect(outcome.first).toBe(3);
@@ -92,6 +92,77 @@ describe("fisica delle bilie", () => {
       expect(balls[8][1]).toBeCloseTo(0, 2);
       const last = Object.entries(balls).sort(([, a], [, b]) => b[0] - a[0]).slice(0, 5).sort(([, a], [, b]) => a[1] - b[1]).map(([n]) => Number(n));
       expect(last[0] < 8).not.toBe(last[4] < 8);
+    }
+  });
+});
+
+/** Le leggi che conosce chi gioca davvero. */
+describe("come su un tavolo vero", () => {
+  const deg = ([x, y]: Point) => (Math.atan2(y, x) * 180) / Math.PI;
+  /** La bianca arriva con quel taglio sulla 1, che sta al centro. */
+  const cut = (degrees: number, far: number): Balls => { const a = (degrees * Math.PI) / 180; return { 0: [-far - 2 * R * Math.cos(a), -2 * R * Math.sin(a)], 1: [0, 0] }; };
+  /** La velocità di una bilia un po' dopo il primo urto. */
+  function after(balls: Balls, shot: Omit<Strike, "dir">, ball: number, wait = 0.01): Point {
+    const s = strike(balls, { dir: [1, 0], ...shot }), row = s.numbers.length * FIELDS, k = s.numbers.indexOf(ball) * FIELDS;
+    const i = Math.ceil((s.knocks.find((n) => n.kind === "bilia")!.t + wait) / FRAME) * row + k;
+    return [(s.frames[i + row] - s.frames[i]) / FRAME, (s.frames[i + row + 1] - s.frames[i + 1]) / FRAME];
+  }
+
+  it("di striscio le due bilie partono quasi ad angolo retto", () => {
+    for (const a of [20, 45]) {
+      const balls = cut(a, 0.03), shot = { speed: 3, spin: [0, 0] as Point }, gap = deg(after(balls, shot, 1)) - deg(after(balls, shot, 0));
+      expect(gap).toBeGreaterThan(80);
+      expect(gap).toBeLessThan(91);
+    }
+  });
+
+  it("la bianca che rotola, a mezza bilia, devia di circa 30 gradi", () => {
+    for (const speed of [1, 1.6]) {
+      const turn = Math.abs(deg(after(cut(30, 0.9), { speed, spin: [0, 0.8] }, 0, 0.7)));
+      expect(turn).toBeGreaterThan(29);
+      expect(turn).toBeLessThan(36);
+    }
+  });
+
+  it("il taglio e l'effetto trascinano la bilia colpita, di più se si tira piano", () => {
+    const thrown = (speed: number) => 45 - deg(after(cut(45, 0.05), { speed, spin: [0, 0] }, 1)), turned = (speed: number) => deg(after(cut(0, 0.05), { speed, spin: [0.6, 0] }, 1));
+    for (const pull of [thrown, turned]) {
+      expect(pull(0.8)).toBeGreaterThan(2);
+      expect(pull(0.8)).toBeLessThan(6);
+      expect(pull(5)).toBeGreaterThan(0.3);
+      expect(pull(5)).toBeLessThan(pull(0.8) / 2);
+    }
+  });
+
+  it("la linea della mira è quella che farà la bilia", () => {
+    for (const a of [10, 40, 65]) for (const speed of [0.7, 2, 6]) for (const spin of [[0, 0], [0.7, 0], [-0.5, 0.5], [0, -0.8]] as Point[])
+      expect(Math.abs(deg(sightOf(cut(a, 0.3), [1, 0], { speed, spin }).out!) - deg(after(cut(a, 0.3), { speed, spin }, 1)))).toBeLessThan(0.5);
+  });
+
+  it("dall'acchito, a passo d'uomo, va alla sponda di fondo e torna", () => {
+    const { frames, count } = strike({ 0: [-HALF_L + R, 0.1] }, { dir: [1, 0], speed: 1.35, spin: [0, 0.8] });
+    let far = 0;
+    for (let i = 1; i < count; i++) far += Math.abs(frames[i * FIELDS] - frames[(i - 1) * FIELDS]);
+    expect(far / (2 * HALF_L)).toBeGreaterThan(1.6);
+    expect(far / (2 * HALF_L)).toBeLessThan(2.3);
+  });
+
+  it("nessun urto regala energia, e chi gira da fermo non fa aspettare", () => {
+    for (let g = 1; g <= 25; g++) {
+      const s = strike(rack(dice(g)), { dir: unit([Math.cos(g), Math.sin(g)]), speed: 6, spin: [0.8, 0.4] }), row = s.numbers.length * FIELDS, energy: number[] = [];
+      let moved = 0;
+      for (let i = 1; i < s.count; i++) {
+        let e = 0;
+        for (let k = 0; k < row; k += FIELDS) {
+          const a = i * row + k, v = Math.hypot(s.frames[a] - s.frames[a - row], s.frames[a + 1] - s.frames[a - row + 1]) / FRAME;
+          if (v > 1e-4) moved = i;
+          e += v * v + 0.4 * R * R * (s.frames[a + 2] ** 2 + s.frames[a + 3] ** 2 + s.frames[a + 4] ** 2);
+        }
+        // Un urto a metà fotogramma confonde le velocità: si guarda il massimo degli ultimi.
+        if (i > 6) expect(e).toBeLessThanOrEqual(Math.max(...energy.slice(-6)) * 1.02 + 0.01);
+        energy.push(e);
+      }
+      expect((s.count - moved) * FRAME).toBeLessThan(0.6);
     }
   });
 });

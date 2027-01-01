@@ -54,8 +54,16 @@ describe("regia del biliardo", () => {
     r.sync(next([started]));
     run(r, 2);
     expect(r.phase).toBe("prepara");
-    run(r, 2);
+    run(r, 2.6);
     expect(r.phase).not.toBe("prepara");
+  });
+
+  it("gli altri, presa la mira, provano il colpo due volte prima di tirare", () => {
+    const r = new Regia([started]), pulls: number[] = [];
+    r.sync(next([started]));
+    for (let i = 0; i < 200 && r.phase === "prepara"; i++) { r.tick(1 / 60); pulls.push(r.aim.pull); }
+    expect(pulls.filter((p, i) => p > 0.1 && p > pulls[i - 1] && p >= pulls[i + 1])).toHaveLength(2);
+    expect(r.phase).toBe("colpo");
   });
 
   it("con tanti tiri arretrati fa vedere solo l'ultimo; se la storia cambia salta al presente", () => {
@@ -69,6 +77,20 @@ describe("regia del biliardo", () => {
     r.sync(events.slice(0, 2));
     expect(r.state).toEqual(replay(events.slice(0, 2)));
     expect(r.phase).toBe("mira");
+  });
+
+  it("se il proprio tiro non si salva le bilie tornano dov'erano, e si può riprovare", () => {
+    const r = new Regia([started]), failed = next([started]), retry = next([started], { speed: 5 });
+    r.sync(failed, true);
+    run(r, 1);
+    expect(r.phase).toBe("bilie");
+    r.sync([started]);
+    expect(r.phase).toBe("mira");
+    expect(r.state).toEqual(replay([started]));
+    expect(r.balls.get(0)).toMatchObject({ x: started.rack[0][0], y: started.rack[0][1], drop: null });
+    r.sync(retry, true);
+    run(r, 40);
+    expect(r.state).toEqual(replay(retry));
   });
 
   it("un tiro arrivato mentre ne corre un altro aspetta il suo momento", () => {

@@ -5,7 +5,7 @@ import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
 import { nameOf, other, type BiliardoState } from "../engine";
 import { sightOf } from "../physics";
-import type { Regia } from "../regia";
+import { speedOf, type Regia } from "../regia";
 import { R, type Point } from "../table";
 import type { TableView } from "../vista";
 import { createBalls } from "./bilie";
@@ -83,16 +83,16 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const winners = () => state.teams[state.winner ?? (state.last?.black === "persa" ? other(state.last.side) : state.last?.side ?? 0)];
 
   // --- Camera ---
-  const orbit = { az: 0, el: 0.6, far: 1, touched: -10 };
+  const orbit = { az: 0, /** Dove sta andando a mettersi. */ to: 0, el: 0.6, far: 1, touched: -10 };
   /** Da quando la partita è finita: finché non si tocca niente, si inquadra chi ha vinto. */
   let over = 0;
   /** Quanto si sta alti a mirare, da 0 a 1. */
-  let head = 0.3, clock = 0;
+  let head = 0.42, clock = 0;
   const at = new THREE.Vector3(0, 2.2, 3), to = new THREE.Vector3(0, BED, 0), wantAt = new THREE.Vector3(), wantTo = new THREE.Vector3();
-  let fov = 45, settle = 0, lastMine = false;
+  let fov = 45, settle = 0, swing = 0, lastMine = false;
   const upright = () => camera.aspect < 1;
   /** In verticale si guarda per il lungo del tavolo, in orizzontale per il largo. */
-  const home = () => { orbit.az = upright() ? -Math.PI / 2 : 0; orbit.el = upright() ? 0.72 : 0.52; };
+  const home = () => { orbit.az = orbit.to = upright() ? -Math.PI / 2 : 0; orbit.el = upright() ? 0.72 : 0.52; };
   let was = upright();
   const shotFrom = { cue: regia.cue, dir: regia.aim.dir };
 
@@ -116,8 +116,10 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     const f = upright() ? wide(50) : Math.max(47, wide(50)), h = 2 * Math.atan(Math.tan(degToRad(f / 2)) * camera.aspect);
     // Ci deve stare il tavolo per intero, visto da lì.
     const side = Math.abs(Math.cos(orbit.az)) * (OUT_X + 0.14) + Math.abs(Math.sin(orbit.az)) * (OUT_Z + 0.14), deep = Math.abs(Math.cos(orbit.az)) * OUT_Z + Math.abs(Math.sin(orbit.az)) * OUT_X;
-    const far = clamp((side / Math.tan(h / 2) + deep * 0.6) * orbit.far, 1.5, 4.9);
-    wantTo.set(0, BED + (upright() ? -0.12 : 0.17), 0);
+    // Sugli schermi bassi il segnapunti si mangia di più: si sta un po' più lontani e si guarda più in alto.
+    const low = upright() ? 0 : clamp((620 - el.clientHeight) / 250, 0, 1);
+    const far = clamp((side / Math.tan(h / 2) + deep * 0.6) * orbit.far * (1 + 0.1 * low), 1.5, 4.9);
+    wantTo.set(0, BED + (upright() ? -0.12 : 0.3 + 0.1 * low), 0);
     wantAt.set(Math.sin(orbit.az) * Math.cos(orbit.el), Math.sin(orbit.el), Math.cos(orbit.az) * Math.cos(orbit.el)).multiplyScalar(far).add(wantTo);
     wantAt.set(clamp(wantAt.x, -ROOM_X + 0.15, ROOM_X - 0.15), clamp(wantAt.y, 1, 2.98), clamp(wantAt.z, -ROOM_Z + 1.3, ROOM_Z - 0.15));
     return f;
@@ -127,6 +129,10 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     const close = mine();
     if (close !== lastMine) { lastMine = close; settle = 0; }
     settle += dt;
+    // Se cambia lato gira attorno al tavolo: piano all'inizio e alla fine.
+    const turn = angle(orbit.to - orbit.az);
+    swing = lerp(swing, clamp(turn * 2.4, -2.1, 2.1), 1 - Math.exp(-5 * Math.min(dt, 1)));
+    orbit.az = Math.abs(turn) < 0.002 ? orbit.to : angle(orbit.az + swing * Math.min(dt, 0.1));
     // Mentre si cambia punto di vista si va piano, poi la camera sta dietro alla mira.
     const rate = regia.phase === "bilie" || regia.phase === "esito" ? 2.6 : lerp(3, close ? 16 : 7, clamp((settle - 0.5) / 0.9, 0, 1)), k = dt > 5 ? 1 : 1 - Math.exp(-rate * dt);
     fov += (desire() - fov) * k;
@@ -143,11 +149,11 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   /** Chi non tira si mette dove non dà fastidio, e si sposta solo se serve. */
   const arrange = () => {
     const goal = regia.phase === "mira" || regia.phase === "prepara" ? shootingSpot(regia.cue, regia.aim.dir).u : shooter().u, free = clock - orbit.touched > 0.8;
-    const eye = spotOf([wantAt.x, -wantAt.z]).u, close = mine();
+    const eye = spotOf([Math.sin(orbit.to) * 3, -Math.cos(orbit.to) * 3]).u, close = mine();
     // Chi tira non deve coprire il tavolo: la camera passa dall'altra parte.
-    if (!close && free && regia.phase !== "colpo" && regia.phase !== "bilie" && Math.abs(wayTo(goal, eye)) < (upright() ? 0.75 : 1.1)) orbit.az = angle(orbit.az + Math.PI);
-    if (seats && Math.abs(wayTo(seats.shooter, goal)) < 0.9 && (close || Math.abs(angle(seats.az - orbit.az)) < 1)) return;
-    seats = { shooter: goal, az: orbit.az };
+    if (!close && free && regia.phase !== "colpo" && regia.phase !== "bilie" && Math.abs(wayTo(goal, eye)) < (upright() ? 0.75 : 1.1)) orbit.to = angle(orbit.to + Math.PI);
+    if (seats && Math.abs(wayTo(seats.shooter, goal)) < 0.9 && (close || Math.abs(angle(seats.az - orbit.to)) < 1)) return;
+    seats = { shooter: goal, az: orbit.to };
     const rest = order.filter((id) => id !== state.turn.playerId), spots = waitingSpots(rest.length, goal, close ? null : eye);
     // Ognuno va al posto libero più vicino.
     for (const id of rest) {
@@ -237,7 +243,9 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     place.visible = show && !!state.hand;
     place.position.set(cue[0], BED + 0.0018, -cue[1]);
     if (!show) return;
-    const s = sightOf({ ...state.balls, 0: cue }, dir), long = Math.hypot(s.at[0] - cue[0], s.at[1] - cue[1]);
+    const { pull, spin } = regia.aim;
+    // Finché la stecca è ferma si pensa a un tiro medio.
+    const s = sightOf({ ...state.balls, 0: cue }, dir, { speed: speedOf(pull || 0.45), spin }), long = Math.hypot(s.at[0] - cue[0], s.at[1] - cue[1]);
     const start: Point = [cue[0] + dir[0] * R * 1.3, cue[1] + dir[1] * R * 1.3];
     if (!state.aid) {
       draw(path, start, dir, Math.min(0.35, long - R * 2.3));
@@ -282,7 +290,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     }));
     if (!alive) return;
     // Ognuno parte già al suo posto.
-    for (let i = 0; i < 90; i++) { clock += 0.05; desire(); move(0.05); }
+    for (let i = 0; i < 90; i++) { clock += 0.05; desire(); move(0.05); orbit.az = orbit.to; }
     shoot(10);
     balls.update(regia.balls, 0);
     regia.onEnd = react;
@@ -315,7 +323,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     orbit(dx, dy) {
       if (mine()) { head = clamp(head + dy * 1.6, 0, 1); return; }
       orbit.touched = clock;
-      orbit.az = angle(orbit.az - dx * 3.2);
+      orbit.az = orbit.to = angle(orbit.az - dx * 3.2);
       orbit.el = clamp(orbit.el + dy * 1.8, 0.22, 1.1);
     },
     zoom(k) {

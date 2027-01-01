@@ -37,6 +37,9 @@ function skin(n: number, own: Own) {
   }, own);
 }
 
+/** Quanto scende una bilia prima di sparire, e quanto si sposta dal centro della buca. */
+const DEPTH = 0.2, ROOM = 0.028;
+
 export function createBalls(own: Own) {
   const group = new THREE.Group();
   const sphere = new THREE.SphereGeometry(R, 40, 24), blot = new THREE.PlaneGeometry(R * 3.4, R * 3.4).rotateX(-Math.PI / 2);
@@ -67,16 +70,16 @@ export function createBalls(own: Own) {
     update(balls: ReadonlyMap<number, BallView>, dt: number) {
       list.forEach(({ ball, shadow }, n) => {
         const b = balls.get(n);
-        const fall = b?.drop ? Math.min(1, b.drop.since / 0.32) : 0;
-        ball.visible = !!b && fall < 1;
-        shadow.visible = ball.visible && fall === 0;
+        const since = b?.drop?.since ?? 0, down = (9.81 / 2) * since * since;
+        ball.visible = !!b && down < DEPTH;
+        shadow.visible = ball.visible && !b?.drop;
         if (!b || !ball.visible) return;
         ball.position.set(b.x, BED + R, -b.y);
         if (b.drop) {
-          const [px, py] = POCKETS[b.drop.pocket].at;
-          ball.position.x += (px - b.x) * Math.min(1, fall * 1.8);
-          ball.position.z += (-py + b.y) * Math.min(1, fall * 1.8);
-          ball.position.y -= 0.17 * fall * fall;
+          // Entra con la velocità che ha, batte sul fondo della buca e cade. Se arriva piano si rovescia oltre il bordo.
+          const [px, py] = POCKETS[b.drop.pocket].at, [vx, vy] = b.drop.v, dx = b.x - px, dy = b.y - py, far = Math.hypot(dx, dy) || 1, pull = Math.max(0, 0.35 - Math.hypot(vx, vy)) / far;
+          const x = dx + (vx - dx * pull) * since, y = dy + (vy - dy * pull) * since, off = Math.hypot(x, y), stop = Math.min(1, Math.max(far * (1 - since / 0.12), ROOM) / off);
+          ball.position.set(px + x * stop, BED + R - down, -(py + y * stop));
         }
         shadow.position.set(b.x, BED + 0.0012, -b.y);
         axis.set(b.wx, b.wz, -b.wy);
