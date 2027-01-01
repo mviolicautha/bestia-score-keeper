@@ -46,6 +46,9 @@ describe("barra in basso", () => {
     expect(tabOf("/mercante")).toBe("partite");
     expect(tabOf("/mercante/statistiche")).toBe("profilo");
     expect(tabOf("/mercante/g/KX7P2")).toBeNull();
+    expect(tabOf("/biliardo")).toBe("partite");
+    expect(tabOf("/biliardo/statistiche")).toBe("profilo");
+    expect(tabOf("/biliardo/g/KX7P2")).toBeNull();
     expect(tabOf("/partita/abc")).toBeNull();
     expect(tabOf("/gioca/abc")).toBeNull();
     expect(tabOf("/tv/abc")).toBeNull();

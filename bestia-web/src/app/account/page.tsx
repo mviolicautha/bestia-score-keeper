@@ -256,6 +256,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
         <Row icon={<UserRound size={18} />} label="Personaggio" onClick={openCharacter} />
         <Row icon={<BarChart3 size={18} />} label="Statistiche Bestia" onClick={() => router.push("/statistiche")} />
         <Row icon={<BarChart3 size={18} />} label="Statistiche Mercante" onClick={() => router.push("/mercante/statistiche")} />
+        <Row icon={<BarChart3 size={18} />} label="Statistiche Biliardo" onClick={() => router.push("/biliardo/statistiche")} />
       </ul>
 
       <GiftKeys ask={setConfirm} show={show} />

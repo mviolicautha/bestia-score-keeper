@@ -16,6 +16,8 @@ import { InviteSheet } from "@/components/InviteSheet";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { AccountRequired, inputClass, MemberFace, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
+import { BiliardoGroupSection } from "@/biliardo/GroupSection";
+import { EightBall } from "@/components/EightBall";
 import { MercanteGroupSection } from "@/mercante/GroupSection";
 import { nicknamesFor } from "@/lib/gameView";
 import { WrappedCard } from "@/components/wrapped/WrappedCard";
@@ -126,7 +128,10 @@ export default function GroupPage() {
         <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Mercante in Fiera" onClick={() => router.push(`/mercante?compagnia=${g.id}`)}>
           <ShoppingBasket size={20} /> Mercante
         </Button>
-        <Button variant="secondary" className="col-span-2 flex items-center justify-center gap-2" onClick={() => setInviting(true)}>
+        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di biliardo" onClick={() => router.push(`/biliardo?compagnia=${g.id}`)}>
+          <EightBall /> Biliardo
+        </Button>
+        <Button variant="secondary" className="flex items-center justify-center gap-2" onClick={() => setInviting(true)}>
           <QrCode size={20} /> Invita
         </Button>
       </div>
@@ -199,6 +204,7 @@ export default function GroupPage() {
       )}
 
       <MercanteGroupSection groupId={g.id} />
+      <BiliardoGroupSection groupId={g.id} />
 
       <section className="mt-7">
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white/40">Membri</h2>

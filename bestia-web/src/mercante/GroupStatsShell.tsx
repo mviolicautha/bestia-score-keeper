@@ -8,8 +8,8 @@ import { GroupStatsSwitch } from "@/components/GameSwitch";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
 
-/** La cornice delle statistiche di compagnia (Mercante e generale): accesso, caricamento, errori. `load` deve restare la stessa funzione. */
-export function GroupStatsShell<T>({ current, load, children }: { current: "mercante" | "generale"; load: (group: GroupDetail) => Promise<T>; children: (data: T, group: GroupDetail) => React.ReactNode }) {
+/** La cornice delle statistiche di compagnia (Mercante, biliardo e generale): accesso, caricamento, errori. `load` deve restare la stessa funzione. */
+export function GroupStatsShell<T>({ current, load, children }: { current: "mercante" | "biliardo" | "generale"; load: (group: GroupDetail) => Promise<T>; children: (data: T, group: GroupDetail) => React.ReactNode }) {
   const { id } = useParams<{ id: string }>();
   const { account } = useAccount();
   const registered = !!account?.username;
