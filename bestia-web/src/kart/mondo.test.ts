@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Brain } from "./computer";
 import { IDLE, sparkOf, SPARKS, World, type Intent, type Setup, type WorldEvent } from "./mondo";
 import { ALL, draw } from "./oggetti";
-import { LAP, PADS, RAMPS, spotAt, surface, locate } from "./pista";
+import { bend, LAP, PADS, RAMPS, spotAt, surface, locate } from "./pista";
 
 const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const GO: Intent = { ...IDLE, gas: true }, DT = 1 / 60;
@@ -51,6 +51,31 @@ describe("guida", () => {
     w.take();
     expect(run(w, 0.05, GO)).toContainEqual(expect.objectContaining({ type: "turbo", why: "derapata", level: 1 }));
     expect(k.boost).toBeGreaterThan(SPARKS[0].boost - 0.1);
+  });
+  it("la derapata non gira di scatto: sul dritto resta puntata lungo la strada, e il controsterzo la allarga", () => {
+    const swing = (steer: number) => {
+      const w = make(), k = drop(w, 180, 0, 20);
+      // Prima c'è il saltello: la derapata comincia quando si ritocca terra.
+      for (let i = 0; i < 40 && !k.drift; i++) w.step(DT, { ...GO, steer: 1, drift: true });
+      const from = k.yaw; run(w, 0.5, { ...GO, steer, drift: true });
+      expect(k.drift).toBe(1);
+      return Math.abs(Math.atan2(Math.sin(k.yaw - from), Math.cos(k.yaw - from)));
+    };
+    const [out, none, full] = [-1, 0, 1].map(swing);
+    expect(out).toBeLessThan(0.2);
+    expect(none).toBeGreaterThan(out);
+    expect(full).toBeGreaterThan(none);
+    expect(full).toBeLessThan(0.75);
+  });
+  it("nelle curve vere si derapa col pollice a metà senza finire nel muro interno", () => {
+    const bends = Array.from({ length: LAP / 2 }, (_, i) => i * 2).filter((s) => Math.abs(bend(s, 30)) > 0.7).filter((s, i, all) => !i || s - all[i - 1] > 2);
+    expect(bends.length).toBeGreaterThan(3);
+    for (const s of bends) for (const d of [-2, 0, 2]) {
+      const w = make(), k = drop(w, s, d, 20), way = Math.sign(bend(s, 30));
+      let inside = 0;
+      for (let t = 0; t < 1.3; t += DT) { w.step(DT, { ...GO, steer: way * 0.6, drift: true }); for (const e of w.take()) if (e.type === "botto" && k.spot.d * way > 0) inside = Math.max(inside, e.hard); }
+      expect(inside, `curva a ${s} m, partendo da ${d}`).toBeLessThan(0.2);
+    }
   });
   it("la striscia dà il turbo, e si va più forte del massimo", () => {
     const w = make(), p = PADS[0], k = drop(w, p.s - 8, p.d);

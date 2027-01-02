@@ -8,6 +8,7 @@ import { Batch, dice, grain, painted, stones, type Own } from "@/sparatutto/scen
 import { CORTONA, HILLS, HOUSES, LAWN, ROADS, ROOFS, SHOPS, TREES } from "../camucia/paese";
 import { LINE, STREETS } from "../camucia/pista";
 import { bend, ground, LAP, locate, PAD, PADS, RAMPS, ROUNDS, spotAt, surface } from "../pista";
+import { createOutskirts, sunk } from "./dintorni";
 import { bayOf, facades, PAINTS, type Bay, type Paint } from "./facciate";
 import { bladeOf, clothOf, frontOf, plateOf, shopArt } from "./negozi";
 
@@ -30,6 +31,8 @@ const mesh = (pos: number[], uv: number[]) => {
 const WALK = 1.7, KERB = 0.13;
 /** Quanto prende il disegno del terreno (metri). */
 const MAP = { x: -280, z: -240, w: 560, h: 440, px: 3.65 } as const;
+/** Le case un po' lontane dalla pista hanno muri più semplici, della tinta più vicina. */
+const COAT: Record<Paint, number> = { ocra: 0, giallo: 1, crema: 2, rosa: 3, bianco: 4, cotto: 3, salvia: 4, pesca: 3 };
 /** Il tumulo etrusco, il Melone di Camucia: centro, raggio, altezza. */
 const MOUND = { x: -172, z: -2, r: 27, high: 7 } as const;
 const rise = (x: number, z: number) => { const k = hypot(x - MOUND.x, z - MOUND.z) / MOUND.r; return k < 1 ? MOUND.high * (0.5 + 0.5 * cos(k * PI)) : 0; };
@@ -95,12 +98,10 @@ export function createTown(own: Own) {
     // I vialetti del parco Emanuele Petri.
     c.strokeStyle = "#e2d3ae"; c.lineWidth = 5; c.beginPath(); c.ellipse(195, 92, 25, 17, 0.5, 0, 7); c.stroke(); c.fillStyle = "#e2d3ae"; c.beginPath(); c.ellipse(190, 78, 11, 7, 0.4, 0, 7); c.fill();
     c.fillStyle = "#5f4a7a"; c.beginPath(); c.ellipse(195, 102, 8, 5, 0.1, 0, 7); c.fill();
-    c.fillStyle = "#8a9a5a"; for (const [x, z, w, h] of [[MAP.x, MAP.z, MAP.w, 1], [MAP.x, MAP.z + MAP.h - 1, MAP.w, 1], [MAP.x, MAP.z, 1, MAP.h], [MAP.x + MAP.w - 1, MAP.z, 1, MAP.h]]) c.fillRect(x, z, w, h);
   }, own);
-  const wide = 480, cells = 96, land = keep(new THREE.PlaneGeometry(1, 1, cells, cells)), spot = land.attributes.position, span = land.attributes.uv;
+  const cells = 110, land = keep(new THREE.PlaneGeometry(1, 1, cells, cells)), spot = land.attributes.position, span = land.attributes.uv;
   for (let j = 0, k = 0; j <= cells; j++) for (let i = 0; i <= cells; i++, k++) {
-    // Più fitto in mezzo che ai bordi.
-    const bendy = (t: number) => (t * 2 - 1) * (0.55 + 0.45 * abs(t * 2 - 1)) * wide, x = bendy(i / cells), z = bendy(j / cells);
+    const x = MAP.x + (i / cells) * MAP.w, z = MAP.z + (j / cells) * MAP.h;
     spot.setXYZ(k, x, ground(x, z) - 0.16 + rise(x, z), z);
     span.setXY(k, (x - MAP.x) / MAP.w, 1 - (z - MAP.z) / MAP.h);
   }
@@ -108,6 +109,8 @@ export function createTown(own: Own) {
   const field = new THREE.Mesh(land, std({ map: soil, roughness: 1 }));
   field.receiveShadow = true;
   group.add(field);
+  const around = createOutskirts(own, MAP, (x, z) => ground(x, z) - 0.16);
+  group.add(around.group);
 
   // --- La pista: asfalto, cordoli, marciapiedi ---
   const n = LINE.length, cross = (s: number, d: number, up = 0) => { const p = spotAt(s, d); return [p.x, ground(p.x, p.z) + up, p.z] as const; };
@@ -232,6 +235,7 @@ export function createTown(own: Own) {
     pts.forEach((p, i) => {
       const q = pts[(i + 1) % pts.length], long = hypot(q[0] - p[0], q[1] - p[1]), { wall: { out, near, shops }, sees } = walls[i], bays = max(1, round(long / 3.2));
       if (long < 0.3) return;
+      if (near > 75 && long > 3) { const b0 = bayOf(paint, "cieca"); t.add(face, quad(q, p, base, root, b0)); t.add(around.coats[COAT[paint]], quad(q, p, root, top, [0, 0, round(long / 3.5) / 2, floors / 2])); return; }
       if (near > 75 || long < 1.6) { t.add(face, quad(q, p, base, top, bayOf(paint, "cieca"))); return; }
       if (base < root) t.add(face, quad(q, p, base, root, bayOf(paint, "cieca")));
       const balcony = d() < 0.6 ? floor(d() * bays) : -1, main = sees && near < 22;
@@ -433,10 +437,10 @@ export function createTown(own: Own) {
   const far = (x: number, z: number) => { const { rows, step } = HILLS, u = max(0, min(rows[0].length - 1.001, (x - HILLS.x) / step)), v = max(0, min(rows.length - 1.001, (z - HILLS.z) / step)), i = floor(u), j = floor(v), a = u - i, c = v - j; return (rows[j][i] * (1 - a) + rows[j][i + 1] * a) * (1 - c) + (rows[j + 1][i] * (1 - a) + rows[j + 1][i + 1] * a) * c; };
   const hills = keep(new THREE.PlaneGeometry(1, 1, HILLS.rows[0].length - 1, HILLS.rows.length - 1)), hp = hills.attributes.position, hu = hills.attributes.uv, tone: number[] = [], paint0 = new THREE.Color(), d2 = dice(19);
   for (let j = 0, k = 0; j < HILLS.rows.length; j++) for (let i = 0; i < HILLS.rows[0].length; i++, k++) {
-    const x = HILLS.x + i * HILLS.step, z = HILLS.z + j * HILLS.step, y = HILLS.rows[j][i], close = max(0, 1 - hypot(x, z) / 760);
-    hp.setXYZ(k, x, y - close * 40 - (hypot(x, z) < 640 ? 6 : 0), z); hu.setXY(k, x / 110, z / 110);
+    const x = HILLS.x + i * HILLS.step, z = HILLS.z + j * HILLS.step, y = HILLS.rows[j][i], down = sunk(x, z);
+    hp.setXYZ(k, x, y - down, z); hu.setXY(k, x / 110, z / 110);
     // In basso campi, a mezza costa olivi, in alto bosco.
-    if (y < 14) paint0.setHSL((60 + d2() * 40) / 360, 0.36, 0.46 + d2() * 0.12); else if (y < 300) paint0.setHSL((74 + d2() * 22) / 360, 0.27, 0.4 + d2() * 0.1); else paint0.setHSL((96 + d2() * 16) / 360, 0.32, 0.29 + d2() * 0.07);
+    if (y < 14) paint0.setHSL((44 + d2() * 50) / 360, 0.4, 0.36 + d2() * 0.12); else if (y < 300) paint0.setHSL((74 + d2() * 22) / 360, 0.3, 0.33 + d2() * 0.09); else paint0.setHSL((96 + d2() * 16) / 360, 0.32, 0.29 + d2() * 0.07);
     tone.push(paint0.r, paint0.g, paint0.b);
   }
   hills.setAttribute("color", new THREE.Float32BufferAttribute(tone, 3)); hills.computeVertexNormals();
@@ -464,6 +468,7 @@ export function createTown(own: Own) {
     }
   }, own) })));
   dome.renderOrder = -1;
+  dome.add(around.ring);
   group.add(dome);
   const sun = new THREE.DirectionalLight("#ffe0b0", 3.1);
   sun.castShadow = true;
