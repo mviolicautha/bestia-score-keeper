@@ -10,7 +10,7 @@ import { clamp, turnOf } from "../pista";
 import { createTown, type Place } from "./citta";
 import { createThings } from "./cose3d";
 import { createEffects } from "./effetti";
-import { createGarage } from "./kart3d";
+import { createGarage } from "./garage";
 import { Driver } from "./pilota";
 
 /** `giro`: la camera gira attorno alla griglia, prima di cominciare. */
