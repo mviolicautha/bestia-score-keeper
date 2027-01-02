@@ -185,7 +185,7 @@ export function createTownGround(own: Own) {
 
   // --- Lontano: il paese in un foglio solo, e i campi attorno ---
   const [x0, z0, x1, z1] = TOWN, W = x1 - x0, H = z1 - z0, size = 2048, tall = round((size * H) / W);
-  const back = { polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }, wide = dressed(painted(size, tall, (c) => { const k = size / W; c.setTransform(k, 0, 0, k, -x0 * k, -z0 * k); paint(c, TOWN, false, null); }, own), undefined, back, WORN);
+  const back = { polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }, wide = dressed(painted(size, tall, (c) => { const k = size / W; c.setTransform(k, 0, 0, k, -x0 * k, -z0 * k); paint(c, TOWN, false, null); }, own, undefined, true), undefined, back, WORN);
   const inTown = (x: number, z: number) => [(x - x0) / W, 1 - (z - z0) / H] as const;
   for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) { const g = sheet(steps(x0 + i * 512, x0 + (i + 1) * 512, STEP), steps(z0 + j * 544, z0 + (j + 1) * 544, STEP), inTown); own.push(g); add(g, wide); }
   const fields = dressed(painted(512, 512, (c) => { c.fillStyle = "#7f8456"; c.fillRect(0, 0, 512, 512); blots(c, 3, 260, [0, 0, 512, 512], [10, 90], 0.4, (k) => (k < 0.4 ? "98,108,62" : k < 0.75 ? "142,138,82" : "88,98,58")); }, own, [1, 1]));

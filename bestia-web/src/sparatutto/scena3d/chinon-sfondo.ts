@@ -109,6 +109,6 @@ export function createBackdrop(own: Own, sun: THREE.Vector3) {
   };
   add(band(0, 360, 0, 90, 64, 24), painted(1536, 384, (c) => sky(c, 1536, 384, sun), own), -10, false);
   // Dalla parte di Cortona il disegno è fitto, dalla parte della pianura basta meno.
-  for (const [a0, a1, W] of [[-25, 95, 4096], [95, 335, 3072]] as const) { const k = W / (a1 - a0), H = Math.round((HIGH - LOW) * k); add(band(a0, a1, LOW, HIGH, 80, 6), painted(W, H, (c) => hills(c, a0, a1, k), own), -9, true); }
+  for (const [a0, a1, W] of [[-25, 95, 4096], [95, 335, 3072]] as const) { const k = W / (a1 - a0), H = Math.round((HIGH - LOW) * k); add(band(a0, a1, LOW, HIGH, 80, 6), painted(W, H, (c) => hills(c, a0, a1, k), own, undefined, true), -9, true); }
   return group;
 }

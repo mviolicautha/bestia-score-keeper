@@ -93,7 +93,7 @@ function piece(c: C, what: Piece, seed: number, wall: string, name?: Wall) {
   }
   if (what === "aula") { window(14, 64, 108, 112, d() < 0.3 ? 0.25 : 0); window(134, 64, 108, 112, d() < 0.3 ? 0.25 : 0); }
 }
-const atlas = (own: Own, plaster: readonly string[], pieces: readonly Piece[], size = SIZE, names?: readonly Wall[]) => painted(size * pieces.length, size * plaster.length, (c) => plaster.forEach((wall, j) => pieces.forEach((p, i) => { c.save(); c.scale(size / SIZE, size / SIZE); c.translate(i * SIZE, j * SIZE); c.beginPath(); c.rect(0, 0, SIZE, SIZE); c.clip(); piece(c, p, 7 + j * 37 + i * 5, wall, names?.[j]); c.restore(); })), own);
+const atlas = (own: Own, plaster: readonly string[], pieces: readonly Piece[], size = SIZE, names?: readonly Wall[]) => painted(size * pieces.length, size * plaster.length, (c) => plaster.forEach((wall, j) => pieces.forEach((p, i) => { c.save(); c.scale(size / SIZE, size / SIZE); c.translate(i * SIZE, j * SIZE); c.beginPath(); c.rect(0, 0, SIZE, SIZE); c.clip(); piece(c, p, 7 + j * 37 + i * 5, wall, names?.[j]); c.restore(); })), own, undefined, true);
 
 /** Coppi: un disegno ogni due metri, `v` sale lungo la falda. */
 const coppi = (c: C, seed: number) => { const d = dice(seed); c.fillStyle = "#6e3a27"; c.fillRect(0, 0, 256, 256); for (let y = 0; y < 8; y++) for (let x = 0; x < 10; x++) { const a = x * 25.6, g = c.createLinearGradient(a, 0, a + 25, 0), h = 14 + d() * 11, s = 38 + d() * 12, l = 40 + d() * 13; g.addColorStop(0, `hsl(${h} ${s}% ${l * 0.62}%)`); g.addColorStop(0.45, `hsl(${h} ${s}% ${l * 1.14}%)`); g.addColorStop(1, `hsl(${h} ${s}% ${l * 0.6}%)`); c.fillStyle = g; c.beginPath(); c.roundRect(a + 1, y * 32 - 3, 23, 35, [0, 0, 9, 9]); c.fill(); } grain(c, 256, 256, seed + 1, 40, 0.14, 0.1); };
