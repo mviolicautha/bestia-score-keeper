@@ -45,6 +45,21 @@ for h in H:
             if r and rnd()<SHOPST.get(r[1]['n'],1 if r[1]['n']=='Piazza Sergardi' else .04): k='b'
         fl+=k
     h['q']=q; h['fl']=fl; h['kind']=kind
+# --- di che è fatto il tetto, dalla foto: il satellite guarda di sbieco, e il tetto cade un po' più in là della pianta
+from PIL import Image
+FOTO=np.asarray(Image.open('foto.png').convert('RGB')).astype(float)
+def tetto(h):
+    g=h['p'].buffer(-.7) if h['p'].area>30 else h['p']; a,b,c,d=g.bounds; kx,kz=.28*h['h'],-.13*h['h']
+    q=[FOTO[min(3759,max(0,int((z+kz-Z0)*4))),min(5359,max(0,int((x+kx-X0)*4)))] for x in np.arange(a,c,.8) for z in np.arange(b,d,.8) if g.contains(Point(x,z))]
+    if len(q)<4: return 'v'
+    q=np.array(q); l=q.mean(1); r,v,b=np.median(q[l>=np.percentile(l,35)],axis=0)
+    if r-b<30: return 'w' if r+v+b>585 else 'n' if r+v+b<315 and h['h']>7 else 'p'     # piano, chiaro o grigio, oppure falde scure
+    if r-b<44 and r-v<38: return 'b'
+    if r-v>66: return 'r'                                          # tegole nuove, rosse
+    if r+v+b<345: return 'b'                                       # coppi scuri
+    return 'v' if r-v<40 else 'a'                                  # coppi vecchi, o arancioni
+for h in H: h['tetto']=tetto(h)
+print(collections.Counter(h['tetto'] for h in H))
 # --- negozi: l'insegna sta sulla facciata verso la strada piu' vicina
 CAT={}
 def cat(t):
@@ -143,7 +158,7 @@ while i<len(fl):
     while j<len(fl) and fl[j]==fl[i] and j-i<1023: j+=1
     runs.append((int(fl[i]),j-i)); i=j
 ss=''.join((B64[k*16+n] if n<15 else B64[k*16+15]+B64[n>>6]+B64[n&63]) for k,n in runs)
-HH='\n'.join(f"{h['kind']}{dm(h['h'])}|{h['fl']}|{line(h['q'])}" for h in H)
+HH='\n'.join(f"{h['kind']}{dm(h['h'])}|{h['fl']}|{line(h['q'])}|{h['tetto']}" for h in H)
 RR='\n'.join(f"{r['k']}|{r['w']}|{r['n']}|{line(r['l'].coords)}" for r in ROADS)
 tr=' '.join(f"{t[3]}{dm(t[0])},{dm(t[1])},{dm(t[2])}" for t in G['T'])
 mil=lambda a:str(int(round(math.atan2(math.sin(a),math.cos(a))*100)))
@@ -166,7 +181,7 @@ out=f'''/**
  */
 /** Il giro del paese, in metri. */
 export const AROUND: readonly (readonly [number, number])[] = {json_ring};
-/** Una per riga: tipo e altezza | lati (x nascosto, m cieco, n con finestre, b con la bottega) | pianta. */
+/** Una per riga: tipo e altezza | lati (x nascosto, m cieco, n con finestre, b con la bottega) | pianta | tetto visto dall'alto (a arancione, r rosso, v vecchio, b bruno, p piano grigio, w piano chiaro, n falde grigio scuro). */
 export const HOUSES = {js(HH)};
 /** tipo | larghezza | nome | linea. */
 export const ROADS = {js(RR)};

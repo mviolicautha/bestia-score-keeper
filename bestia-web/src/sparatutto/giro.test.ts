@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { townWorld } from "./giro";
-import { SQUARE } from "./mappe/camucia";
+import { SQUARE } from "./mappe/camucia-vero";
 import { still, type Intent } from "./mondo";
 import { walkers } from "./partita";
 import { dice } from "./scena3d/batch";

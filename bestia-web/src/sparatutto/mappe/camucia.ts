@@ -8,8 +8,9 @@ import type { Goods } from "../roba";
 import { CARS, ground as yard, RING as YARD, SCHOOL, SOLIDS as YARD_SOLIDS, type What as YardWhat } from "./chinon";
 import { REACH } from "./chinon-quote";
 import * as D from "./camucia-dati";
+import * as V from "./camucia-vero";
 
-const { PI, hypot, max, min, abs, floor } = Math;
+const { hypot, max, min, abs, floor } = Math;
 const nums = (s: string) => s.split(",").map(Number);
 /** Una linea scritta a passi, in metri. */
 const line = (s: string): Flat[] => { let x = 0, z = 0; return s.split(" ").map((p) => { const [a, b] = nums(p); x += a; z += b; return [x / 10, z / 10] as const; }); };
@@ -31,7 +32,7 @@ export function ground(x: number, z: number): number {
 export type Way = "primary" | "secondary" | "tertiary" | "residential" | "unclassified" | "living_street" | "service" | "footway" | "path" | "track" | "pedestrian" | "steps" | "cycleway";
 export interface Road { kind: Way; wide: number; name: string; at: readonly Flat[]; box: readonly [number, number, number, number] }
 const boxOf = (at: readonly Flat[]): Road["box"] => { const xs = at.map((p) => p[0]), zs = at.map((p) => p[1]); return [min(...xs), min(...zs), max(...xs), max(...zs)]; };
-export const ROADS: readonly Road[] = D.ROADS.split("\n").map((s) => { const [kind, w, name, l] = s.split("|"), at = line(l); return { kind: kind as Way, wide: Number(w), name, at, box: boxOf(at) }; });
+export const ROADS: readonly Road[] = D.ROADS.split("\n").map((s) => { const [kind, w, name, l] = s.split("|"), real = kind === "living_street" && name === "Viale Regina Elena", at = real ? [[-924.7, 19.2] as const, ...V.AVENUE, [-583, -17] as const] : line(l); return { kind: kind as Way, wide: real ? 2 * V.HALF : Number(w), name, at, box: boxOf(at) }; });
 export const RAILS = D.RAILS.split("\n").map(line);
 /** Ci passano le macchine? */
 export const driven = (r: Road) => !["footway", "path", "track", "pedestrian", "steps", "cycleway"].includes(r.kind);
@@ -48,38 +49,50 @@ export const COVER = (() => {
 export type Kind = "palazzo" | "villa" | "garage" | "industria" | "scuola" | "chiesa" | "stazione" | "palestra" | "piscina";
 const KINDS: Record<string, Kind> = { p: "palazzo", v: "villa", g: "garage", i: "industria", s: "scuola", c: "chiesa", t: "stazione", k: "palestra", w: "piscina" };
 /** `sides`, una lettera per lato: x attaccato a un'altra casa, m cieco, n con le finestre, b con la bottega. */
-export interface Home { kind: Kind; high: number; sides: string; at: readonly Flat[]; base: number; /** Con le botteghe: a che quota sta la soglia, e quanto è alto il piano terra. */ zero?: number; first?: number; x: number; z: number; r: number }
+export interface Home { kind: Kind; high: number; sides: string; at: readonly Flat[]; base: number; /** Con le botteghe: a che quota sta la soglia, e quanto è alto il piano terra. */ zero?: number; first?: number; x: number; z: number; r: number; /** Intonaco, infissi, balconi e tetto. */ look: V.Look; /** Si disegna a parte. */ own?: true }
 /** La cabina elettrica di piazza Château-Chinon è già tra le cose di quella piazza. */
 const DONE = (h: Home) => hypot(h.x + 3.7, h.z - 46.2) < 4;
-export const HOMES: readonly Home[] = D.HOUSES.split("\n").map((s): Home => {
-  const [k, sides, l] = s.split("|"), at = line(l), [x0, z0, x1, z1] = boxOf(at), x = (x0 + x1) / 2, z = (z0 + z1) / 2, under = at.map((p) => ground(...p)), base = min(...under) - 0.1;
+/** Il colmo della chiesa e la cima del campanile, misurati sulle foto: su OpenStreetMap la chiesa è alta come una villetta. */
+const TALL: Partial<Record<string, number>> = { c65: V.CHURCH.eave * 10, c228: V.TOWER.high * 10 };
+const plans = D.HOUSES.split("\n").flatMap((s) => { const at = line(s.split("|")[2]), [x0, z0, x1, z1] = boxOf(at); return V.REDONE.find((q) => hypot(q.at[0] - (x0 + x1) / 2, q.at[1] - (z0 + z1) / 2) < 3)?.lines ?? [s]; });
+export const HOMES: readonly Home[] = plans.map((s): Home => {
+  const [k0, sides, l, roof] = s.split("|"), k = TALL[k0] ? `c${TALL[k0]}` : k0, at = line(l), [x0, z0, x1, z1] = boxOf(at), x = (x0 + x1) / 2, z = (z0 + z1) / 2, under = at.map((p) => ground(...p)), base = min(...under) - 0.1;
   // Su una strada in pendenza anche il garage più basso resta più alto di una persona.
-  const doors = at.flatMap(([x, z], i) => { const [a, b] = at[(i + 1) % at.length]; return sides[i] === "b" && hypot(a - x, b - z) > 2 ? [ground((x + a) / 2, (z + b) / 2)] : []; }), tall = Number(k.slice(1)) / 10;
-  if (doors.length) { const zero = doors.reduce((n, v) => n + v, 0) / doors.length - 0.05, high = max(tall, zero + 3.6 - base); return { kind: KINDS[k[0]], high, sides, at, base, zero, first: base + high - zero > 5.6 ? 3.6 : base + high - zero, x, z, r: hypot(x1 - x0, z1 - z0) / 2 }; }
-  return { kind: KINDS[k[0]], high: max(Number(k.slice(1)) / 10, max(...under) - base + 2.2), sides, at, base, x, z, r: hypot(x1 - x0, z1 - z0) / 2 };
+  const doors = at.flatMap(([x, z], i) => { const [a, b] = at[(i + 1) % at.length]; return sides[i] === "b" && hypot(a - x, b - z) > 2 ? [ground((x + a) / 2, (z + b) / 2)] : []; }), tall = Number(k.slice(1)) / 10, more = { look: V.lookOf(KINDS[k[0]], tall, roof as V.Roof, x, z), ...(V.byHand(x, z) ? { own: true as const } : {}) };
+  if (doors.length) { const zero = doors.reduce((n, v) => n + v, 0) / doors.length - 0.05, high = max(tall, zero + 3.6 - base); return { kind: KINDS[k[0]], high, sides, at, base, zero, first: base + high - zero > 5.6 ? 3.6 : base + high - zero, x, z, r: hypot(x1 - x0, z1 - z0) / 2, ...more }; }
+  return { kind: KINDS[k[0]], high: max(Number(k.slice(1)) / 10, max(...under) - base + 2.2), sides, at, base, x, z, r: hypot(x1 - x0, z1 - z0) / 2, ...more };
 }).filter((h) => !DONE(h));
-
-// --- Piazza Sergardi: la piazza nuova, pedonale ---
-export const SQUARE = { x: -573.5, z: 42, turn: 0.661, wide: 52, deep: 45 } as const;
-const inSquare = (a: number, b: number) => place(SQUARE, a, b);
-/** Gli spigoli, per dipingerla. */
-export const SQUARE_EDGE: readonly Flat[] = [[-612, 40], [-567, 5], [-535, 47], [-582, 77]];
 
 // --- Alberi, macchine e il resto ---
 export type Leaf = "p" | "c" | "s" | "f";
+const wild = ({ x, z }: { x: number; z: number }) => !V.handmade(x, z);
 export const TREES: readonly { kind: Leaf; x: number; z: number; high: number }[] = [
   ...D.TREES.split(" ").map((s) => { const [x, z, h] = nums(s.slice(1)); return { kind: s[0] as Leaf, x: x / 10, z: z / 10, high: h / 10 }; }),
-  ...[-20, -12, -4, 4, 12, 20].flatMap((a) => [-17.5, 17.5].map((b) => { const [x, z] = inSquare(a, b); return { kind: "f" as const, x, z, high: 5.6 + (abs(a * 7 + b) % 3) * 0.4 }; })),
-];
+].filter(wild).concat(V.AVENUE_TREES.map(({ x, z, high }) => ({ kind: "f" as const, x, z, high })), V.SQUARE_TREES.map(([x, z, high]) => ({ kind: "f" as const, x, z, high })), V.CHURCH_TREES);
 /** Le macchine in sosta; `look` da 100 in su sono furgoni. */
-export const PARKED = list(D.CARS).map(([x, z, t, look]) => ({ x: x / 10, z: z / 10, turn: t / 100, look }));
+export const PARKED = list(D.CARS).map(([x, z, t, look]) => ({ x: x / 10, z: z / 10, turn: t / 100, look })).filter(wild).concat(V.AVENUE_CARS);
 /** Siepi e muretti, a pezzi di quattro metri. */
-export const HEDGES = list(D.HEDGES).map(([x, z, t, green]) => ({ x: x / 10, z: z / 10, turn: t / 100, green: !!green }));
-export const LAMPS = list(D.LAMPS).map(([x, z, t]) => ({ x: x / 10, z: z / 10, turn: t / 100 }));
-export type What = YardWhat | "muretto" | "lampione" | "fioriera" | "ringhiera";
+export const HEDGES = list(D.HEDGES).map(([x, z, t, green]) => ({ x: x / 10, z: z / 10, turn: t / 100, green: !!green })).filter(wild).concat(V.AVENUE_HEDGE.map((h) => ({ ...h, green: true })));
+export const LAMPS = list(D.LAMPS).map(([x, z, t]) => ({ x: x / 10, z: z / 10, turn: t / 100 })).filter(wild);
+export type What = YardWhat | "muretto" | "lampione" | "ringhiera" | "arredo";
 const { box, round } = builder(ground);
-const SIDE = SQUARE.turn;
-const put = (a: number, b: number) => inSquare(a, b) as Flat;
+/** Le cose fatte a mano in camucia-vero.ts: qui solo quanto ingombrano, le disegna scena3d/camucia-vero.ts. */
+const solid = (o: { x: number; z: number; turn: number }, w: number, d: number, h: number, y0 = 0) => box<What>("arredo", o.x, o.z, w, d, h, o.turn, y0), post = (x: number, z: number, r: number, h: number) => round<What>("arredo", x, z, r, h);
+const ours: Solid<What>[] = [
+  ...V.GLOBES.map(({ x, z }) => post(x, z, 0.1, 4)), ...V.SWANS.map(([x, z]) => post(x, z, 0.1, 6)),
+  ...V.BENCHES.map((b) => box<What>("panchina", b.x, b.z, 1.8, 0.6, 0.85, b.turn)), ...V.POTS.map(([x, z]) => post(x, z, 0.72, 0.62)),
+  post(V.ISLAND.x, V.ISLAND.z, V.ISLAND.r, 1.5), solid(V.WATER, V.WATER.wide, V.WATER.deep, 2.9), post(V.ROUND.x, V.ROUND.z, V.ROUND.r, 0.5),
+  ...V.STONE_WALL.slice(1).map(([a, b], i) => { const s = V.onSide([...V.STONE_WALL[i], a, b]); return solid(s, s.long, 0.45, 1.5); }),
+  ...V.BLOCKS.map(([x, z, turn]) => solid({ x, z, turn }, 2.5, 0.9, 0.48)), solid(V.BOOTH, 0.95, 0.95, 2.3),
+  // L'aiuola si fa con due cilindri che si toccano.
+  post(-574.6, 40.6, 1.9, 0.9), post(-571.2, 39, 2.1, 0.9),
+  ...V.PERGOLAS.flatMap((p) => [-2.3, 2.3].flatMap((a) => [-1.1, 1.1].map((b) => post(...place(p, a, b), 0.16, 2.9)))),
+  ...V.TABLES.map(([x, z]) => post(x, z, 0.42, 0.75)),
+  solid(V.SHELTER, 3.6, 0.16, 2.4),
+  // Alla stazione: il casotto e la fontanella sul prato, i pilastri della pensilina. Al Menchetti: i tavolini sotto alle tende.
+  post(-960.3, 3.5, 1.33, 3), post(-965.5, 3.9, 0.2, 1.2), ...Array.from({ length: 10 }, (_, i) => { const t = V.onSide(V.STATION.track), [x, z] = place(t, (i / 9 - 0.5) * (t.long - 1), 3.7); return solid({ x, z, turn: t.turn }, 0.34, 0.7, 3.6); }),
+  ...[0, 1, 2].map((i) => post(-783.4 + i * 3.4, 244.6 + i * 1.5, 0.45, 0.75)),
+];
 const inTown: Solid<What>[] = [
   ...TREES.map(({ kind, x, z, high }) => round<What>(kind === "p" ? "pino" : "albero", x, z, kind === "p" ? 0.32 : kind === "s" ? 0.2 : 0.14, high * 0.4)),
   ...LAMPS.map(({ x, z }) => round<What>("lampione", x, z, 0.1, 7)),
@@ -89,10 +102,7 @@ const inTown: Solid<What>[] = [
     return [box("auto", x, z, m.wide, m.long, m.hood, turn, 0, look), box("cabina", cx, cz, m.wide - 0.3, m.front - m.back - 0.5, m.roof, turn)];
   }),
   ...HEDGES.map(({ x, z, turn, green }) => box<What>(green ? "siepe" : "muretto", x, z, 4.05, green ? 0.9 : 0.24, green ? 1.25 : 1, turn)),
-  // In piazza Sergardi: panchine tra un albero e l'altro, fioriere verso le strade, e il mercato.
-  ...[-16, -8, 8, 16].flatMap((a) => [-17.5, 17.5].map((b) => box<What>("panchina", ...put(a, b), 1.8, 0.6, 0.85, b < 0 ? SIDE : SIDE + PI))),
-  ...[-15, -5, 5, 15].map((b) => box<What>("fioriera", ...put(25.5, b), 1.5, 1.5, 0.75, SIDE, 0, 1)), ...[-12, 0, 12].map((b) => box<What>("fioriera", ...put(-25.5, b), 1.5, 1.5, 0.75, SIDE, 0, 2)),
-  ...[[13, -8, 0], [13, 1, 1], [13, 10, 2], [-13, 7, 3], [-13, -6, 0]].flatMap(([a, b, look]) => [box<What>("banco", ...put(a, b), 3.2, 1.2, 1, SIDE + PI / 2, 0, look), box<What>("tenda", ...put(a, b), 3.6, 2.6, 2.75, SIDE + PI / 2, 2.35, look)]),
+  ...ours,
 ];
 /** Per quali lati si entra in piazza Château-Chinon: da via dei Mori, da via La Pira e da via Gandhi; dagli altri c'è la ringhiera. */
 const GATES = new Set(["ingresso"]), OPEN = [18, 23];
@@ -105,9 +115,12 @@ const fence = YARD.flatMap(({ at: [x, z] }, i): Solid<What>[] => {
 export const SOLIDS: readonly Solid<What>[] = [...inTown, ...fence, ...YARD_SOLIDS];
 
 // --- Quello che si raccoglie, e le botteghe ---
-export const SHOPS = D.SHOPS.split("\n").map((s) => { const [name, sells, n] = s.split("|"), [x, z, turn, w, h] = nums(n); return { name, sells, x: x / 10, z: z / 10, turn: turn / 100, wide: w / 10, high: h / 10 }; });
-const PADS = D.GOODS.split(" ").map((s) => { const [what, n] = s.split(":"), [x, z] = nums(n); return [what as Goods, x / 10, z / 10] as const; });
-const SPAWNS = list(D.DOORS).map(([x, z]): Flat => [x / 10, z / 10]);
+export const SHOPS = [...D.SHOPS.split("\n"), ...V.SHOPS_ALSO].map((s) => { const [name, sells, n] = s.split("|"), [x, z, turn, w, h] = nums(n); return { name, sells, x: x / 10, z: z / 10, turn: turn / 100, wide: w / 10, high: h / 10 }; }).filter((s) => !V.SHOPS_NOT.test(s.name));
+/** Chi cade su una cosa fatta a mano si sposta al posto libero più vicino. */
+const bulk = [...ours, ...inTown.filter((s) => V.handmade(s.x, s.z))], taken = (x: number, z: number) => bulk.some((s) => { if (s.shape === "round") return hypot(s.x - x, s.z - z) < s.r + 0.6; const [a, b] = [(x - s.x) * Math.cos(s.turn) - (z - s.z) * Math.sin(s.turn), (x - s.x) * Math.sin(s.turn) + (z - s.z) * Math.cos(s.turn)]; return abs(a) < s.hx + 0.6 && abs(b) < s.hz + 0.6; });
+const clear = (x: number, z: number): Flat => { for (let k = 0; k < 400; k++) { const r = 0.16 * k ** 0.75, a = x + Math.cos(k * 2.4) * r, b = z + Math.sin(k * 2.4) * r; if (!taken(a, b)) return [a, b]; } return [x, z]; };
+const PADS = D.GOODS.split(" ").map((s) => { const [what, n] = s.split(":"), [x, z] = nums(n); return [what as Goods, ...clear(x / 10, z / 10)] as const; });
+const SPAWNS = list(D.DOORS).map(([x, z]) => clear(x / 10, z / 10));
 
 const school = SCHOOL.blocks.map(([x, z]): House => {
   const o = { x, z, turn: SCHOOL.turn }, { wide: w, deep } = SCHOOL;
@@ -121,9 +134,9 @@ export const CAMUCIA = createArena({
 // --- Dove si è ---
 /** I posti che si riconoscono, per la mappa. */
 export const PLACES: readonly { name: string; x: number; z: number; r: number; /** Anche sulla mappa piccola. */ big?: true }[] = [
-  { name: "Piazza Sergardi", x: SQUARE.x, z: SQUARE.z, r: 30, big: true }, { name: "Stazione", x: -948, z: 18, r: 34, big: true }, { name: "Piazza Château-Chinon", x: 0, z: 0, r: 68, big: true },
+  { name: "Piazza Sergardi", x: V.SQUARE.x, z: V.SQUARE.z, r: 24, big: true }, { name: "Stazione", x: -948, z: 18, r: 34, big: true }, { name: "Piazza Château-Chinon", x: 0, z: 0, r: 68, big: true },
   { name: "Menchetti Point", x: -784, z: 238, r: 16, big: true }, { name: "Chiesa di Cristo Re", x: -504, z: -28, r: 24 }, { name: "Parco Togliatti", x: -470, z: -190, r: 45 }, { name: "Parco del Rondò", x: -625, z: 212, r: 26 },
-  { name: "Pinetina", x: -550, z: 289, r: 26 }, { name: "Parco Emanuele Petri", x: -372, z: 260, r: 36 }, { name: "Conad", x: -145, z: 434, r: 40 },
+  { name: "Pinetina", x: -550, z: 289, r: 26 }, { name: "Parco Emanuele Petri", x: -372, z: 260, r: 36 }, { name: "Casina dell'acqua", x: V.WATER.x, z: V.WATER.z, r: 12, big: true }, { name: "Sede di Cautha", x: -537, z: 33.6, r: 6 }, { name: "Conad", x: -145, z: 434, r: 40 },
 ];
 const named = ROADS.filter((r) => r.name);
 /** Come si chiama il posto dove ci si trova: la piazza, o la via più vicina. */

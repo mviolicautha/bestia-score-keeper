@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Flat } from "../arena";
-import { CAMUCIA as A, HOMES, PLACES, SHOPS, SQUARE, ground, placeAt } from "./camucia";
+import { CAMUCIA as A, HOMES, PARKED, PLACES, SHOPS, TREES, ground, placeAt } from "./camucia";
+import { along, AVENUE_TREES, BENCHES, GLOBES, HALF, ISLAND, LONG, offAvenue, POTS, SQUARE } from "./camucia-vero";
 import { CHINON, ground as yard } from "./chinon";
 
 const { abs, hypot, PI, sin, cos } = Math;
 const area = (at: readonly Flat[]) => at.reduce((s, [x, z], i) => { const [a, b] = at[(i + 1) % at.length]; return s + x * b - a * z; }, 0);
+/** Un punto dentro a un poligono. */
+const inside = (at: readonly Flat[], x: number, z: number) => { let on = false; at.forEach(([a, b], i) => { const [c, d] = at[(i + 1) % at.length]; if (b > z !== d > z && x < a + ((z - b) / (d - b)) * (c - a)) on = !on; }); return on; };
 
 describe("Camucia intera", () => {
   it("ha le case girate tutte allo stesso modo", () => {
@@ -54,6 +57,21 @@ describe("Camucia intera", () => {
       }
       expect(hypot(p.x - x, p.z - z), `fermo in ${p.x.toFixed(0)},${p.z.toFixed(0)} andando a ${x},${z}`).toBeLessThan(3.1);
     }
+  });
+  it("dà a ogni casa il suo aspetto: muri, tetto e infissi", () => {
+    const roofs = new Set(HOMES.map((h) => h.look.roof));
+    expect(roofs.size).toBe(7);
+    for (const h of HOMES) for (const side of Object.keys(h.look.walls ?? {})) expect(Number(side)).toBeLessThan(h.at.length);
+  });
+  it("tiene libera la carreggiata di viale Regina Elena", () => {
+    for (let s = 1; s < LONG; s += 2) for (const off of [-HALF + 0.6, 0, HALF - 0.6]) { const p = along(s, off); expect(A.blocked(p.x, p.z, 0.3), `a ${s} metri, ${off} dal mezzo`).toBe(false); }
+    for (const { x, z } of [...AVENUE_TREES, ...GLOBES.filter((g) => abs(offAvenue(g.x, g.z)) < 12), ...BENCHES]) expect(abs(offAvenue(x, z))).toBeGreaterThan(HALF);
+  });
+  it("non mette alberi, fioriere e macchine una dentro l'altra, né nelle case", () => {
+    for (const [x, z] of POTS) expect(HOMES.some((h) => hypot(h.x - x, h.z - z) < h.r && inside(h.at, x, z)), `fioriera ${x},${z}`).toBe(false);
+    for (const t of TREES) expect(hypot(t.x - ISLAND.x, t.z - ISLAND.z)).toBeGreaterThan(ISLAND.road);
+    const near = PARKED.filter((p) => abs(offAvenue(p.x, p.z)) < 9), bad = near.flatMap((p, i) => near.slice(i + 1).filter((q) => hypot(p.x - q.x, p.z - q.z) < 1.9).map((q) => [p.x, p.z, q.x, q.z]));
+    expect(bad).toEqual([]);
   });
   it("regge lo sguardo: un raggio costa poco", () => {
     const t = performance.now();

@@ -4,7 +4,8 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import type { GuideProps } from "./Gioco";
-import { COVER, driven, HOMES, placeAt, PLACES, RAILS, ROADS, SQUARE_EDGE } from "./mappe/camucia";
+import { COVER, driven, HOMES, placeAt, PLACES, RAILS, ROADS } from "./mappe/camucia";
+import { SQUARE_EDGE } from "./mappe/camucia-vero";
 import { STUFF } from "./roba";
 
 /** Pixel per metro del disegno intero. */

@@ -55,11 +55,20 @@ bm=np.asarray(mask)>0
 rm=Image.new('L',(Ww,Hh)); d=ImageDraw.Draw(rm)
 for q in car: d.line([f(a) for a in q['l'].coords],fill=255,width=int(q['w']*S),joint='curve')
 rmm=np.asarray(rm)>0
+# Le ombre dei palazzi sono scure e verdastre come gli alberi. Il sole della foto è a sud-est (azimut 146, alto 49 gradi: è dove le ombre previste
+# dalle altezze combaciano meglio con quelle vere): lì vale da verde solo quello che ha anche poco blu, perché l'ombra sull'asfalto è azzurra.
+SUN=(-.5,-.72); im=Image.new('L',(Ww,Hh)); d=ImageDraw.Draw(im)
+for h in H:
+    n=max(2,int(h['h']))
+    for k in range(n+1): d.polygon([f((x+SUN[0]*h['h']*k/n,z+SUN[1]*h['h']*k/n)) for x,z in h['p'].exterior.coords],fill=255)
+shade=nd.binary_dilation(np.asarray(im)>0,iterations=5)&~bm; green&=~shade|(g-b>np.maximum(5,.22*lum))
 tree=green&(lum<84)&(nd.uniform_filter(v1,21)>10.5)&~bm
 tree=nd.binary_opening(tree,iterations=3)
 soil=(r>g+4)&(r-b>28)&(lum>90)&(lum<190)&~bm&~rmm&(v1<16)
 grass=green&~tree&~bm
 cl=np.zeros((Hh,Ww),np.uint8); cl[soil]=3; cl[grass]=1; cl[tree]=2
+# Il suolo in ombra è come quello al sole lì accanto.
+j,i=nd.distance_transform_edt((shade&(cl==0))|bm,return_distances=False,return_indices=True); near=cl[j,i]; near[near==2]=1; q=shade&(cl==0); cl[q]=near[q]
 C=10 # 2.5 m
 h2,w2=Hh//C,Ww//C
 cnt=[ (cl[:h2*C,:w2*C]==k).reshape(h2,C,w2,C).mean((1,3)) for k in range(4)]

@@ -13,4 +13,8 @@ python3 $S/gen2.py    # strade, verde, alberi, macchine, siepi, lampioni
 python3 $S/gen3.py    # botteghe, piazza Sergardi, roba da raccogliere, quote (Mapterhorn), e scrive il file
 ```
 
+I tetti prendono il tipo e la tinta dalla foto aerea; alberi e prati si cercano tenendo conto delle ombre dei palazzi, che da sopra sembrano verdi.
+Quello che si riconosce (viale Regina Elena, la rotatoria, piazza Sergardi, la stazione, la chiesa, il Menchetti) è messo a mano in
+`src/sparatutto/mappe/camucia-vero.ts`, guardando le foto, e ha la precedenza su questi dati.
+
 Le altezze delle case che OpenStreetMap non dice, le macchine in sosta e i lampioni sono verosimili, non rilevati.
