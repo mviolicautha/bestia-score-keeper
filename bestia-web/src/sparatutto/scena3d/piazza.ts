@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { climbed, floor, FOOT, ground, LOGGIA, RAMP, RING, slope, SOLIDS, STAIR, type Solid } from "../arena";
 import { REACH, STEP } from "../quote";
-import { Batch, dice, painted, type Own } from "./batch";
+import { Batch, dice, grain, painted, stones, type Own } from "./batch";
 import { ATLAS, atlas, CELLS, HOUSES, type Cell, type Wall } from "./case";
 
 const { PI, sin, cos, min } = Math;
@@ -14,34 +14,6 @@ const at = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = sx, sz = s
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")), new THREE.Vector3(sx, sy, sz));
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const lathe = (pts: readonly (readonly [number, number])[], n = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n);
-
-/** Macchie e grana, perché niente sia di un colore solo. */
-export function grain(c: C, w: number, h: number, seed: number, n: number, dark = 0.07, light = 0.05) {
-  const r = dice(seed);
-  for (let i = 0; i < n; i++) {
-    c.fillStyle = r() < 0.55 ? `rgba(40,20,10,${r() * dark})` : `rgba(255,240,215,${r() * light})`;
-    const s = 2 + r() * r() * 46;
-    c.beginPath();
-    c.ellipse(r() * w, r() * h, s, s * (0.4 + r() * 0.6), r() * 3, 0, 7);
-    c.fill();
-  }
-}
-/** Pietre a corsi irregolari. */
-export function stones(c: C, w: number, h: number, seed: number, base: readonly [number, number, number], row: number) {
-  const r = dice(seed);
-  c.fillStyle = `hsl(${base[0]} ${base[1]}% ${base[2] - 15}%)`;
-  c.fillRect(0, 0, w, h);
-  for (let y = 0; y < h - 1; y += row)
-    for (let x = -r() * row; x < w; ) {
-      const long = row * (1.1 + r() * 1.6);
-      c.fillStyle = `hsl(${base[0] + r() * 8 - 4} ${base[1] + r() * 8 - 4}% ${base[2] + r() * 11 - 5}%)`;
-      c.beginPath();
-      c.roundRect(x + 1.5, y + 1.5, long - 3, row - 3, 4);
-      c.fill();
-      x += long;
-    }
-  grain(c, w, h, seed + 1, 260);
-}
 
 /** La facciata del Comune verso la piazza, dal sagrato in su: portale, finestre a croce guelfa e stemmi. */
 function townHall(c: C, glow: boolean) {

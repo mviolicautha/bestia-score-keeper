@@ -1,0 +1,81 @@
+"use client";
+
+/** Quello che sta sopra la pista: posizione, giro, tempo, oggetto, piantina e classifica. */
+import { useEffect, useRef, useState } from "react";
+import { Avatar } from "@/components/ui";
+import { coatOf } from "./colori";
+import type { World } from "./mondo";
+import { ALL, ITEMS, type ItemId } from "./oggetti";
+import { OUTLINE, streetAt } from "./pista";
+
+export interface Row { id: number; name: string; place: number; time: number; done: boolean; best: number | null; me: boolean }
+/** Una fotografia della gara, per lo schermo. */
+export interface Hud { phase: World["phase"]; count: number; place: number; lap: number; laps: number; time: number; kmh: number; item: { id: ItemId; label: string; icon: string; uses: number } | null; rolling: boolean; wrong: boolean; /** La via dove si corre. */ street: string; /** Un cinghiale ti punta. */ hunted: boolean; rows: Row[] }
+export function hudOf(w: World): Hud {
+  const { me } = w;
+  return {
+    phase: w.phase, count: w.phase === "via" ? Math.min(3, Math.ceil(w.clock)) : 0, place: me.place, lap: me.lap, laps: w.setup.laps, time: Math.floor((me.done ?? w.time) * 10) / 10, kmh: Math.round((Math.abs(me.v) * 3.6) / 2) * 2,
+    item: me.item && { id: me.item, label: ITEMS[me.item].label, icon: ITEMS[me.item].icon, uses: me.uses }, rolling: me.rolling > 0, wrong: me.wrong > 0.8, street: streetAt(me.run), hunted: w.balls.some((b) => b.goal === me.id && b.by !== me.id),
+    rows: w.phase === "fine" ? w.order().map((k) => ({ id: k.id, name: k.name, place: k.place, time: Math.round(w.timeOf(k) * 100) / 100, done: k.done !== null, best: k.laps.length ? Math.min(...k.laps) : null, me: k === me })) : [],
+  };
+}
+/** Minuti, secondi e decimi (o centesimi). */
+export const clockOf = (s: number, digits = 1) => { const k = 10 ** digits, n = Math.round(s * k), sec = Math.floor(n / k); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")},${String(n % k).padStart(digits, "0")}`; };
+
+/** L'oggetto in mano; mentre la cassa sceglie, scorrono tutti. */
+export function ItemSlot({ hud }: { hud: Hud }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!hud.rolling) return;
+    const t = setInterval(() => setN((x) => x + 1), 90);
+    return () => clearInterval(t);
+  }, [hud.rolling]);
+  const icon = hud.rolling ? ITEMS[ALL[n % ALL.length]].icon : hud.item?.icon;
+  return (
+    <span className={`relative grid h-[4.5rem] w-[4.5rem] place-items-center rounded-2xl bg-night-950/65 text-4xl ring-2 transition ${hud.item ? "ring-gold-400" : "ring-white/25"}`}>
+      <span aria-hidden className={hud.rolling ? "opacity-70" : hud.item ? "animate-pop-in motion-reduce:animate-none" : ""} key={hud.item?.id ?? "vuoto"}>{icon}</span>
+      {hud.item && hud.item.uses > 1 && <span className="tabular absolute -bottom-1 -right-1 rounded-full bg-gold-400 px-1.5 text-xs font-black text-night-950">×{hud.item.uses}</span>}
+    </span>
+  );
+}
+
+/** La piantina del giro: un puntino per ognuno, il proprio più grosso. Si muove da sola, senza passare dallo schermo. */
+const xs = OUTLINE.map((p) => p[0]), zs = OUTLINE.map((p) => p[1]), BOX = { x: Math.min(...xs) - 16, z: Math.min(...zs) - 16, w: Math.max(...xs) - Math.min(...xs) + 32, h: Math.max(...zs) - Math.min(...zs) + 32 };
+const PATH = `M${OUTLINE.map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join("L")}Z`;
+export function MiniMap({ world }: { world: World }) {
+  const dots = useRef<(SVGCircleElement | null)[]>([]);
+  useEffect(() => {
+    let id = 0;
+    const move = () => {
+      id = requestAnimationFrame(move);
+      for (const k of world.karts) { dots.current[k.id]?.setAttribute("cx", k.x.toFixed(1)); dots.current[k.id]?.setAttribute("cy", k.z.toFixed(1)); }
+    };
+    move();
+    return () => cancelAnimationFrame(id);
+  }, [world]);
+  const [a, b] = OUTLINE;
+  return (
+    <svg aria-hidden viewBox={`${BOX.x} ${BOX.z} ${BOX.w} ${BOX.h}`} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+      <path d={PATH} fill="none" stroke="rgba(10,12,20,.65)" strokeWidth={22} strokeLinejoin="round" />
+      <path d={PATH} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={10} strokeLinejoin="round" />
+      <path d={`M${a[0] + (b[1] - a[1]) * 2} ${a[1] - (b[0] - a[0]) * 2}L${a[0] - (b[1] - a[1]) * 2} ${a[1] + (b[0] - a[0]) * 2}`} stroke="#e0392b" strokeWidth={9} />
+      {[...world.karts].reverse().map((k) => <circle key={k.id} ref={(el) => { dots.current[k.id] = el; }} r={k === world.me ? 17 : 11} fill={coatOf(k.id)} stroke={k === world.me ? "#fff" : "#1a1c26"} strokeWidth={k === world.me ? 6 : 4} />)}
+    </svg>
+  );
+}
+
+export function Results({ hud }: { hud: Hud }) {
+  return (
+    <ol className="space-y-1 text-sm">
+      {hud.rows.map((r) => (
+        <li key={r.id} className={`flex items-center gap-2 rounded-xl px-2 py-1 ${r.me ? "bg-gold-400/15 text-gold-400 ring-1 ring-gold-400/40" : ""}`}>
+          <span className="tabular w-6 text-right font-black">{r.place}°</span>
+          <span aria-hidden className="h-6 w-1.5 rounded-full" style={{ background: coatOf(r.id) }} />
+          <Avatar name={r.name} seat={r.id} size="sm" />
+          <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>
+          <span className={`tabular font-bold ${r.done ? "" : "text-white/45"}`}>{r.done ? "" : "≈ "}{clockOf(r.time, 2)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}

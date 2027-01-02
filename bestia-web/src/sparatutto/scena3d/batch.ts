@@ -49,3 +49,31 @@ export function dice(seed: number) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
+
+/** Macchie e grana, perché niente sia di un colore solo. */
+export function grain(c: CanvasRenderingContext2D, w: number, h: number, seed: number, n: number, dark = 0.07, light = 0.05) {
+  const r = dice(seed);
+  for (let i = 0; i < n; i++) {
+    c.fillStyle = r() < 0.55 ? `rgba(40,20,10,${r() * dark})` : `rgba(255,240,215,${r() * light})`;
+    const s = 2 + r() * r() * 46;
+    c.beginPath();
+    c.ellipse(r() * w, r() * h, s, s * (0.4 + r() * 0.6), r() * 3, 0, 7);
+    c.fill();
+  }
+}
+/** Pietre a corsi irregolari. */
+export function stones(c: CanvasRenderingContext2D, w: number, h: number, seed: number, base: readonly [number, number, number], row: number) {
+  const r = dice(seed);
+  c.fillStyle = `hsl(${base[0]} ${base[1]}% ${base[2] - 15}%)`;
+  c.fillRect(0, 0, w, h);
+  for (let y = 0; y < h - 1; y += row)
+    for (let x = -r() * row; x < w; ) {
+      const long = row * (1.1 + r() * 1.6);
+      c.fillStyle = `hsl(${base[0] + r() * 8 - 4} ${base[1] + r() * 8 - 4}% ${base[2] + r() * 11 - 5}%)`;
+      c.beginPath();
+      c.roundRect(x + 1.5, y + 1.5, long - 3, row - 3, 4);
+      c.fill();
+      x += long;
+    }
+  grain(c, w, h, seed + 1, 260);
+}

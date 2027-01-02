@@ -44,10 +44,10 @@ afterEach(() => {
 });
 
 describe("home", () => {
-  it("si sceglie tra i quattro giochi", () => {
+  it("si sceglie tra i cinque giochi", () => {
     render(<Home />);
     const games = screen.getByRole("region", { name: "A cosa si gioca?" });
-    expect(within(games).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/bestia", "/mercante", "/biliardo", "/sparatutto"]);
+    expect(within(games).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/bestia", "/mercante", "/biliardo", "/sparatutto", "/kart"]);
     expect(screen.queryByRole("region", { name: "In corso" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Ultime partite" })).toBeNull();
   });

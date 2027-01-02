@@ -52,6 +52,8 @@ describe("barra in basso", () => {
     expect(tabOf("/biliardo/g/KX7P2")).toBeNull();
     expect(tabOf("/sparatutto")).toBe("home");
     expect(tabOf("/sparatutto/gioca")).toBeNull();
+    expect(tabOf("/kart")).toBe("home");
+    expect(tabOf("/kart/gioca")).toBeNull();
     expect(tabOf("/partita/abc")).toBeNull();
     expect(tabOf("/gioca/abc")).toBeNull();
     expect(tabOf("/tv/abc")).toBeNull();
