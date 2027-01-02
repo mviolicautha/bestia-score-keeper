@@ -12,6 +12,7 @@ import { CARDS, cardOf } from "./carte";
 import { Defence } from "./difesa";
 import { People, type Walker } from "./gente";
 import { DESKS, loadPurse, offer, rankOf, savePurse, tip, type Desk, type Job, type Purse } from "./lavori";
+import { scratch, wareOf, type Ware } from "./negozi";
 import { bellAt, trainAt, type Train } from "./treno";
 import { Traffic, type Eye, type Rider, type Thing } from "./traffico";
 import { Birds } from "./volo";
@@ -26,7 +27,7 @@ const FINE = 15, FINE_SHOT = 25;
 /** Una macchina che non è più al suo posto. `by`: chi la guida, vuoto se è ferma; `home`: è tornata dov'era. */
 export interface Moved { id: string; look: number; x: number; z: number; yaw: number; by: string; at: number; home?: true }
 /** Quello che è successo: si sente, e se c'è `text` si legge. */
-export type News = { what: "clacson" | "botto" | "porta" | "motore" | "ali" | "soldi" | "lavoro" | "tardi" | "carta" | "multa" | "ahi" | "campana" | "fischio" | "tutte" | "sparo" | "doppietta"; x: number; z: number; hard?: number; text?: string; /** L'ha fatto chi gioca. */ mine?: true };
+export type News = { what: "clacson" | "botto" | "porta" | "motore" | "ali" | "soldi" | "lavoro" | "tardi" | "carta" | "multa" | "ahi" | "campana" | "fischio" | "tutte" | "spesa" | "niente" | "sparo" | "doppietta"; x: number; z: number; hard?: number; text?: string; /** L'ha fatto chi gioca. */ mine?: true };
 export type Chance = { kind: "sali" | "scendi" | "lavoro" | "parla" | "lascia"; text: string };
 
 /** Il mondo senza nemici, con i posti vuoti per chi arriva. */
@@ -52,6 +53,8 @@ export class Paese implements Extra {
   train: Train | null = null;
   /** Cosa si può fare qui con il tasto E. */
   chance: Chance | null = null;
+  /** Cosa si può comprare qui. */
+  ware: Ware | null = null;
   /** Nuvolette sopra chi gioca e gli altri, per posto. */
   readonly words = new Map<number, { text: string; left: number }>();
   /** Le macchine in sosta cambiate dall'ultima volta: le guarda chi disegna. */
@@ -85,7 +88,7 @@ export class Paese implements Extra {
   private thing(f: Fighter): Thing { return { id: `f${f.id}`, x: f.x, z: f.z, r: 0.35, vx: f.vx, vz: f.vz, alive: true }; }
   private tell(n: News) { this.news.push(n); }
   take(): News[] { const n = this.news; this.news = []; return n; }
-  get rank() { return rankOf(this.purse.money); }
+  get rank() { return rankOf(this.purse.earned); }
   get speed() { return this.mine ? Math.abs(speedOf(this.mine)) : 0; }
 
   // --- Macchine prese e lasciate ---
@@ -162,6 +165,23 @@ export class Paese implements Extra {
     if (old.length > 9) this.share({ ...old[0], home: true, at: Date.now() });
   }
 
+  // --- Soldi ---
+  private gain(n: number) { this.purse.money += n; this.purse.earned += n; savePurse(this.purse); }
+  /** Compra quello che vende il locale qui davanti. Si paga solo se serve. */
+  buy() {
+    const { world: { me }, world, purse, ware } = this, say = (what: News["what"], text: string) => this.tell({ what, x: me.x, z: me.z, text });
+    if (!ware || me.out > 0 || this.mine) return;
+    if (purse.money < ware.price) return say("niente", `Non ti bastano i soldi: servono ${ware.price} €`);
+    if (ware.what !== "gratta" && !world.grab(me, ware.what)) return say("niente", ware.no);
+    purse.money -= ware.price;
+    savePurse(purse);
+    if (ware.what !== "gratta") return say("spesa", ware.says);
+    const won = scratch(this.random);
+    if (!won) return say("spesa", "Niente: ritenta, sarai più fortunato");
+    this.gain(won);
+    say("soldi", won === ware.price ? `Hai vinto ${won} €: pari e patta` : `Hai vinto ${won} €!`);
+  }
+
   // --- Il tasto E ---
   use() {
     const { me } = this.world;
@@ -179,9 +199,12 @@ export class Paese implements Extra {
   }
   private chances(): Chance | null {
     const { me } = this.world;
+    this.ware = null;
     if (me.out > 0) return null;
     if (this.mine) return this.speed < 7 ? { kind: "scendi", text: "Scendi" } : null;
-    this.nearDesk = this.job ? null : this.desks.find((d) => hypot(d.x - me.x, d.z - me.z) < 1.7) ?? null;
+    const desk = this.desks.find((d) => hypot(d.x - me.x, d.z - me.z) < 1.7) ?? null;
+    this.ware = desk && wareOf(desk);
+    this.nearDesk = this.job ? null : desk;
     if (this.nearDesk) {
       let j = this.offers.get(this.nearDesk);
       if (!j) this.offers.set(this.nearDesk, (j = offer(this.nearDesk, this.random)));
@@ -299,8 +322,7 @@ export class Paese implements Extra {
     if (!down) return;
     if (!fought) return this.fine(FINE_SHOT, "I vigili ti tengono d'occhio!");
     const { me } = this.world, won = 10 + 5 * floor(this.random() * 5);
-    this.purse.money += won;
-    savePurse(this.purse);
+    this.gain(won);
     this.tell({ what: "soldi", x: me.x, z: me.z, text: `Duello vinto: +${won} €` });
   }
   /** Consegne e carte. */
@@ -311,9 +333,9 @@ export class Paese implements Extra {
       const d = hypot(job.to[0] - me.x, job.to[1] - me.z);
       if (d < (this.mine ? 6 : 2.6) && this.speed < 3) {
         const pay = tip(job, purse.row);
-        purse.money += pay; purse.jobs++; purse.row++; purse.best = max(purse.best, purse.row);
+        purse.jobs++; purse.row++; purse.best = max(purse.best, purse.row);
         this.job = null;
-        savePurse(purse);
+        this.gain(pay);
         this.tell({ what: "soldi", x: me.x, z: me.z, text: `Consegnato: +${pay} €${purse.row > 1 ? ` · ${purse.row} di fila` : ""}` });
       } else if (job.left <= 0) {
         this.job = null;
@@ -325,8 +347,7 @@ export class Paese implements Extra {
       if (Math.abs(x - me.x) > 3 || Math.abs(z - me.z) > 3 || purse.cards.includes(i) || hypot(x - me.x, z - me.z) > (this.mine ? 2.6 : 1.4)) return;
       purse.cards.push(i);
       const all = purse.cards.length === CARDS.length;
-      purse.money += all ? 1000 : 10;
-      savePurse(purse);
+      this.gain(all ? 1000 : 10);
       this.tell({ what: all ? "tutte" : "carta", x, z, text: all ? "Hai rifatto il mazzo intero: +1000 €" : `${cardOf(i).name} · ${purse.cards.length} su ${CARDS.length}` });
     });
   }
