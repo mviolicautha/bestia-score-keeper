@@ -196,7 +196,7 @@ export default function BestiaHome() {
               ))}
             </select>
             <p className="mt-1 text-xs text-white/40">
-              {groupId ? "La vedranno tutti i membri: i giocatori si scelgono tra loro." : "La vedi solo tu e chi ha il codice."}
+              {groupId ? "La vedranno tutti i membri, e chi ha gli avvisi accesi riceve una notifica." : "La vedi solo tu e chi ha il codice."}
             </p>
           </>
         )}

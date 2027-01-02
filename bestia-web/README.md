@@ -24,6 +24,7 @@ senza configurazione l'app salva tutto in locale.
 | `src/lib/repository.ts` | Salvataggio delle partite. Oggi in `localStorage`; domani una seconda implementazione con Supabase, stessa interfaccia. |
 | `src/lib/useGame.ts` | Hook React: carica la partita, valida ogni azione con il motore, gestisce annulla. |
 | `src/app/page.tsx` | La home: partite in corso di tutti i giochi, le copertine da cui si sceglie il gioco, codice, TV, collezione, compagnie, ultime partite. |
+| `src/lib/avvisi/`, `src/app/api/avvisi/`, `public/sw.js` | Le notifiche quando parte una partita della compagnia: accenderle, mandarle (dal sito, con chi avvisare deciso dal database), mostrarle e aprire la partita. Vedi SUPABASE.md, passo 7. |
 | `src/home/` | I giochi della home (`giochi.tsx`, copertine in `public/giochi`: inquadrature delle scene 3D) e le loro partite messe insieme (`partite.ts`). |
 | `src/app/bestia/` | Le partite di Bestia: elenco e creazione. |
 | `src/app/partita/[id]/` | Schermata del master: giocatori, passa, gioca mano (vincitori → bestie), società, messa, cronologia, fine partita. |

@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
+import { callFriends } from "@/lib/avvisi";
 import { normalizeCode } from "@/lib/online";
 import { onWake } from "@/lib/resilience";
 import { ensureUser } from "@/lib/supabase";
@@ -62,7 +63,9 @@ export class OnlineStore implements BiliardoStore {
   async create(title: string, event: StartedEvent, group?: GroupTable | null) {
     const me = await this.user();
     const res = await this.sb.rpc("biliardo_create", { p_title: title.slice(0, 60), p_event: event, p_group: group?.groupId ?? null, p_members: group?.members ?? {} });
-    return this.info(check(res) as Row, me);
+    const row = check(res) as Row;
+    if (group) void callFriends({ kind: "biliardo", id: row.id });
+    return this.info(row, me);
   }
 
   async groupGames(groupId: string) {

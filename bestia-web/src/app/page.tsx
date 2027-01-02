@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Bot, ChevronRight, Share, Tv, UserRoundPlus, Users, X } from "lucide-react";
 import { formatCents } from "@/engine/money";
+import { PushCard } from "@/components/Avvisi";
 import { CodeEntry } from "@/components/CodeEntry";
 import { CoinBalance } from "@/components/CoinBalance";
 import { Disclaimer } from "@/components/Disclaimer";
@@ -91,6 +92,7 @@ export default function Home() {
       ))}
 
       {live.length > 0 && <Live rows={live} groupName={groupName} />}
+      {groups && groups.length > 0 && <PushCard className="mb-6" />}
 
       <section aria-labelledby="giochi">
         <h2 id="giochi" className="mb-3 text-xl font-black">A cosa si gioca?</h2>
@@ -333,7 +335,7 @@ function InstallHint() {
     <div className="mb-5 flex items-start gap-3 rounded-2xl bg-blue-500/10 p-4 text-sm ring-1 ring-blue-400/30">
       <Share size={20} className="mt-0.5 shrink-0 text-blue-300" aria-hidden />
       <p className="flex-1 text-white/80">
-        Per usarla come un&apos;app: tocca <strong>Condividi</strong> in Safari e poi <strong>Aggiungi alla schermata Home</strong>.
+        Per usarla come un&apos;app e ricevere gli avvisi delle partite: tocca <strong>Condividi</strong> in Safari e poi <strong>Aggiungi alla schermata Home</strong>.
       </p>
       <button onClick={dismiss} className="rounded-full p-1 text-white/50 hover:bg-white/10" aria-label="Nascondi suggerimento">
         <X size={18} />

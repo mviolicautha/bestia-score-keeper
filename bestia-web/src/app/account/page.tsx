@@ -14,6 +14,8 @@ import { GIFTS } from "@/lib/gifts";
 import { getGroups } from "@/lib/groups";
 import { getHistory } from "@/lib/history";
 import { formatCents } from "@/engine";
+import { mute } from "@/lib/avvisi";
+import { PushSwitch } from "@/components/Avvisi";
 import { Button, Sheet } from "@/components/Sheet";
 import { Character, CROPS } from "@/components/Character";
 import { CharacterEditor } from "@/components/CharacterEditor";
@@ -265,6 +267,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
       <h2 className="mb-2 mt-8 text-xs font-semibold uppercase tracking-widest text-white/40">Impostazioni</h2>
       <ul className="divide-y divide-white/5 overflow-hidden rounded-2xl bg-night-800 ring-1 ring-white/5">
         <Row icon={<Pencil size={18} />} label="Nome al tavolo" detail={name} onClick={() => setEditingName(true)} />
+        <PushSwitch />
         <Row icon={<KeyRound size={18} />} label="Cambia password" onClick={() => setChangingPassword(true)} />
         <Row
           icon={<LogOut size={18} />}
@@ -275,6 +278,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
               message: "Per rientrare su questo telefono ti serviranno username e password.",
               confirmLabel: "Esci",
               onConfirm: async () => {
+                await mute().catch(() => undefined); // se no gli avvisi continuano ad arrivare qui
                 await accounts.logout();
                 restartApp("/account");
               },
@@ -297,6 +301,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
             danger: true,
             onConfirm: async () => {
               try {
+                await mute().catch(() => undefined);
                 await accounts.deleteAccount();
                 restartApp("/");
               } catch (e) {

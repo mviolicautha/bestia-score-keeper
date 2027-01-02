@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { Bot, Crosshair, QrCode, WifiOff, X } from "lucide-react";
+import { CallGroup } from "@/components/Avvisi";
 import { InviteSheet } from "@/components/InviteSheet";
 import { BackLink } from "@/components/nav";
 import { Button } from "@/components/Sheet";
@@ -108,6 +109,8 @@ function Lobby({ code, session, view, room }: { code: string; session: Session; 
       ) : (
         <Button className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={() => { void unlock(); session.begin(); }}><Crosshair size={22} /> Via, in piazza!</Button>
       )}
+
+      {!match && <CallGroup code={code} className="mt-3" />}
 
       <section aria-label="Chi gioca" className="mt-5">
         {rules.mode === "squadre" ? (

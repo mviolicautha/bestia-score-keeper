@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import type { GameEvent, GameStatus } from "@/engine";
+import { callFriends } from "./avvisi";
 import type { GameMeta, GameRepository, StoredEvent } from "./repository";
 import { isMissingFunction, onWake, SaveConflictError } from "./resilience";
 
@@ -77,6 +78,7 @@ export class SupabaseGameRepository implements GameRepository {
     const args: Record<string, unknown> = { p_title: title, p_base_bet_cents: baseBetCents };
     if (groupId) args.p_group = groupId;
     const row = check(await this.sb.rpc("create_game", args), "Nuova partita") as GameRow;
+    if (groupId) void callFriends({ kind: "bestia", id: row.id });
     return row.id;
   }
 
