@@ -90,7 +90,7 @@ export default function KartHome() {
       <GameSwitch current="kart" page="partite" className="mb-5" />
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Bestia Kart</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Cartmucia</p>
           <h1 className="text-2xl font-black leading-tight">Gran Premio di Camucia</h1>
           <p className="mt-1 text-sm text-white/60">{(LAP / 1000).toLocaleString("it", { maximumFractionDigits: 1 })} km per le strade vere, con le vostre facce al volante. In verticale o in orizzontale.</p>
         </div>

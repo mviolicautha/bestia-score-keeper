@@ -1,5 +1,5 @@
 """
-Da una mappa vera a una pista di Bestia Kart.
+Da una mappa vera a una pista di Cartmucia.
 
     python pista.py <cartella dei dati> [anteprima.png]
 
