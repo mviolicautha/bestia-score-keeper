@@ -21,6 +21,8 @@ export default function Kart3D({ world, onScene, onFail, onSlow, preparing }: Tr
   const [round, setRound] = useState(0);
   const losses = useRef<number[]>([]);
   const lost = useEffectEvent(() => {
+    // A gara finita non si rifà niente: resta la foto dell'arrivo dietro alla classifica.
+    if (world.phase === "fine") return show(null);
     const now = performance.now();
     losses.current = [...losses.current.filter((t) => now - t < 60_000), now];
     if (losses.current.length > 3) onFail();

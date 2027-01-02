@@ -24,12 +24,12 @@ export interface Scene {
 interface Options { world: World; place: Place; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
 
 const { damp, lerp, smoothstep } = THREE.MathUtils;
-const { PI, abs, cos, hypot, max, min, sin } = Math;
+const { PI, abs, atan2, cos, hypot, max, min, sin } = Math;
 /** Quanto dura il passaggio dal giro attorno alla griglia alla camera di gara (secondi). */
 const SWOOP = 1.5;
 
 export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, place: where, lookOf, slow, lost }: Options): Scene {
-  const { ground, locate, spotAt } = world.track;
+  const { ground, locate, spotAt, surface } = world.track;
   const own: { dispose: () => void }[] = [];
   let frame = framing(1), zoom = 0;
   const view = createView(el, () => { frame = framing(camera.aspect); lens(); }), { scene, camera, renderer } = view;
@@ -90,7 +90,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
 
   // --- Camera ---
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), lookTo = new THREE.Vector3();
-  let clock = 0, shake = 0, yaw = world.me.yaw, height = world.me.y, swoop = 0, ended = 0, side = 0;
+  let clock = 0, shake = 0, yaw = world.me.yaw, height = world.me.y, swoop = 0, ended = 0, side = 0, rise = 0;
   /** Tiene la camera dentro alla strada: le case non si attraversano. */
   const wall = Math.min(0.5, where.walk.wide - 0.3), keepIn = (p: THREE.Vector3, near: number) => {
     const s = locate(p.x, p.z, near), by = max(0, s.d - s.right - wall) - max(0, -s.d - s.left - wall);
@@ -129,17 +129,18 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       }
       camera.position.copy(eye);
     } else if (world.phase === "fine") {
-      // Davanti a chi gioca, che continua a guidare salutando.
+      // Davanti a chi gioca, che continua a guidare salutando: si parte da dov'era la camera e si gira attorno al kart.
       ended += dt;
-      const k = smoothstep(ended / 1.6, 0, 1), a = me.yaw + PI + k * (PI * 0.86 + sin(ended * 0.3) * 0.5), far = lerp(frame.back, camera.aspect < 1 ? 6.6 : 4.4, k), off = camera.aspect < 1 ? 0 : 1.15 * k;
-      height = damp(height, me.y, 9, dt);
-      eye.set(me.x + sin(a) * far, height + lerp(frame.up, 1.75, k), me.z + cos(a) * far);
+      chase(dt, v, lookTo);
+      const k = smoothstep(ended / 2.4, 0, 1), tall = camera.aspect < 1, dx = v.x - me.x, dz = v.z - me.z, a = atan2(dx, dz) + k * (PI * 0.86 + sin(ended * 0.3) * 0.5), far = lerp(hypot(dx, dz), tall ? 6.6 : 4.4, k), off = tall ? 0 : 1.15 * k;
+      eye.set(me.x + sin(a) * far, lerp(v.y, height + 1.75, k), me.z + cos(a) * far);
       keepIn(eye, me.spot.i);
+      // Le rampe che passano sotto si scavalcano, alzandosi per tempo.
+      const e = locate(eye.x, eye.z, me.spot.i);
+      rise = damp(rise, max(...[-4, -2, 0, 2, 4, 6].map((m) => surface(eye.x, eye.z, { s: e.s + m, d: e.d }))) - ground(eye.x, eye.z), 5, dt);
+      eye.y += rise * 1.3 * k;
       // In orizzontale a destra c'è la classifica, in verticale sta sotto.
-      look.set(me.x + cos(a) * off, height + lerp(1, camera.aspect < 1 ? -1.7 : 0.95, k), me.z - sin(a) * off);
-      if (ended <= dt) lookTo.copy(look);
-      lookTo.lerp(look, 1 - Math.exp(-dt * 9));
-      look.copy(lookTo);
+      look.set(me.x + cos(a) * off, height + (tall ? -2.3 : 0.95), me.z - sin(a) * off).lerp(lookTo, 1 - k);
       camera.position.copy(eye);
     } else { chase(dt, camera.position, look); }
     if (shake > 0.002) camera.position.add(w.set(sin(clock * 71), sin(clock * 83), sin(clock * 97)).multiplyScalar(shake * 0.09));
@@ -220,16 +221,27 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     return true;
   }, slow);
   let alive = true;
-  const contextLost = (e: Event) => { e.preventDefault(); if (alive) lost(); };
+  /** La foto dell'arrivo: se il telefono spegne la scena sotto alla classifica, al posto del nero resta lei. */
+  const photo = document.createElement("canvas");
+  photo.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none";
+  el.append(photo);
+  let photos = 0;
+  const snap = () => {
+    const { width, height } = renderer.domElement, k = min(1, 720 / max(width, height));
+    photo.width = width * k; photo.height = height * k;
+    photo.getContext("2d")?.drawImage(renderer.domElement, 0, 0, photo.width, photo.height);
+    photos++;
+  };
+  const contextLost = (e: Event) => { e.preventDefault(); if (!alive) return; if (photos) photo.style.display = "block"; lost(); };
   renderer.domElement.addEventListener("webglcontextlost", contextLost);
 
   const sees = new THREE.Frustum(), matrix = new THREE.Matrix4(), around = new THREE.Sphere(new THREE.Vector3(), 2.6);
   const update = (dt: number, all = false) => {
     clock += dt;
     sees.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    for (const r of racers) { around.center.set(r.k.x, r.k.y + 0.8, r.k.z); place(r, dt, all || r.k === world.me || (sees.intersectsSphere(around) && around.center.distanceTo(camera.position) < 190)); }
+    for (const r of racers) { around.center.set(r.k.x, r.k.y + 0.8, r.k.z); place(r, dt, all || r.k === world.me || (sees.intersectsSphere(around) && around.center.distanceTo(camera.position) < 190 && !(world.phase === "fine" && around.center.distanceTo(camera.position) < 2.1))); }
     for (const [i, x] of crates.entries()) {
-      x.size = damp(x.size, x.c.back > 0 ? 0 : 1, 10, dt);
+      x.size = damp(x.size, x.c.back > 0 || world.phase === "fine" ? 0 : 1, 10, dt);   // finita la gara la camera viaggia all'indietro: non deve finirci dentro
       x.m.visible = x.size > 0.02 && (all || hypot(x.c.x - camera.position.x, x.c.z - camera.position.z) < 150);
       x.m.scale.setScalar(max(0.01, x.size));
       x.m.rotation.set(0.35 + sin(clock * 1.1 + i) * 0.1, clock * 1.3 + i, 0.3);
@@ -272,9 +284,12 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       label(shot === "gara");
       if (dt) pacer.frame(now);
       renderer.render(scene, camera);
+      // Una appena si arriva, una con la camera già davanti al kart.
+      if (world.phase === "fine" && photos < (ended > 2.6 ? 2 : 1)) snap();
     },
     dispose() {
       alive = false;
+      photo.remove();
       renderer.domElement.removeEventListener("webglcontextlost", contextLost);
       for (const r of racers) r.d.dispose();
       for (const t of tags) t.t.remove();

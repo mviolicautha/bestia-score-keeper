@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { at, Batch, box, dice, grain, mesh, painted, stones, type Own } from "@/sparatutto/scena3d/batch";
 import { atlas, cellOf, type Cell, type Wall as Stone } from "@/sparatutto/scena3d/case";
 import { mixed, quad, type P } from "@/sparatutto/scena3d/muri";
+import { GATE } from "../inquadratura";
 import { PAD, type Track } from "../pista";
 import { createOutskirts, type Outskirts } from "./dintorni";
 import { bayOf, facades, PAINTS, type Bay, type Paint } from "./facciate";
@@ -451,11 +452,11 @@ export function createTown(own: Own, track: Track, place: Place) {
     const gate = spotAt(s0), gy = ground(gate.x, gate.z), across = gate.left + gate.right + 1.6, span0 = (gate.right - gate.left) / 2, frame = at(gate.x, gy, gate.z, gate.yaw + PI), gatex = -span0;
     const banner = (c: C) => { c.fillStyle = "#1b2a4a"; c.fillRect(0, 0, 1024, 160); for (let i = 0; i < 64; i++) for (const y of [0, 144]) { c.fillStyle = (i + (y ? 1 : 0)) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, y, 16, 16); } c.fillStyle = "#ffd54a"; c.font = "900 66px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("KARTMUCIA", 512, 58); c.fillStyle = "#fff3da"; c.font = "800 38px system-ui, sans-serif"; c.fillText(title, 512, 116); };
     const sheet = painted(1024, 160, banner, own), cloth = std({ map: sheet, emissive: "#ffffff", emissiveMap: sheet, emissiveIntensity: 0.25 });
-    for (const k of [-1, 1]) { b.add(steel, box(0.5, 6.2, 0.5), frame.clone().multiply(at(gatex + (k * across) / 2, 3.1, 0))); for (let i = 0; i < 6; i++) b.add(i % 2 ? red : pale, box(0.6, 1, 0.6), frame.clone().multiply(at(gatex + (k * across) / 2, 0.55 + i, 0))); }
-    b.add(steel, box(across, 2, 0.34), frame.clone().multiply(at(gatex, 5.9, 0)));
-    for (const k of [0, PI]) flat.add(cloth, new THREE.PlaneGeometry(across - 0.6, 1.8), frame.clone().multiply(at(gatex, 5.9, 0, k)).multiply(at(0, 0, 0.19)));
-    const lamps = Array.from({ length: 3 }, (_, i) => { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.27, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: "#3a1512" }))); m.applyMatrix4(frame.clone().multiply(at(gatex + (i - 1) * 0.85, 4.45, 0.1))); group.add(m); return m; });
-    b.add(dark, box(2.9, 0.85, 0.4), frame.clone().multiply(at(gatex, 4.45, -0.08)));
+    for (const k of [-1, 1]) { b.add(steel, box(0.5, GATE + 2.1, 0.5), frame.clone().multiply(at(gatex + (k * across) / 2, GATE / 2 + 1.05, 0))); for (let i = 0; i < 8; i++) b.add(i % 2 ? red : pale, box(0.6, 1, 0.6), frame.clone().multiply(at(gatex + (k * across) / 2, 0.55 + i, 0))); }
+    b.add(steel, box(across, 2, 0.34), frame.clone().multiply(at(gatex, GATE + 1.88, 0)));
+    for (const k of [0, PI]) flat.add(cloth, new THREE.PlaneGeometry(across - 0.6, 1.8), frame.clone().multiply(at(gatex, GATE + 1.88, 0, k)).multiply(at(0, 0, 0.19)));
+    const lamps = Array.from({ length: 3 }, (_, i) => { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.27, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: "#3a1512" }))); m.applyMatrix4(frame.clone().multiply(at(gatex + (i - 1) * 0.85, GATE + 0.43, 0.1))); group.add(m); return m; });
+    b.add(dark, box(2.9, 0.85, 0.4), frame.clone().multiply(at(gatex, GATE + 0.43, -0.08)));
     return lamps;
   };
   const lamps = STARTS.map(arch);

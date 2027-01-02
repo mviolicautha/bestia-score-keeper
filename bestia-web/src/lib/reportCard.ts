@@ -251,30 +251,34 @@ const images = new Map<string, Promise<HTMLImageElement | null>>();
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   let p = images.get(src);
   if (!p) {
-    p = new Promise((resolve) => {
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => resolve(img);
-      img.onerror = () => resolve(null); // un livello mancante non blocca l'immagine
-      img.src = src;
-    });
+    p = freshImage(src);
     images.set(src, p);
   }
   return p;
 }
+/** Come `loadImage`, ma l'immagine non resta da parte: per dove la memoria conta. */
+export function freshImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = "async";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null); // un livello mancante non blocca l'immagine
+    img.src = src;
+  });
+}
 
 /** Il personaggio intero, con tutti i livelli sovrapposti, su un canvas quadrato trasparente. */
-async function characterCanvas(layers: Layer[]): Promise<HTMLCanvasElement> {
+export async function characterCanvas(layers: Layer[], load = loadImage): Promise<HTMLCanvasElement> {
   const S = catalog.size || 512;
   const full = document.createElement("canvas");
   full.width = S;
   full.height = S;
   const fc = full.getContext("2d")!;
   for (const l of layers) {
-    const img = await loadImage(l.src);
+    const img = await load(l.src);
     if (!img) continue;
     if (l.mask) {
-      const mask = await loadImage(l.mask);
+      const mask = await load(l.mask);
       const tmp = document.createElement("canvas");
       tmp.width = S;
       tmp.height = S;
@@ -292,7 +296,7 @@ async function characterCanvas(layers: Layer[]): Promise<HTMLCanvasElement> {
   return full;
 }
 
-const CROP = { bust: [0.1, 0.06, 0.8], head: [0.27, 0.19, 0.46] } as const;
+export const CROP = { bust: [0.1, 0.06, 0.8], head: [0.27, 0.19, 0.46] } as const;
 
 /** Il personaggio (o l'iniziale) su sfondo del colore del posto, in un riquadro arrotondato. */
 async function drawAvatar(

@@ -2,7 +2,7 @@
 
 /** Quello che sta sopra la pista: posizione, giro, tempo, oggetto, piantina e classifica. */
 import { useEffect, useRef, useState } from "react";
-import { Avatar } from "@/components/ui";
+import { SEAT_COLORS } from "@/components/ui";
 import { coatOf } from "./colori";
 import type { World } from "./mondo";
 import { ALL, ITEMS, type ItemId } from "./oggetti";
@@ -16,7 +16,7 @@ export function hudOf(w: World): Hud {
   return {
     phase: w.phase, count: w.phase === "via" ? Math.min(3, Math.ceil(w.clock)) : 0, place: me.place, lap: me.lap, laps: w.setup.laps, time: Math.floor((me.done ?? w.time) * 10) / 10, kmh: Math.round((Math.abs(me.v) * 3.6) / 2) * 2,
     item: me.item && { id: me.item, label: ITEMS[me.item].label, icon: ITEMS[me.item].icon, uses: me.uses }, rolling: me.rolling > 0, wrong: me.wrong > 0.8, street: w.track.streetAt(me.spot.s), hunted: w.balls.some((b) => b.goal === me.id && b.by !== me.id),
-    rows: w.phase === "fine" ? w.order().map((k) => ({ id: k.id, name: k.name, place: k.place, time: Math.round(w.timeOf(k) * 100) / 100, done: k.done !== null, best: k.laps.length ? Math.min(...k.laps) : null, me: k === me })) : [],
+    rows: w.phase === "fine" ? w.order().map((k) => ({ id: k.id, name: k.name, place: k.place, time: k.done === null ? 0 : Math.round(k.done * 100) / 100, done: k.done !== null, best: k.laps.length ? Math.min(...k.laps) : null, me: k === me })) : [],
   };
 }
 /** Minuti, secondi e decimi (o centesimi). */
@@ -69,16 +69,20 @@ export function MiniMap({ world }: { world: World }) {
   );
 }
 
-export function Results({ hud }: { hud: Hud }) {
+/** La classifica. `faces` sono i ritratti di `portraits`, per numero di kart. */
+export function Results({ hud, faces }: { hud: Hud; faces: readonly (string | null)[] }) {
   return (
     <ol className="space-y-1 text-sm">
       {hud.rows.map((r) => (
         <li key={r.id} className={`flex items-center gap-2 rounded-xl px-2 py-1 ${r.me ? "bg-gold-400/15 text-gold-400 ring-1 ring-gold-400/40" : ""}`}>
           <span className="tabular w-6 text-right font-black">{r.place}°</span>
           <span aria-hidden className="h-6 w-1.5 rounded-full" style={{ background: coatOf(r.id) }} />
-          <Avatar name={r.name} seat={r.id} size="sm" />
+          <span aria-hidden className={`grid h-8 w-8 shrink-0 place-items-center overflow-hidden rounded-full text-sm font-black text-white ring-2 ring-white/15 ${SEAT_COLORS[r.id % SEAT_COLORS.length]}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- disegnata qui: next/image non serve */}
+            {faces[r.id] ? <img src={faces[r.id]!} alt="" className="h-full w-full" /> : r.name.trim().charAt(0).toUpperCase() || "?"}
+          </span>
           <span className="min-w-0 flex-1 truncate font-semibold">{r.name}</span>
-          <span className={`tabular font-bold ${r.done ? "" : "text-white/45"}`}>{r.done ? "" : "≈ "}{clockOf(r.time, 2)}</span>
+          <span className={`tabular font-bold ${r.done ? "" : "text-white/45"}`}>{r.done ? clockOf(r.time, 2) : "in gara"}</span>
         </li>
       ))}
     </ol>
