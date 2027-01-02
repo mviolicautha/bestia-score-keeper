@@ -5,17 +5,19 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Crown, Plus, Users } from "lucide-react";
 import { getGroups, type GroupSummary } from "@/lib/groups";
+import { useKept } from "@/lib/kept";
 import { useAccount } from "@/lib/useAccount";
 import { Button, Sheet } from "@/components/Sheet";
 import { AccountRequired, inputClass, messageOf } from "@/components/groupUi";
 import { CodeEntry } from "@/components/CodeEntry";
+import { Loading } from "@/components/Loading";
 
 /** Le mie compagnie: aprirne una, crearne una nuova o entrare con un codice. */
 export default function GroupsPage() {
   const { account } = useAccount();
   const groups = getGroups();
   const router = useRouter();
-  const [list, setList] = useState<GroupSummary[] | null>(null);
+  const [list, setList] = useKept<GroupSummary[] | null>("compagnie", null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const registered = !!account?.username;
@@ -28,7 +30,7 @@ export default function GroupsPage() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [groups]);
+  }, [groups, setList]);
 
   useEffect(() => {
     if (registered) void Promise.resolve().then(load);
@@ -42,7 +44,7 @@ export default function GroupsPage() {
       {!groups ? (
         <p className="text-white/60">Le compagnie funzionano solo con il backend online.</p>
       ) : account === undefined ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : !registered ? (
         <AccountRequired next="/compagnie" />
       ) : (
@@ -53,6 +55,7 @@ export default function GroupsPage() {
           <CodeEntry label="Entra con un codice invito" className="mt-3" />
 
           {error && <p className="mt-6 text-sm text-red-300">{error}</p>}
+          {!list && !error && <Loading rows={3} className="mt-7" />}
           {list?.length === 0 && (
             <p className="mt-10 text-center text-white/45">
               Non sei ancora in nessuna compagnia.

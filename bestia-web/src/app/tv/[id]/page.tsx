@@ -42,7 +42,7 @@ export default function TvPage() {
   // festa al tavolo: gli obiettivi sbloccati stasera, quando il master ha salvato i risultati
   const unlocks = useGameUnlocks(id, !!getOnline() && game.state?.status === "ended");
 
-  if (game.loading) return <Full>Caricamento…</Full>;
+  if (game.loading) return <Full><span className="late">Caricamento…</span></Full>;
   if (!game.state) return <Full>Partita non trovata su questo dispositivo.</Full>;
 
   const state = game.state;

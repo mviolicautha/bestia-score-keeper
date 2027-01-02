@@ -12,6 +12,7 @@ import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
 import { characterKey, getCharacter } from "@/lib/avatar/store";
 import { getGroups, type GroupDetail, type GroupSummary } from "@/lib/groups";
+import { useKept } from "@/lib/kept";
 import { normalizeCode } from "@/lib/online";
 import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
@@ -36,6 +37,8 @@ function lastPlayers(): string[] {
   }
 }
 
+const NO_GROUPS: GroupSummary[] = [];
+
 export default function MercanteHome() {
   const { games, online, error, remove } = useMercanteGames();
   const [creating, setCreating] = useState(false);
@@ -44,7 +47,7 @@ export default function MercanteHome() {
   const router = useRouter();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groups, setGroups] = useKept<GroupSummary[]>("compagnie", NO_GROUPS);
   /** La compagnia da cui si arriva con "Nuova partita". */
   const [wanted, setWanted] = useState("");
 
@@ -69,7 +72,7 @@ export default function MercanteHome() {
     return () => {
       alive = false;
     };
-  }, [registered, router]);
+  }, [registered, router, setGroups]);
 
   const askDelete = (g: GameInfo) =>
     setConfirm({

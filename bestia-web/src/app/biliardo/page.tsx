@@ -13,12 +13,15 @@ import { GameSwitch } from "@/components/GameSwitch";
 import { Button, Sheet } from "@/components/Sheet";
 import { ConfirmDialog, type ConfirmRequest } from "@/components/ui";
 import { getGroups, type GroupSummary } from "@/lib/groups";
+import { useKept } from "@/lib/kept";
 import { normalizeCode } from "@/lib/online";
 import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { useAccount } from "@/lib/useAccount";
 
 /** Il triangolo in cima alla pagina, dalla punta. */
 const RACK = [[1], [11, 5], [6, 8, 14], [9, 3, 13, 4], [2, 15, 7, 10, 12]];
+
+const NO_GROUPS: GroupSummary[] = [];
 
 export default function BiliardoHome() {
   const { games, online, error, remove } = useBiliardoGames();
@@ -28,7 +31,7 @@ export default function BiliardoHome() {
   const router = useRouter();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groups, setGroups] = useKept<GroupSummary[]>("compagnie", NO_GROUPS);
   /** La compagnia da cui si arriva con "Nuova partita". */
   const [wanted, setWanted] = useState("");
 
@@ -53,7 +56,7 @@ export default function BiliardoHome() {
     return () => {
       alive = false;
     };
-  }, [registered, router]);
+  }, [registered, router, setGroups]);
 
   const askDelete = (g: GameInfo) =>
     setConfirm({

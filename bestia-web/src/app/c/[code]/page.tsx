@@ -7,6 +7,7 @@ import { Check, UserPlus } from "lucide-react";
 import { getGroups, normalizeGroupCode, type InvitePreview } from "@/lib/groups";
 import { useAccount } from "@/lib/useAccount";
 import { Button } from "@/components/Sheet";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, inputClass, MemberFace, messageOf } from "@/components/groupUi";
 
 /**
@@ -67,13 +68,13 @@ export default function JoinGroupPage() {
       {!groups ? (
         <p className="mt-6 text-white/60">Le compagnie funzionano solo con il backend online.</p>
       ) : account === undefined ? (
-        <p className="mt-6 text-white/45">Caricamento…</p>
+        <Loading className="mt-6" />
       ) : !registered ? (
         <div className="mt-6">
           <AccountRequired next={`/c/${code}`} text="Per entrare nella compagnia serve un account. Bastano username e password: poi torni qui." />
         </div>
       ) : data === undefined ? (
-        <p className="mt-6 text-white/45">Cerco la compagnia {code}…</p>
+        <p className="late mt-6 text-white/45">Cerco la compagnia {code}…</p>
       ) : data === null ? (
         <div className="mt-6 space-y-4">
           <h1 className="text-2xl font-black">Codice non valido</h1>

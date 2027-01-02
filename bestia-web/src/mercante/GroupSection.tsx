@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ChevronRight } from "lucide-react";
+import { useKept } from "@/lib/kept";
 import { getStore, type GameInfo } from "./store";
+
+const NONE: GameInfo[] = [];
 
 /** Le partite di Mercante nella pagina di una compagnia. Se non ce ne sono (o non si leggono) non mostra niente. */
 export function MercanteGroupSection({ groupId }: { groupId: string }) {
-  const [games, setGames] = useState<GameInfo[]>([]);
+  const [games, setGames] = useKept<GameInfo[]>(`compagnia:${groupId}:mercante`, NONE);
   useEffect(() => {
     let alive = true;
     getStore()
@@ -21,7 +24,7 @@ export function MercanteGroupSection({ groupId }: { groupId: string }) {
     return () => {
       alive = false;
     };
-  }, [groupId]);
+  }, [groupId, setGames]);
   if (games.length === 0) return null;
   return (
     <section aria-label="Mercante in Fiera" className="mt-7">
