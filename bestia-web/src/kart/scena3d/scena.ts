@@ -254,6 +254,9 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     shoot(0.016, "giro");
     light();
     await renderer.compileAsync(scene, camera);
+    if (!alive) return;
+    // Tutti i disegni subito alla scheda grafica, uno alla volta: ognuno libera il suo foglio, e in gara non si aspetta.
+    for (const x of own) if (x instanceof THREE.Texture) renderer.initTexture(x);
     renderer.render(scene, camera);
     pacer.ignore(performance.now(), 2500);
   })();

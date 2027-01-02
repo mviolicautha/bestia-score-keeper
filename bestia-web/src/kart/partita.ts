@@ -3,7 +3,7 @@ import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
 import { REGULARS, sameName, type Person } from "@/sparatutto/partita";
 import { SKILLS, type Skill } from "./computer";
 import { TRACK_IDS, TRACKS, type TrackId } from "./piste";
-import { ENGINES, type Engine, type Setup, type World } from "./mondo";
+import { ENGINES, World, type Engine, type Saved, type Setup } from "./mondo";
 
 export { sameName, type Person };
 export interface Choice { track: TrackId; /** Il primo sei tu. */ people: Person[]; /** Quanti kart; uno vuol dire a tempo. */ size: number; laps: number; engine: Engine; skill: Skill }
@@ -18,7 +18,7 @@ export function lineup({ people, size }: Pick<Choice, "people" | "size">): { nam
 }
 export const setupOf = (c: Choice): Setup => ({ track: c.track, racers: lineup(c).map(({ name }) => ({ name })), laps: c.laps, engine: c.engine, skill: c.skill });
 
-const KEY = "kart:partita", TALLY = "kart:conti";
+const KEY = "kart:partita", TALLY = "kart:conti", RACE = "kart:in-corso";
 const read = (key: string): unknown => {
   try {
     return JSON.parse(window.localStorage.getItem(key) ?? "null");
@@ -44,6 +44,23 @@ export function loadChoice(): Choice {
   return { track, people, size: one(SIZES, c.size, DEFAULT.size), laps: one(laps, c.laps, laps[1]), engine: one(Object.keys(ENGINES) as Engine[], c.engine, DEFAULT.engine), skill: one(Object.keys(SKILLS) as Skill[], c.skill, DEFAULT.skill) };
 }
 export const saveChoice = (c: Choice) => write(KEY, c);
+
+/** Per quanto si può riprendere una gara interrotta (millisecondi). */
+const FRESH = 30 * 60_000;
+/** Mette via la gara in corso: se il telefono chiude la pagina si riparte da qui. */
+export const saveRace = (w: World) => { if (w.phase === "gara") write(RACE, { at: Date.now(), lap: w.track.LAP, race: w.save() }); };
+export const dropRace = () => { try { window.localStorage.removeItem(RACE); } catch { /* storage bloccato: non c'era niente */ } };
+/** La gara interrotta, se è di poco fa e di quello che si è scelto. Una salvata da un'altra versione del gioco non vale. */
+export function loadRace(choice: Choice): World | null {
+  const s = read(RACE) as { at: number; lap: number; race: Saved } | null, setup = setupOf(choice), age = Date.now() - (s?.at ?? 0);
+  try {
+    if (!s || age < 0 || age > FRESH || JSON.stringify(s.race.setup) !== JSON.stringify(setup)) return null;
+    const now = new World(setup), shape = (v: Saved) => JSON.stringify([Object.keys(v), v.karts.map((k) => Object.keys(k)), v.brains.map((b) => Object.keys(b)), v.crates.length]);
+    return s.race.phase === "gara" && s.lap === now.track.LAP && shape(s.race) === shape(now.save()) ? World.from(s.race) : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface Tally { races: number; wins: number; podiums: number; /** Il giro più veloce di ogni pista e cilindrata, e la gara più veloce anche per numero di giri: vedi `lapKey`. */ laps: Record<string, number>; total: Record<string, number> }
 export const NOTHING: Tally = { races: 0, wins: 0, podiums: 0, laps: {}, total: {} };
