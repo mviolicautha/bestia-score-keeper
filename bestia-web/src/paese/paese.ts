@@ -1,13 +1,15 @@
 /**
  * GTA Camucia: il paese aperto. Attorno al personaggio di chi gioca fa vivere traffico, paesani, piccioni e treno, e tiene il
  * conto di macchine prese, consegne e carte. Chi altro c'è arriva da rete.ts e sta ai posti dopo il primo: ci si vede e ci si
- * incontra, ma nessuno fa del male a nessuno. Traffico e paesani sono di ogni telefono; le macchine prese sono di tutti.
+ * incontra, ma tra chi gioca nessuno fa del male a nessuno. Traffico e paesani sono di ogni telefono, e così le sparatorie con
+ * loro (difesa.ts); le macchine prese sono di tutti.
  */
 import { clamp, turnOf, type Vec } from "@/sparatutto/arena";
 import { CAMUCIA, PARKED, PARKED_SOLIDS } from "@/sparatutto/mappe/camucia";
 import { NOBODY, World, type Extra, type Fighter, type Intent, type WorldEvent } from "@/sparatutto/mondo";
 import { carAt, crash, drive, gapTo, isVan, keepOff, shotAt, sizeOf, speedOf, type Car } from "./auto";
 import { CARDS, cardOf } from "./carte";
+import { Defence } from "./difesa";
 import { People, type Walker } from "./gente";
 import { DESKS, loadPurse, offer, rankOf, savePurse, tip, type Desk, type Job, type Purse } from "./lavori";
 import { bellAt, trainAt, type Train } from "./treno";
@@ -19,12 +21,12 @@ const { sin, cos, hypot, max, min, floor, PI } = Math;
 export const SEATS = 12;
 /** Quello che si dice agli altri con un tocco. */
 export const PHRASES = ["Ciao!", "Vieni qua!", "Sali in macchina!", "Andiamo al bar!", "Aspettami!", "Bestia!"] as const;
-const FINE = 15;
+const FINE = 15, FINE_SHOT = 25;
 
 /** Una macchina che non è più al suo posto. `by`: chi la guida, vuoto se è ferma; `home`: è tornata dov'era. */
 export interface Moved { id: string; look: number; x: number; z: number; yaw: number; by: string; at: number; home?: true }
 /** Quello che è successo: si sente, e se c'è `text` si legge. */
-export type News = { what: "clacson" | "botto" | "porta" | "motore" | "ali" | "soldi" | "lavoro" | "tardi" | "carta" | "multa" | "ahi" | "campana" | "fischio" | "tutte"; x: number; z: number; hard?: number; text?: string; /** L'ha fatto chi gioca. */ mine?: true };
+export type News = { what: "clacson" | "botto" | "porta" | "motore" | "ali" | "soldi" | "lavoro" | "tardi" | "carta" | "multa" | "ahi" | "campana" | "fischio" | "tutte" | "sparo" | "doppietta"; x: number; z: number; hard?: number; text?: string; /** L'ha fatto chi gioca. */ mine?: true };
 export type Chance = { kind: "sali" | "scendi" | "lavoro" | "parla" | "lascia"; text: string };
 
 /** Il mondo senza nemici, con i posti vuoti per chi arriva. */
@@ -38,6 +40,7 @@ export class Paese implements Extra {
   readonly traffic: Traffic;
   readonly people: People;
   readonly birds: Birds;
+  readonly defence: Defence;
   readonly purse: Purse = loadPurse();
   /** La macchina che si guida, e quelle lasciate in giro. */
   mine: Car | null = null;
@@ -70,6 +73,7 @@ export class Paese implements Extra {
     this.traffic = new Traffic(random, `t${id}-`);
     this.people = new People(random);
     this.birds = new Birds(random);
+    this.defence = new Defence(world, this.people, random, (from, dir, reach) => this.metal(from, dir, reach));
     this.desks = DESKS;
     for (const list of PARKED_SOLIDS) for (const s of list) world.arena.lift(s, false);
     world.extra = this;
@@ -192,10 +196,12 @@ export class Paese implements Extra {
   // --- Il tempo che passa ---
   /** Un fotogramma intero. `want`: quello che vuole fare chi gioca. */
   play(dt: number, want: Intent): WorldEvent[] {
-    const steps = max(1, Math.ceil(dt * 60));
+    const steps = max(1, Math.ceil(dt * 60)), { defence } = this;
+    defence.bangs = []; defence.blows = [];
     for (let i = 0; i < steps; i++) { this.world.step(dt / steps, want); want.roll = want.reload = false; want.swap = null; }
     const events = this.world.take();
     events.forEach((e) => this.notice(e));
+    for (const b of defence.bangs) if (b.first) this.tell({ what: b.weapon === "pistola" ? "sparo" : "doppietta", x: b.from[0], z: b.from[2] });
     return events;
   }
   /** Spari e scoppi mettono in subbuglio chi c'è attorno. */
@@ -203,6 +209,7 @@ export class Paese implements Extra {
     if (e.type === "sparo") { this.people.scare(e.from[0], e.from[2], 32); if (this.birds.scare(e.from[0], e.from[2], 45)) this.tell({ what: "ali", x: e.from[0], z: e.from[2] }); }
     else if (e.type === "scoppio") {
       const [x, , z] = e.at;
+      if (e.by === this.world.mine) for (const r of this.defence.blast(e.at)) this.reckon(r);
       this.people.scare(x, z, 60);
       this.birds.scare(x, z, 90);
       for (const c of [...this.free.values(), ...this.traffic.cars]) { const d = hypot(c.x - x, c.z - z); if (d > 6) continue; const k = (9 * (1 - d / 6)) / max(0.5, d); c.vx += (c.x - x) * k; c.vz += (c.z - z) * k; if ("dazed" in c) (c as Rider).dazed = 2; }
@@ -256,6 +263,7 @@ export class Paese implements Extra {
       world.arena.push(me, 0.34);
     }
 
+    this.defence.step(dt);
     this.people.step(dt, eye, all, here, (w, c) => this.ranOver(w, c));
     const v = this.speed, movers = [{ x: me.x, z: me.z, v: this.mine ? v : hypot(me.vx, me.vz) }, ...here.filter((f) => f !== me).map((f) => ({ x: f.x, z: f.z, v: hypot(f.vx, f.vz) }))];
     const up = this.birds.step(dt, movers);
@@ -276,11 +284,24 @@ export class Paese implements Extra {
   }
   private ranOver(w: Walker, c: Car) {
     this.tell({ what: "ahi", x: w.x, z: w.z });
-    if (c !== this.mine) return;
-    const fine = min(FINE, this.purse.money);
+    if (c === this.mine) this.fine(FINE, "Piano, c'è gente!");
+  }
+  /** `broke`: cosa si dice a chi non ha un soldo. */
+  private fine(most: number, broke: string) {
+    const { me } = this.world, fine = min(most, this.purse.money);
     this.purse.money -= fine;
     savePurse(this.purse);
-    this.tell({ what: "multa", x: w.x, z: w.z, text: fine ? `Multa dei vigili: −${fine} €` : "Piano, c'è gente!" });
+    this.tell({ what: "multa", x: me.x, z: me.z, text: fine ? `Multa dei vigili: −${fine} €` : broke });
+  }
+  /** Chi gioca ha colpito un paesano. Stendere chi non c'entra costa; chi rispondeva al fuoco lascia qualcosa. */
+  strike(who: number, amount: number, head: boolean, at: Vec, push: readonly [number, number]) { this.reckon(this.defence.strike(who, amount, head, at, push)); }
+  private reckon({ down, fought }: { down: boolean; fought: boolean }) {
+    if (!down) return;
+    if (!fought) return this.fine(FINE_SHOT, "I vigili ti tengono d'occhio!");
+    const { me } = this.world, won = 10 + 5 * floor(this.random() * 5);
+    this.purse.money += won;
+    savePurse(this.purse);
+    this.tell({ what: "soldi", x: me.x, z: me.z, text: `Duello vinto: +${won} €` });
   }
   /** Consegne e carte. */
   private errands(dt: number) {
@@ -309,7 +330,10 @@ export class Paese implements Extra {
       this.tell({ what: all ? "tutte" : "carta", x, z, text: all ? "Hai rifatto il mazzo intero: +1000 €" : `${cardOf(i).name} · ${purse.cards.length} su ${CARDS.length}` });
     });
   }
-  ray(from: Vec, dir: Vec, reach: number): number {
+  ray(from: Vec, dir: Vec, reach: number) { const at = this.metal(from, dir, reach); return this.defence.ray(from, dir, at) ?? { at }; }
+  aim(from: Vec, dir: Vec, reach: number, near: number) { return this.defence.aim(from, dir, this.metal(from, dir, reach), near); }
+  /** Dove un colpo trova una macchina. */
+  private metal(from: Vec, dir: Vec, reach: number): number {
     let best = reach;
     for (const c of [...this.traffic.cars, ...this.free.values(), ...this.riders.values()]) if (hypot(c.x - from[0], c.z - from[2]) < reach + 3) best = min(best, shotAt(c, this.world.arena.floor(c.x, c.z), from, dir));
     return best;

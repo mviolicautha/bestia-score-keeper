@@ -11,6 +11,16 @@ it("un tasto tenuto giù resta giù, anche quando la tastiera lo ripete", () => 
   c.key("KeyW", false);
   expect(c.intent().ahead).toBe(0);
 });
+it("un tocco più svelto di un fotogramma spara lo stesso, una volta", () => {
+  const c = open();
+  c.trigger(true);
+  c.trigger(false);
+  expect(c.intent().fire).toBe(true);
+  expect(c.intent().fire).toBe(false);
+  c.trigger(true);
+  c.release();
+  expect(c.intent().fire).toBe(false);
+});
 it("lo spazio è una capriola sola, e il freno a mano finché si tiene", () => {
   const c = open();
   c.key("Space", true);

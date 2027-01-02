@@ -57,12 +57,17 @@ export const upward = (g: THREE.BufferGeometry) => {
   return g;
 };
 
+/**
+ * Dove si disegna una texture: in mano al processore. Su fogli pieni di segni piccoli la scheda grafica è molto più lenta,
+ * e intanto fa aspettare anche il 3D: entrare a Camucia costava il doppio.
+ */
+export const pen = (canvas: HTMLCanvasElement) => canvas.getContext("2d", { willReadFrequently: true })!;
 /** Una texture disegnata al momento. Data alla scheda grafica, il foglio si svuota: se la scena va persa si rifà da capo. */
 export function painted(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, own: Own, repeat?: readonly [number, number]) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
-  draw(canvas.getContext("2d")!);
+  draw(pen(canvas));
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

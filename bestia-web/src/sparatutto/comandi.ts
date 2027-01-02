@@ -15,6 +15,8 @@ export class Controls {
   /** La levetta: a destra e in avanti, da -1 a 1. */
   private stick: [number, number] = [0, 0];
   private fire = false;
+  /** Un tocco più breve di un fotogramma: vale comunque un colpo. */
+  private tap = false;
   private yaw: number;
   private pitch = 0;
   private readonly down = new Set<string>();
@@ -30,8 +32,8 @@ export class Controls {
     this.yaw = world.me.yaw;
   }
   look(dx: number, dy: number, finger: boolean) {
-    // Con il dito, sopra un avversario la mira rallenta: se no scappa via.
-    const k = (finger ? FINGER * (this.world.target ? 0.55 : 1) : MOUSE) * this.speed;
+    // Con il dito, sopra qualcuno la mira rallenta: se no scappa via.
+    const k = (finger ? FINGER * (this.world.target || this.world.onFolk ? 0.55 : 1) : MOUSE) * this.speed;
     if (Math.abs(dx) + Math.abs(dy) > 1) this.idle = 0;
     this.yaw -= dx * k;
     this.pitch = clamp(this.pitch - dy * k, -1.1, 0.9);
@@ -52,7 +54,7 @@ export class Controls {
   }
   setSpeed(k: number) { this.speed = k; }
   lean(right: number, ahead: number) { this.stick = [right, ahead]; }
-  trigger(on: boolean) { this.fire = on; }
+  trigger(on: boolean) { this.fire = on; if (on) this.tap = true; }
   roll() { this.rolls = true; }
   /** Il freno a mano, finché si tiene. */
   brake(on: boolean) { this.hand = on; }
@@ -80,18 +82,18 @@ export class Controls {
   /** Lascia tutto: in pausa, o se la finestra perde il fuoco. */
   release() {
     this.down.clear();
-    this.fire = this.hand = this.uses = false;
+    this.fire = this.tap = this.hand = this.uses = false;
     this.stick = [0, 0];
   }
   /** Rientrando in campo si guarda verso il centro. */
   face(yaw: number) { this.yaw = yaw; this.pitch = 0; }
 
-  /** Dall'ultimo fotogramma a adesso: capriola, ricarica e cambio valgono una volta. */
+  /** Dall'ultimo fotogramma a adesso: tocco, capriola, ricarica e cambio valgono una volta. */
   intent(): Intent {
     let [right, ahead] = this.stick;
     for (const code of this.down) { right += WAYS[code][0]; ahead += WAYS[code][1]; }
-    const out: Intent = { right, ahead, yaw: this.yaw, pitch: this.pitch, fire: this.fire, reload: this.reloads, roll: this.rolls, swap: this.swaps, hand: this.hand };
-    this.rolls = this.reloads = false;
+    const out: Intent = { right, ahead, yaw: this.yaw, pitch: this.pitch, fire: this.fire || this.tap, reload: this.reloads, roll: this.rolls, swap: this.swaps, hand: this.hand };
+    this.rolls = this.reloads = this.tap = false;
     this.swaps = null;
     return out;
   }
