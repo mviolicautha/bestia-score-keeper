@@ -15,6 +15,18 @@ python3 $S/gen3.py    # botteghe, piazza Sergardi, roba da raccogliere, quote (M
 
 I tetti prendono il tipo e la tinta dalla foto aerea; alberi e prati si cercano tenendo conto delle ombre dei palazzi, che da sopra sembrano verdi.
 Quello che si riconosce (viale Regina Elena, la rotatoria, piazza Sergardi, la stazione, la chiesa, il Menchetti) è messo a mano in
-`src/sparatutto/mappe/camucia-vero.ts`, guardando le foto, e ha la precedenza su questi dati.
+`src/sparatutto/mappe/camucia-vero.ts`, guardando le foto (anche quelle di massic80 su Mapillary, CC BY-SA 4.0), e ha la precedenza su questi dati.
 
 Le altezze delle case che OpenStreetMap non dice, le macchine in sosta e i lampioni sono verosimili, non rilevati.
+
+## Viale Regina Elena: cosa è da ricontrollare
+
+Le case si contano dalla piazza verso la stazione: 1-12 sul lato nord (la 1 è la villa gialla), 13-28 sul lato sud (la 13 è l'ExtraBar), 29 la stazione, 30 il bar.
+
+- **Viste in foto:** 1, 13, 14, 15, 16, 29. La 15 e la 16 solo da lontano, tra gli alberi.
+- **Inventate, tranne pianta e tetto:** 2-12, 17-28, 30. Colori, persiane, balconi e vetrine sono verosimili.
+- **Agenzia A Viaggi (civico 91):** la vetrina è come in foto, ma che stia nella casa 24 è una stima dai civici vicini.
+- **Casina dell'acqua e Menchetti Point:** il posto è quello di OpenStreetMap, l'aspetto non è verificato.
+- **Cautha:** dov'era il Bar Centrale, in viale Gramsci, confermato a voce. Vetrina e insegna sono verosimili.
+
+L'aspetto di una casa si cambia in `SEEN`, dentro `src/sparatutto/mappe/camucia-vero.ts`. Niente immagini o dati presi da Google Maps, Street View o Earth: le condizioni lo vietano.

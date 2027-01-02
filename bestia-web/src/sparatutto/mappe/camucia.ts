@@ -115,7 +115,7 @@ const fence = YARD.flatMap(({ at: [x, z] }, i): Solid<What>[] => {
 export const SOLIDS: readonly Solid<What>[] = [...inTown, ...fence, ...YARD_SOLIDS];
 
 // --- Quello che si raccoglie, e le botteghe ---
-export const SHOPS = [...D.SHOPS.split("\n"), ...V.SHOPS_ALSO].map((s) => { const [name, sells, n] = s.split("|"), [x, z, turn, w, h] = nums(n); return { name, sells, x: x / 10, z: z / 10, turn: turn / 100, wide: w / 10, high: h / 10 }; }).filter((s) => !V.SHOPS_NOT.test(s.name));
+export const SHOPS = [...D.SHOPS.split("\n").filter((s) => !V.SHOPS_NOT.test(s)), ...V.SHOPS_ALSO].map((s) => { const [name, sells, n] = s.split("|"), [x, z, turn, w, h] = nums(n); return { name, sells, x: x / 10, z: z / 10, turn: turn / 100, wide: w / 10, high: h / 10 }; });
 /** Chi cade su una cosa fatta a mano si sposta al posto libero più vicino. */
 const bulk = [...ours, ...inTown.filter((s) => V.handmade(s.x, s.z))], taken = (x: number, z: number) => bulk.some((s) => { if (s.shape === "round") return hypot(s.x - x, s.z - z) < s.r + 0.6; const [a, b] = [(x - s.x) * Math.cos(s.turn) - (z - s.z) * Math.sin(s.turn), (x - s.x) * Math.sin(s.turn) + (z - s.z) * Math.cos(s.turn)]; return abs(a) < s.hx + 0.6 && abs(b) < s.hz + 0.6; });
 const clear = (x: number, z: number): Flat => { for (let k = 0; k < 400; k++) { const r = 0.16 * k ** 0.75, a = x + Math.cos(k * 2.4) * r, b = z + Math.sin(k * 2.4) * r; if (!taken(a, b)) return [a, b]; } return [x, z]; };
@@ -136,7 +136,7 @@ export const CAMUCIA = createArena({
 export const PLACES: readonly { name: string; x: number; z: number; r: number; /** Anche sulla mappa piccola. */ big?: true }[] = [
   { name: "Piazza Sergardi", x: V.SQUARE.x, z: V.SQUARE.z, r: 24, big: true }, { name: "Stazione", x: -948, z: 18, r: 34, big: true }, { name: "Piazza Château-Chinon", x: 0, z: 0, r: 68, big: true },
   { name: "Menchetti Point", x: -784, z: 238, r: 16, big: true }, { name: "Chiesa di Cristo Re", x: -504, z: -28, r: 24 }, { name: "Parco Togliatti", x: -470, z: -190, r: 45 }, { name: "Parco del Rondò", x: -625, z: 212, r: 26 },
-  { name: "Pinetina", x: -550, z: 289, r: 26 }, { name: "Parco Emanuele Petri", x: -372, z: 260, r: 36 }, { name: "Casina dell'acqua", x: V.WATER.x, z: V.WATER.z, r: 12, big: true }, { name: "Sede di Cautha", x: -537, z: 33.6, r: 6 }, { name: "Conad", x: -145, z: 434, r: 40 },
+  { name: "Pinetina", x: -550, z: 289, r: 26 }, { name: "Parco Emanuele Petri", x: -372, z: 260, r: 36 }, { name: "Casina dell'acqua", x: V.WATER.x, z: V.WATER.z, r: 12, big: true }, { name: "Sede di Cautha", x: -538, z: 31.4, r: 6 }, { name: "Conad", x: -145, z: 434, r: 40 },
 ];
 const named = ROADS.filter((r) => r.name);
 /** Come si chiama il posto dove ci si trova: la piazza, o la via più vicina. */

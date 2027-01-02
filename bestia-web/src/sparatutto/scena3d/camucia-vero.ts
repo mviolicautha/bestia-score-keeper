@@ -49,6 +49,19 @@ function churchFront(c: C, W: number, H: number) {
   door(0, 2.1, 3.7, true); door(6.45, 1.6, 3, false); door(-6.45, 1.6, 3, false);
   c.fillStyle = dark; c.fillRect(0, Y(0.5), W, 0.05 * k);
 }
+/** La vetrina dell'agenzia A Viaggi: ciottoli di fiume, spallette di mattoni, infissi rossi e l'architrave di cemento. Metri per metri. */
+function agencyFront(c: C, W: number, H: number) {
+  const { wide, low } = V.AGENCY, k = W / wide, X = (x: number) => (x + wide / 2) * k, Y = (y: number) => H - (y + low) * k, d = dice(57);
+  c.fillStyle = "#8f8678"; c.fillRect(0, 0, W, H);
+  for (let y = 0; y < H + 8; y += 0.085 * k) for (let x = -d() * 8; x < W; x += 0.115 * k) { c.fillStyle = `hsl(${30 + d() * 14} ${10 + d() * 14}% ${54 + d() * 24}%)`; c.beginPath(); c.ellipse(x + d() * 3, y + d() * 3, (0.045 + d() * 0.02) * k, (0.033 + d() * 0.014) * k, d() * 3, 0, 7); c.fill(); }
+  c.fillStyle = "#a5a19a"; c.fillRect(0, 0, W, Y(2.55)); grain(c, W, H, 58, 120, 0.05, 0.06);
+  for (const [x, w, n] of V.AGENCY.doors) {
+    for (const s of [-1, 1]) for (let y = 0; y < 2.55 + low; y += 0.075) { c.fillStyle = "#b9aa97"; c.fillRect(X(x + s * (w / 2 + 0.12) - 0.12), Y(y - low + 0.075), 0.24 * k, 0.075 * k); c.fillStyle = `hsl(${14 + d() * 6} ${42 + d() * 12}% ${42 + d() * 9}%)`; c.fillRect(X(x + s * (w / 2 + 0.12) - 0.12), Y(y - low + 0.065), 0.24 * k, 0.055 * k); }
+    const g = c.createLinearGradient(X(x - w / 2), Y(2.5), X(x + w / 2), Y(0)); g.addColorStop(0, "#31434a"); g.addColorStop(0.45, "#6f8a90"); g.addColorStop(0.55, "#3b5057"); g.addColorStop(1, "#26343a"); c.fillStyle = g; c.fillRect(X(x - w / 2), Y(2.55), w * k, 2.55 * k);
+    // I manifesti dei viaggi dietro al vetro.
+    for (let i = 0; i < n; i++) { const a = x - w / 2 + (w * (i + 0.5)) / n; c.fillStyle = `hsl(${[195, 42, 165, 205][i % 4]} 55% 62%)`; c.fillRect(X(a - 0.26), Y(1.75), 0.52 * k, 0.72 * k); c.fillStyle = "rgba(255,255,255,.75)"; c.fillRect(X(a - 0.2), Y(1.68), 0.4 * k, 0.1 * k); }
+  }
+}
 
 export function createSites(own: Own, std: Std, { kit, tools }: { kit: ReturnType<typeof houseKit>; tools: ReturnType<typeof createTools> }): Site[] {
   const { iron, zinc, white, wood, light, concrete } = tools, home = (x: number, z: number) => HOMES.reduce((a, b) => (hypot(b.x - x, b.z - z) < hypot(a.x - x, a.z - z) ? b : a));
@@ -87,12 +100,25 @@ export function createSites(own: Own, std: Std, { kit, tools }: { kit: ReturnTyp
     for (const k of [-1, 1]) { const M = L(w / 2 + 0.5, 0, 1.2 * k + 1); b.add(iron, box(0.4, 1.5, 0.5), M.clone().multiply(at(0, 0.75, 0))); flat.add(papers, new THREE.PlaneGeometry(0.46, 1.3), M.clone().multiply(at(0.21, 0.8, 0, PI / 2))); }
   };
 
+  // --- L'agenzia A Viaggi, al 91 del viale: la vetrina di ciottoli con le due macine di pietra ---
+  const agencyWall = std({ map: painted(1024, 512, (c) => agencyFront(c, 1024, 512), own), roughness: 0.8 }), red = std({ color: "#a3202a", roughness: 0.45 }), agencySign = letters(own, std, "Agenzia A Viaggi", "#f2f1ec", "#1f6b4f", 640, 128, "italic bold 66px Georgia, serif");
+  const agency = (b: Batch, flat: Batch) => {
+    const { at: [hx, hz], side, wide, low, shift, doors } = V.AGENCY, h = home(hx, hz), L0 = seated(V.onSide([...h.at[side], ...h.at[(side + 1) % h.at.length]]), h.zero ?? h.base), L = (a: number, y: number, c: number, rx = 0) => L0(a + shift, y, c, 0, rx), high = wide / 2;
+    b.add(stone, box(wide, high, 0.2), L(0, high / 2 - low, 0.1)); flat.add(agencyWall, new THREE.PlaneGeometry(wide, high), L(0, high / 2 - low, 0.206));
+    for (const [x, w, n] of doors) { for (let i = 0; i <= n; i++) b.add(red, box(0.08, 2.5, 0.07), L(x - w / 2 + 0.04 + ((w - 0.08) * i) / n, 1.25, 0.235)); for (const y of [0.1, 2.02, 2.5]) b.add(red, box(w, y < 1 ? 0.2 : 0.09, 0.07), L(x, y, 0.235)); }
+    for (const x of V.AGENCY.mills) { b.add(pebble, new THREE.CylinderGeometry(0.52, 0.52, 0.16, 28), L(x, 0.45, 0.29, PI / 2)); b.add(black, new THREE.CylinderGeometry(0.1, 0.1, 0.02, 14), L(x, 0.45, 0.375, PI / 2)); }
+    b.add(red, box(3, 0.6, 0.06), L(doors[0][0], 2.95, 0.24)); flat.add(agencySign, new THREE.PlaneGeometry(2.9, 0.5), L(doors[0][0], 2.95, 0.276));
+  };
+
   // --- Viale Regina Elena: panchine, fioriere, la targa della via ---
   const street = letters(own, std, "VIALE\nREGINA ELENA", "#f1efe8", "#25282c", 512, 200, "bold 62px Georgia, serif");
   const avenue = (b: Batch, flat: Batch, leaves: Crown) => {
     for (const o of V.BENCHES) put(b, "panchina", o, 1.8, 0.6, 0.85);
     V.POTS.forEach(([x, z], i) => { const y = ground(x, z); b.add(pebble, lathe([[0.46, 0], [0.62, 0.1], [0.74, 0.34], [0.72, 0.54], [0.66, 0.62], [0.56, 0.6], [0.54, 0.46]], 22), at(x, y, z)); b.add(soil, new THREE.CircleGeometry(0.55, 16).rotateX(-PI / 2), at(x, y + 0.48, z)); if (i % 4 !== 1) leaves.ball(dice(i * 5 + 3), [x, y + 0.72, z], [0.46, 0.3, 0.46], 26, 0.32); });
     for (const o of [{ ...V.along(305, -7.6) }, { ...V.along(4, 5.6) }]) { const L = seated({ ...o, turn: o.turn + PI / 2 }); b.add(zinc, new THREE.CylinderGeometry(0.03, 0.03, 2.9, 8), L(0, 1.45, 0)); for (const k of [0, PI]) flat.add(street, new THREE.PlaneGeometry(0.9, 0.35), L(0, 2.7, 0, k).multiply(at(0, 0, 0.035))); }
+    // I balconi di ferro al primo piano di Intesa Sanpaolo e della casa bianca accanto.
+    for (const [hx, hz, a, wide] of [[-608.5, -1, 0, 5], [-626.2, 0.4, 5.6, 2]] as const) { const h = home(hx, hz), s = h.at.map(([x, z], i) => V.onSide([x, z, ...h.at[(i + 1) % h.at.length]])).filter((q) => q.long > 5).reduce((p, q) => (Math.abs(V.offAvenue(q.x, q.z)) < Math.abs(V.offAvenue(p.x, p.z)) ? q : p)); balcony(b, seated(s, h.zero ?? h.base), a, h.first ?? 3.5, wide); }
+    agency(b, flat);
     // Il muro di pietra del giardino, con la ringhiera.
     V.STONE_WALL.slice(1).forEach(([x, z], i) => { const s = V.onSide([...V.STONE_WALL[i], x, z]), y = min(ground(...V.STONE_WALL[i]), ground(x, z)), L = seated(s, y); b.add(masonry, box(s.long + 0.3, 1.8, 0.42), L(0, 0.55, 0)); b.add(stone, box(s.long + 0.4, 0.1, 0.5), L(0, 1.48, 0)); for (const h of [1.75, 2.15]) b.add(iron, box(s.long, 0.03, 0.03), L(0, h, 0)); for (let a = -s.long / 2 + 0.1; a < s.long / 2; a += 0.14) b.add(iron, box(0.018, 0.7, 0.018), L(a, 1.85, 0)); });
   };

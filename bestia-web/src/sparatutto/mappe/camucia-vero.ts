@@ -1,7 +1,8 @@
 /**
  * Camucia com'è davvero, messo a mano guardando le foto: viale Regina Elena, la rotatoria, piazza Sergardi, la stazione, la chiesa.
  * Le posizioni vengono dalla foto dall'alto e, per la piazza nuova, da una foto del drone raddrizzata; i colori e gli infissi dalle
- * foto dei giornali e di Wikimedia Commons. Delle case che in nessuna foto si vedono è vero solo il tetto: il resto è verosimile.
+ * foto dei giornali e di Wikimedia Commons; la rotatoria, l'imbocco del viale e viale Gramsci anche da quelle di massic80 su Mapillary
+ * (12 agosto 2025, CC BY-SA 4.0). Delle case che in nessuna foto si vedono è vero solo il tetto: il resto è verosimile.
  */
 import type { Flat } from "../arena";
 
@@ -19,14 +20,16 @@ export interface Look {
 }
 const SEEN: readonly { at: Flat; look: Partial<Look>; high?: number }[] = [
   // La rotatoria: la villa gialla con l'altana, la sua terrazza, la farmacia bianca, la casa di pietra d'angolo, l'ExtraBar.
-  { at: [-589.8, -36.3], look: { wall: "ocra", panes: "brune", ledge: "no", roof: "a", floors: 3 } }, { at: [-583.3, -40.6], look: { wall: "ocra", panes: "brune", ledge: "no", roof: "p", terrace: true } }, { at: [-594.5, -51.8], look: { wall: "rosa", panes: "verdi", ledge: "no" } },
+  { at: [-589.8, -36.3], look: { wall: "ocra", panes: "verdi", ledge: "no", roof: "a", floors: 3 } }, { at: [-583.3, -40.6], look: { wall: "ocra", panes: "verdi", ledge: "no", roof: "p", terrace: true } }, { at: [-594.5, -51.8], look: { wall: "sabbia", panes: "verdi", ledge: "no" } },
   { at: [-554.9, -39.1], look: { wall: "bianco", panes: "tapparelle", ledge: "singoli", roof: "a", floors: 2 } }, { at: [-557.9, -44.5], look: { wall: "bianco", panes: "tapparelle", ledge: "no", roof: "w" } }, { at: [-559.5, -48.6], look: { wall: "bianco", panes: "tapparelle", ledge: "no", roof: "w" } }, { at: [-551.2, -50.4], look: { wall: "bianco", panes: "tapparelle", ledge: "no", roof: "p" } },
   { at: [-566.6, -57.6], look: { wall: "crema", panes: "tapparelle", ledge: "singoli" } }, { at: [-576.7, -78.9], look: { wall: "pannelli", panes: "tapparelle", ledge: "lunghi", roof: "v" } },
-  { at: [-550.5, -1.6], look: { wall: "crema", walls: { 0: "pietra", 1: "pietra", 3: "pietra", 4: "pietra", 5: "pietra", 6: "pietra", 7: "pietra" }, panes: "verdi", ledge: "no", roof: "a", floors: 2 } }, { at: [-576.4, 8.7], look: { wall: "sabbia", panes: "verdi", ledge: "no", roof: "v", floors: 3, attic: true } }, { at: [-588.4, 15.5], look: { wall: "sabbia", panes: "verdi", ledge: "no" } },
+  { at: [-550.5, -1.6], look: { wall: "crema", walls: { 0: "pietra", 1: "pietra", 2: "pietra" }, panes: "verdi", ledge: "no", roof: "a", floors: 2 } }, { at: [-576.4, 8.7], look: { wall: "sabbia", panes: "verdi", ledge: "no", roof: "v", floors: 3, attic: true } }, { at: [-588.4, 15.5], look: { wall: "sabbia", panes: "verdi", ledge: "no" } },
   // Dietro all'edicola: la casa gialla con le persiane verdi, e il palazzo alto di piazza Sergardi.
   { at: [-608.4, -0.9], look: { wall: "ocra", panes: "verdi", ledge: "no", roof: "v", floors: 3 } }, { at: [-602.7, 23.8], look: { wall: "pannelli", panes: "tapparelle", ledge: "lunghi", roof: "a" } },
-  // Le case basse gialle di viale Gramsci, davanti alla piazza: qui c'è la sede di Cautha.
-  { at: [-543.1, 12.5], look: { wall: "ocra", panes: "verdi", ledge: "no" } }, { at: [-539.5, 6.6], look: { wall: "crema", panes: "verdi", ledge: "no" } }, { at: [-528.1, 22.6], look: { wall: "ocra", panes: "verdi", ledge: "no", roof: "v" } }, { at: [-527.7, 34.7], look: { wall: "ocra", panes: "verdi", ledge: "no", roof: "v" } },
+  // Il viale, dopo Intesa Sanpaolo: la casa bianca con il portone ad arco, e quella rosata con i balconcini.
+  { at: [-626.2, 0.4], look: { wall: "bianco", panes: "brune", ledge: "no" } }, { at: [-640.4, 1.9], look: { wall: "sabbia", panes: "verdi", ledge: "singoli" } },
+  // Viale Gramsci, davanti alla piazza: la Banca Popolare, la casa bassa, il pezzo con la terrazza, e il palazzo bianco con la sede di Cautha, dove prima c'era il Bar Centrale.
+  { at: [-543.1, 12.5], look: { wall: "crema", panes: "verdi", ledge: "no", floors: 3 } }, { at: [-539.5, 6.6], look: { wall: "crema", panes: "verdi", ledge: "no" } }, { at: [-527, 24.7], look: { wall: "crema", panes: "verdi", ledge: "no", roof: "v", floors: 2 } }, { at: [-535.4, 23.9], look: { wall: "crema", panes: "verdi", ledge: "no", roof: "p", terrace: true } }, { at: [-527.9, 34.8], look: { wall: "bianco", panes: "verdi", ledge: "no", roof: "v", floors: 3 } },
   // La farmacia comunale: mattoni, e i balconi di cemento da un capo all'altro.
   { at: [-670, 208], look: { wall: "mattone", panes: "tapparelle", ledge: "lunghi" } },
   // La stazione, il magazzino rosso e quello di fronte, la sala d'aspetto di mattoni, il bar.
@@ -38,7 +41,9 @@ const SEEN: readonly { at: Flat; look: Partial<Look>; high?: number }[] = [
 export const HAND: readonly Flat[] = [[-593.9, -2.6], [-504.5, -28.4], [-517.4, -38.5], [-965.4, 55.8]];
 export const byHand = (x: number, z: number) => HAND.some(([a, b]) => hypot(a - x, b - z) < 2.5);
 /** Case da rifare: quella che sta lì se ne va, e al suo posto ci sono queste. */
-export const REDONE: readonly { at: Flat; lines: readonly string[] }[] = [{ at: [-767.9, 241.5], lines: ["p108|nnbmbx|-7546,2404 -184,-59 -31,90 127,45 -3,10 55,19|a", "v44|nbbbx|-7730,2345 -77,-25 -5,83 11,18 40,14|p"] }];
+export const REDONE: readonly { at: Flat; lines: readonly string[] }[] = [{ at: [-767.9, 241.5], lines: ["p108|nnbmbx|-7546,2404 -184,-59 -31,90 127,45 -3,10 55,19|a", "v44|nbbbx|-7730,2345 -77,-25 -5,83 11,18 40,14|p"] },
+  // Su viale Gramsci le vetrine stanno sulla facciata lunga.
+  { at: [-551, -1], lines: ["v85|nnnbxmmn|-5483,-66 -54,-44 -21,-8 -35,17 110,199 56,-32 -39,-70 25,-17|a"] }, { at: [-543.1, 12.6], lines: ["p95|bmmx|-5483,98 49,87 54,-36 -47,-83|a"] }];
 
 /** Come si presenta la casa che sta qui. Le altre: i coppi vecchi stanno sulle case vecchie, con le persiane; le tegole nuove sui condomini. */
 export function lookOf(kind: string, high: number, roof: Roof, x: number, z: number): Look {
@@ -140,8 +145,11 @@ export const CHURCH = { x: -518.35, z: -25.6, turn: -PI / 2 + 0.193, wide: 17.3,
 export const CHURCH_TREES: readonly { kind: "c" | "s"; x: number; z: number; high: number }[] = [{ kind: "s", x: -523.6, z: -37.2, high: 7.6 }, { kind: "c", x: -523.2, z: -30.9, high: 8.6 }, { kind: "c", x: -521.5, z: -12.6, high: 17 }];
 export const TOWER = { x: -517.4, z: -38.45, turn: -PI / 2 + 0.168, wide: 4.76, deep: 4.76, high: 24.6 } as const;
 
-/** Le botteghe che mancano su OpenStreetMap, e quelle da spostare: l'edicola è il chiosco, non la casa dietro. */
-export const SHOPS_ALSO = ["Cautha|cautha|-5351,322,-93,60,112"] as const, SHOPS_NOT = /^Edicola Ghezzi$/;
+/** L'agenzia A Viaggi, viale Regina Elena 91. Com'è fatta si vede in una foto; in che casa sta è stimato dai civici vicini (3, 13, 36/38), non verificato. */
+export const AGENCY = { at: [-798.4, 18.5], side: 3, wide: 7.7, low: 0.4, shift: -1.95, /** Centro, larghezza e ante. */ doors: [[-1.15, 2.6, 3], [2.6, 1.7, 2]], mills: [-3.25, 0.95] } as const;
+
+/** Le botteghe che mancano su OpenStreetMap, e quelle che lì stanno fuori posto: l'edicola è il chiosco, non la casa dietro, e la banca è una casa più in su. */
+export const SHOPS_ALSO = ["Cautha|cautha|-5365,304,-92,50,112", "Banca Popolare di Cortona|negozio|-5459,142,-106,60,95", "Simone|negozio|-5499,70,-107,50,85"] as const, SHOPS_NOT = /^(Edicola Ghezzi|Banca Popolare di Cortona)\|/;
 
 const inside = (ring: readonly Flat[], x: number, z: number) => { let on = false; ring.forEach(([a, b], i) => { const [c, d] = ring[(i + 1) % ring.length]; if (b > z !== d > z && x < a + ((z - b) / (d - b)) * (c - a)) on = !on; }); return on; };
 /** Qui alberi, macchine, siepi e lampioni sono quelli di questo file, non quelli messi lungo le strade. */
