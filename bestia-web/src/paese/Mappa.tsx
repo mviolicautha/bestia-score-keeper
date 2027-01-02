@@ -19,12 +19,13 @@ function town() {
   if (sheet) return sheet;
   sheet = document.createElement("canvas");
   sheet.width = W * INK; sheet.height = H * INK;
-  const c = sheet.getContext("2d");
+  // Lo disegna il processore: qui la scheda grafica ha già il paese da preparare.
+  const c = sheet.getContext("2d", { willReadFrequently: true });
   if (!c) return sheet;
   const small = document.createElement("canvas"), img = c.createImageData(COVER.wide, COVER.high), inks = [[214, 208, 196], [170, 188, 134], [142, 168, 112], [200, 184, 148]];
   small.width = COVER.wide; small.height = COVER.high;
   COVER.at.forEach((k, i) => img.data.set([...inks[k], 255], i * 4));
-  small.getContext("2d")?.putImageData(img, 0, 0);
+  small.getContext("2d", { willReadFrequently: true })?.putImageData(img, 0, 0);
   c.drawImage(small, 0, 0, sheet.width, sheet.height);
   c.setTransform(INK, 0, 0, INK, -X * INK, -Z * INK);
   c.lineJoin = c.lineCap = "round";
@@ -41,7 +42,8 @@ export function TownMap({ paese, where, touch, turn, open, onOpen }: { paese: Pa
   const { world } = paese;
   const small = useRef<HTMLCanvasElement>(null), big = useRef<HTMLCanvasElement>(null);
   const draw = useEffectEvent((canvas: HTMLCanvasElement | null, whole: boolean) => {
-    const c = canvas?.getContext("2d");
+    // Anche questa al processore, come il foglio: da uno all'altra ogni ridisegno costerebbe trenta volte tanto.
+    const c = canvas?.getContext("2d", { willReadFrequently: true });
     if (!canvas || !c) return;
     const dots = Math.min(2, window.devicePixelRatio || 1), w = Math.round(canvas.clientWidth * dots), h = Math.round(canvas.clientHeight * dots);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }

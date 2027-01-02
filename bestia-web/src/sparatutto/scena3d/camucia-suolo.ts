@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { place } from "../arena";
 import { COVER, driven, ground, HEDGES, HOMES, PARKED, RAILS, ROADS, TREES, type Road } from "../mappe/camucia";
 import * as V from "../mappe/camucia-vero";
-import { dice, painted, type Own } from "./batch";
+import { dice, painted, pen, type Own } from "./batch";
 import { blots, crack, createDetail, paintYard, SHADE, trace, type P } from "./chinon-suolo";
 
 const { PI, hypot, max, min, floor, round, abs, sin, cos, atan2, ceil } = Math;
@@ -21,7 +21,7 @@ const NOISE = (() => { const d = dice(23), n = 64, v = Float32Array.from({ lengt
 const INK = [[164, 156, 140], [127, 132, 86], [110, 112, 68], [156, 138, 102]] as const;
 function cover([x0, z0, x1, z1]: Area, w: number, h: number) {
   const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
-  const c = canvas.getContext("2d")!, img = c.createImageData(w, h), { at, wide, high, step } = COVER, kind = (i: number, j: number) => (i < 0 || j < 0 || i >= wide || j >= high ? 1 : at[j * wide + i]);
+  const c = pen(canvas), img = c.createImageData(w, h), { at, wide, high, step } = COVER, kind = (i: number, j: number) => (i < 0 || j < 0 || i >= wide || j >= high ? 1 : at[j * wide + i]);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const px = x0 + ((x + 0.5) / w) * (x1 - x0), pz = z0 + ((y + 0.5) / h) * (z1 - z0), u = (px - COVER.x) / step - 0.5, v = (pz - COVER.z) / step - 0.5, i = floor(u), j = floor(v), a = u - i, b = v - j;
     const q = [kind(i, j), kind(i + 1, j), kind(i, j + 1), kind(i + 1, j + 1)], m = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b], soft = NOISE(px * 0.9, pz * 0.9);
@@ -185,7 +185,7 @@ export function createTownGround(own: Own) {
 
   // --- Lontano: il paese in un foglio solo, e i campi attorno ---
   const [x0, z0, x1, z1] = TOWN, W = x1 - x0, H = z1 - z0, size = 2048, tall = round((size * H) / W);
-  const back = { polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }, wide = dressed(painted(size, tall, (c) => { const k = size / W; c.setTransform(k, 0, 0, k, -x0 * k, -z0 * k); paint(c, TOWN, false, null); }, own, undefined, true), undefined, back, WORN);
+  const back = { polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }, wide = dressed(painted(size, tall, (c) => { const k = size / W; c.setTransform(k, 0, 0, k, -x0 * k, -z0 * k); paint(c, TOWN, false, null); }, own), undefined, back, WORN);
   const inTown = (x: number, z: number) => [(x - x0) / W, 1 - (z - z0) / H] as const;
   for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) { const g = sheet(steps(x0 + i * 512, x0 + (i + 1) * 512, STEP), steps(z0 + j * 544, z0 + (j + 1) * 544, STEP), inTown); own.push(g); add(g, wide); }
   const fields = dressed(painted(512, 512, (c) => { c.fillStyle = "#7f8456"; c.fillRect(0, 0, 512, 512); blots(c, 3, 260, [0, 0, 512, 512], [10, 90], 0.4, (k) => (k < 0.4 ? "98,108,62" : k < 0.75 ? "142,138,82" : "88,98,58")); }, own, [1, 1]));
@@ -194,7 +194,7 @@ export function createTownGround(own: Own) {
 
   // --- Vicino: i riquadri fitti ---
   const yard = document.createElement("canvas"); yard.width = yard.height = 1440;
-  { const c = yard.getContext("2d")!; c.setTransform(9, 0, 0, 9, 720, 720); paintYard(c, false); }
+  { const c = pen(yard); c.setTransform(9, 0, 0, 9, 720, 720); paintYard(c, false); }
   const tiles: Tile[] = [], REACH = 150, MOST = 26;
   own.push({ dispose: () => { for (const t of tiles) { t.mesh.geometry.dispose(); t.map.dispose(); } } });
   const fill = (i: number, j: number, px: number, pz: number) => {
@@ -204,7 +204,7 @@ export function createTownGround(own: Own) {
     if (!t) {
       const canvas = document.createElement("canvas"); canvas.width = canvas.height = DOTS;
       const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-      t = { mesh: add(new THREE.BufferGeometry(), dressed(map, undefined, {}, WORN)) as Tile["mesh"], map, c: canvas.getContext("2d")!, key: "", x: 0, z: 0 };
+      t = { mesh: add(new THREE.BufferGeometry(), dressed(map, undefined, {}, WORN)) as Tile["mesh"], map, c: pen(canvas), key: "", x: 0, z: 0 };
       tiles.push(t);
     }
     const k = DOTS / TILE, { c } = t;
