@@ -25,6 +25,7 @@ Le case si contano dalla piazza verso la stazione: 1-12 sul lato nord (la 1 è l
 
 - **Viste in foto:** 1, 13, 14, 15, 16, 29. La 15 e la 16 solo da lontano, tra gli alberi.
 - **Inventate, tranne pianta e tetto:** 2-12, 17-28, 30. Colori, persiane, balconi e vetrine sono verosimili.
+- **Rovy Beauty Salon (8), Original Marines (14), Sartoria Silvia (35):** ci sono, il punto esatto è contato sui civici vicini.
 - **Agenzia A Viaggi (civico 91):** la vetrina è come in foto, ma che stia nella casa 24 è una stima dai civici vicini.
 - **Casina dell'acqua e Menchetti Point:** il posto è quello di OpenStreetMap, l'aspetto non è verificato.
 - **Cautha:** dov'era il Bar Centrale, in viale Gramsci, confermato a voce. Vetrina e insegna sono verosimili.

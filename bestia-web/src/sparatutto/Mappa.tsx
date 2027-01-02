@@ -1,6 +1,6 @@
 "use client";
 
-/** La guida del giro libero: il nome della via e la mappa di Camucia. Sta da sola perché si porta dietro il paese intero. */
+/** La guida di GTA Camucia: il nome della via e la mappa di Camucia. Sta da sola perché si porta dietro il paese intero. */
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import type { GuideProps } from "./Gioco";

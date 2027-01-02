@@ -149,7 +149,9 @@ export const TOWER = { x: -517.4, z: -38.45, turn: -PI / 2 + 0.168, wide: 4.76, 
 export const AGENCY = { at: [-798.4, 18.5], side: 3, wide: 7.7, low: 0.4, shift: -1.95, /** Centro, larghezza e ante. */ doors: [[-1.15, 2.6, 3], [2.6, 1.7, 2]], mills: [-3.25, 0.95] } as const;
 
 /** Le botteghe che mancano su OpenStreetMap, e quelle che lì stanno fuori posto: l'edicola è il chiosco, non la casa dietro, e la banca è una casa più in su. */
-export const SHOPS_ALSO = ["Cautha|cautha|-5365,304,-92,50,112", "Banca Popolare di Cortona|negozio|-5459,142,-106,60,95", "Simone|negozio|-5499,70,-107,50,85"] as const, SHOPS_NOT = /^(Edicola Ghezzi|Banca Popolare di Cortona)\|/;
+export const SHOPS_ALSO = ["Cautha|cautha|-5365,304,-92,50,112", "Banca Popolare di Cortona|negozio|-5459,142,-106,60,95", "Simone Del Principe|negozio|-5499,70,-107,50,85",
+  // Sul viale, dai civici degli elenchi pubblici (gli stessi di Kartmucia): 8, 14 e 35.
+  "Rovy Beauty Salon|negozio|-6190,-219,11,50,85", "Original Marines|negozio|-6300,-207,11,50,85", "Sartoria Silvia|negozio|-6742,8,-304,50,85"] as const, SHOPS_NOT = /^(Edicola Ghezzi|Banca Popolare di Cortona)\|/;
 
 const inside = (ring: readonly Flat[], x: number, z: number) => { let on = false; ring.forEach(([a, b], i) => { const [c, d] = ring[(i + 1) % ring.length]; if (b > z !== d > z && x < a + ((z - b) / (d - b)) * (c - a)) on = !on; }); return on; };
 /** Qui alberi, macchine, siepi e lampioni sono quelli di questo file, non quelli messi lungo le strade. */

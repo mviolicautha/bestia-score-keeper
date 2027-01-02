@@ -72,7 +72,7 @@ it("si sceglie come tenere il telefono: orizzontale se non si dice niente, e la 
 
 it("si va in giro per tutta Camucia, e quanta gente c'è resta scelto", async () => {
   render(<ShooterHome />);
-  const giro = within(await screen.findByRole("region", { name: "Giro libero" }));
+  const giro = within(await screen.findByRole("region", { name: "GTA Camucia" }));
   await user.click(giro.getByRole("button", { name: "Nessuno" }));
   expect(giro.getByText(/Sei da solo/)).toBeInTheDocument();
   await user.click(giro.getByRole("button", { name: "Vai in paese" }));

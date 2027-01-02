@@ -45,13 +45,13 @@ export function ModePick({ mode, onPick, className = "" }: { mode: Mode; onPick:
   );
 }
 
-/** Il giro libero per Camucia: quanta gente si vuole incontrare, e via. */
+/** GTA Camucia, in giro liberi per il paese: quanta gente si vuole incontrare, e via. */
 export function TownPick({ onGo, className = "" }: { onGo: () => void; className?: string }) {
   const ids = Object.keys(CROWDS) as Crowd[], [crowd, setCrowd] = usePref<Crowd>("sparatutto-gente", "qualcuno", ids);
   return (
-    <section aria-label="Giro libero" className={`rounded-2xl bg-night-800 p-4 ring-1 ring-white/10 ${className}`}>
+    <section aria-label="GTA Camucia" className={`rounded-2xl bg-night-800 p-4 ring-1 ring-white/10 ${className}`}>
       <p className="flex items-center gap-1 text-xs font-semibold text-gold-400"><MapPin size={14} /> Camucia, tutto il paese</p>
-      <h2 className="mt-1.5 font-bold leading-tight">Giro libero</h2>
+      <h2 className="mt-1.5 font-bold leading-tight">GTA Camucia</h2>
       <p className="mt-0.5 text-xs text-white/55">Da piazza Sergardi alla stazione, al Menchetti Point e a piazza Château-Chinon, senza punti e senza tempo: in giro ci sono armi, giubbotti e da mangiare. Si gioca da soli, da questo dispositivo.</p>
       <fieldset className="mt-3">
         <legend className="mb-1.5 text-sm text-white/60">Chi c&apos;è in giro</legend>

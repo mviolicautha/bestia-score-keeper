@@ -39,7 +39,7 @@ export interface GuideProps { world: World; touch: boolean; /** Quanto è girato
 
 /**
  * La partita a tutto schermo. Cambiando `setup` va rifatta da capo (chiave nuova). Con `net` il mondo è quello della stanza:
- * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi. Con `guide` è il giro libero: niente punti, e al loro posto la guida.
+ * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi. Con `guide` è GTA Camucia: niente punti, e al loro posto la guida.
  */
 export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si esce apposta. */ onExit?: () => void; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World } | { world: World; guide: ComponentType<GuideProps> })) {
   const net = "net" in from ? from.net : null;
@@ -289,7 +289,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
         <section aria-label={started ? (net ? "Menu" : "Pausa") : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 py-[max(1rem,var(--st),var(--sb))] pl-[max(1rem,var(--sl))] pr-[max(1rem,var(--sr))]">
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 wide:grid wide:max-w-3xl wide:p-4 wide:grid-cols-2 wide:items-start wide:gap-x-6">
            <div>
-            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : roam ? "In giro per Camucia" : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
+            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : roam ? "GTA Camucia" : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
             <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg wide:mt-3 wide:py-3" onClick={resume}><Play size={20} /> {started ? "Riprendi" : roam ? "Si parte!" : "In piazza!"}</Button>
             {net && <p className="mt-3 text-center text-sm text-white/60">{started ? "Gli altri vanno avanti: se ti trovano ti fanno fuori." : "Gli altri sono già in piazza."}</p>}
             <fieldset className="mt-4">
