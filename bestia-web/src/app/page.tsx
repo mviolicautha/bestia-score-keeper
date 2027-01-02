@@ -13,7 +13,6 @@ import { FestiveLights, Snowfall } from "@/components/Festive";
 import { MemberFace } from "@/components/groupUi";
 import { PackArt } from "@/components/PackOpening";
 import { collectionAlerts } from "@/components/nav";
-import { WrappedCard } from "@/components/wrapped/WrappedCard";
 import { coverOf, GAMES, type GameId } from "@/home/giochi";
 import { useHomeGames, type DoneRow, type LiveRow } from "@/home/partite";
 import { hasLook } from "@/lib/avatar/catalog";
@@ -23,7 +22,6 @@ import { getGroups, type GroupSummary } from "@/lib/groups";
 import { useFestive } from "@/lib/season";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
-import { useWrappedOnHome } from "@/lib/useWrapped";
 
 /** Quante righe si vedono prima di "Mostra le altre". */
 const LIVE_SHOWN = 2;
@@ -55,11 +53,8 @@ export default function Home() {
   const groups = useMyGroups(!!registered);
   const collection = useCollection();
   const festive = useFestive().active;
-  const wrappedOut = useWrappedOnHome();
   const hello = useSyncExternalStore(noSubscribe, greeting, () => "Ciao");
   const name = tableNameOf(account), ready = collection.status === "ready" ? collection.collection : null;
-  // solo le compagnie con cui in questa stagione ho giocato (o condotto) almeno una serata
-  const wrapped = wrappedOut ? (groups ?? []).filter((g) => games.seasonGroups.includes(g.id)) : [];
   const groupName = (r: { group?: string | null; groupId?: string | null }) => r.group ?? groups?.find((g) => g.id === r.groupId)?.name;
   const { live, done } = games;
 
@@ -87,9 +82,6 @@ export default function Home() {
       </header>
 
       <InstallHint />
-      {wrapped.map((g) => (
-        <WrappedCard key={g.id} groupId={g.id} name={(groups?.length ?? 0) > 1 ? g.name : undefined} className="mb-5" />
-      ))}
 
       {live.length > 0 && <Live rows={live} groupName={groupName} />}
       {groups && groups.length > 0 && <PushCard className="mb-6" />}

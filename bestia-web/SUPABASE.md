@@ -72,9 +72,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   dopo). Resta chiuso e invisibile finché il custode non lo sblocca dalla pagina Profilo: da quel momento i telefoni
   con l'app aperta mostrano subito il popup. Il custode è l'account `vio`: se non esiste, il file si ferma con un
   errore e non cambia niente.
-- `0021_natale_in_bestia.sql`: il pulsante con cui l'account `vio` pubblica "Natale in Bestia" (il wrapped della
-  stagione) dalla pagina Profilo, prima dell'uscita automatica del 26 dicembre 2026 alle 20. È facoltativo: senza,
-  il pulsante non compare e il wrapped esce comunque da solo a quell'ora.
+- `0021_natale_in_bestia.sql`: **non serve più**, si può saltare (era per "Natale in Bestia", il film della stagione 2026,
+  tolto dall'app). Se l'hai già eseguito non dà fastidio.
 - `0022_mercante.sql`: l'altro gioco, il **Mercante in Fiera** (`/mercante`), con la vista TV e i telefoni dei
   giocatori. Crea solo tabelle e funzioni sue (`mercante_…`) e non cambia niente della Bestia; account e personaggi sono
   gli stessi dei due giochi. Finché non lo esegui, il Mercante funziona lo stesso ma solo sul dispositivo di chi conduce,

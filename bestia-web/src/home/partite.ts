@@ -7,7 +7,6 @@ import { getHistory } from "@/lib/history";
 import { getOnline } from "@/lib/online";
 import { getRepository } from "@/lib/repository";
 import { onWake } from "@/lib/resilience";
-import { inWrappedSeason } from "@/lib/wrapped";
 import type { GameId } from "./giochi";
 
 /** Una partita nella home, di qualunque gioco. */
@@ -27,8 +26,6 @@ export interface DoneRow extends Row { /** Il mio saldo, se ho giocato. */ cents
 export interface HomeGames {
   live: LiveRow[];
   done: DoneRow[];
-  /** Le compagnie con cui ho giocato nella stagione del film di Natale. */
-  seasonGroups: string[];
 }
 
 const RANK = { Riprendi: 0, Rientra: 0, Guarda: 1 };
@@ -57,7 +54,6 @@ const PARTS: ((registered: boolean) => Promise<Part>)[] = [
     if (history)
       return {
         done: history.map((h) => ({ key: h.gameId, game: "bestia", title: h.title, href: h.isMaster ? `/partita/${h.gameId}` : `/gioca/${h.gameId}`, date: h.endedAt, group: h.groupName, cents: h.myBalanceCents })),
-        seasonGroups: history.flatMap((h) => (h.groupId && inWrappedSeason(h.endedAt) ? [h.groupId] : [])),
       };
     const mine = await getRepository().listGames();
     return { done: mine.filter((g) => g.status === "ended").map((g) => ({ key: g.id, game: "bestia", title: g.title, href: `/partita/${g.id}`, date: g.updatedAt })) };
@@ -85,7 +81,6 @@ const merge = (parts: Parts): HomeGames => {
   return {
     live: all.flatMap((p) => p.live ?? []).sort((a, b) => RANK[a.action] - RANK[b.action] || newest(a, b)),
     done: all.flatMap((p) => p.done ?? []).sort(newest),
-    seasonGroups: [...new Set(all.flatMap((p) => p.seasonGroups ?? []))],
   };
 };
 
