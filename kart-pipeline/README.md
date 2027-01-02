@@ -52,8 +52,7 @@ un'isola (`ROUNDS`): piazzale Garibaldi, la Carbonaia, con il suo obelisco, e un
 strada è in piano da un bordo all'altro (`PROFILE`), perché il viale è tagliato nel fianco della collina.
 
 Le chiome lungo il viale (`CROWNS`) vengono dalla foto dall'alto, una ogni sei metri per parte, e si sa dove chiudono sopra la
-strada. Il fondo è ghiaia: nella foto è più giallo dell'asfalto vicino, e un articolo del 2016 dice che non era asfaltato
-(OpenStreetMap però lo segna asfaltato). Monumenti e fontana stanno in `bestia-web/src/kart/scena3d/parterre.ts`, disegnati a
+strada. Il fondo è ghiaia, confermato da chi ci va (OpenStreetMap lo segna asfaltato, ma sbaglia). Monumenti e fontana stanno in `bestia-web/src/kart/scena3d/parterre.ts`, disegnati a
 mano da foto e articoli; l'Alberone è messo dove la foto mostra una chioma di 25 metri di un'altra specie, a 660 metri.
 
 Una pista nuova vuole `LAT0`, `LON0`, `SHIFT`, `ROUTE`, `START`, `ROUNDS` e un'altra cartella d'uscita; turbo, rampe e casse
