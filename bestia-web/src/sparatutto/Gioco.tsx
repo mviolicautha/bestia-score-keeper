@@ -35,7 +35,7 @@ type Mark = { id: number; kind: "corpo" | "testa" | "fuori" };
  * La partita a tutto schermo. Cambiando `setup` va rifatta da capo (chiave nuova). Con `net` il mondo è quello della stanza:
  * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi.
  */
-export function Gioco({ exit, onAgain, ...from }: { exit: string; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World })) {
+export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si esce apposta. */ onExit?: () => void; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World })) {
   const net = "net" in from ? from.net : null;
   const [world] = useState(() => ("net" in from ? from.world : new World(from.setup)));
   const { setup } = world;
@@ -286,7 +286,7 @@ export function Gioco({ exit, onAgain, ...from }: { exit: string; onAgain: () =>
             </fieldset>
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" aria-pressed={audio === "on"} onClick={() => setAudio(audio === "on" ? "off" : "on")} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-night-700 px-3 text-sm font-bold">{audio === "on" ? <Volume2 size={18} /> : <VolumeX size={18} />} {audio === "on" ? "Suoni accesi" : "Suoni spenti"}</button>
-              <Link href={exit} className="grid min-h-12 place-items-center rounded-2xl bg-night-700 px-3 text-sm font-bold">{started ? "Abbandona" : "Indietro"}</Link>
+              <Link href={exit} onClick={onExit} className="grid min-h-12 place-items-center rounded-2xl bg-night-700 px-3 text-sm font-bold">{!started ? "Indietro" : link && link.here.length > 1 ? "Abbandona" : "Termina"}</Link>
             </div>
           </div>
         </section>
@@ -297,7 +297,12 @@ export function Gioco({ exit, onAgain, ...from }: { exit: string; onAgain: () =>
           <h1 className={`text-center text-3xl font-black ${result === "vinta" ? "text-gold-400" : ""}`}>{result === "vinta" ? "Hai vinto!" : result === "pari" ? "Pari!" : mode === "squadre" ? `Vincono le ${TEAMS[world.me.team === 0 ? 1 : 0].name}` : `Vince ${hud.rows[0].name}`}</h1>
           <div className="mt-3"><Board hud={hud} mode={mode} /></div>
           <Button className="mt-4 w-full" onClick={onAgain}>Rivincita</Button>
-          {net ? <Button variant="secondary" className="mt-2 w-full" onClick={() => net.end()}>Torna alla stanza</Button> : <Link href={exit} className="mt-2 block rounded-2xl bg-night-600 px-4 py-3.5 text-center font-bold">Cambia giocatori</Link>}
+          {net ? (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button variant="secondary" onClick={() => net.end()}>Alla stanza</Button>
+              <Link href={exit} onClick={onExit} className="grid place-items-center rounded-2xl bg-night-600 px-4 text-center font-bold">Esci</Link>
+            </div>
+          ) : <Link href={exit} className="mt-2 block rounded-2xl bg-night-600 px-4 py-3.5 text-center font-bold">Cambia giocatori</Link>}
         </section>
       )}
 
@@ -306,7 +311,7 @@ export function Gioco({ exit, onAgain, ...from }: { exit: string; onAgain: () =>
           <div>
             <p className="text-lg font-bold">Il 3D non va su questo dispositivo</p>
             <p className="mt-2 text-white/60">Lo sparatutto si gioca solo in 3D: prova a chiudere le altre app o usa un altro telefono.</p>
-            <Link href={exit} className="mt-5 inline-block rounded-2xl bg-gold-400 px-5 py-3 font-bold text-night-950">Torna indietro</Link>
+            <Link href={exit} onClick={onExit} className="mt-5 inline-block rounded-2xl bg-gold-400 px-5 py-3 font-bold text-night-950">Torna indietro</Link>
           </div>
         </section>
       )}

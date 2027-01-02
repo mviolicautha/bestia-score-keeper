@@ -21,7 +21,7 @@ import { lineup } from "@/sparatutto/partita";
 import { ModePick, RulesForm } from "@/sparatutto/Regole";
 import { canPlayOnline } from "@/sparatutto/rete/radio";
 import type { Room, Session, View } from "@/sparatutto/rete/stanza";
-import { useStanza } from "@/sparatutto/rete/useStanza";
+import { leaveRoom, useStanza } from "@/sparatutto/rete/useStanza";
 
 const NAME = "sparatutto:nome";
 
@@ -64,7 +64,7 @@ export default function ShooterRoom() {
     return <Shell><p className="mt-8 font-bold">{view.status === "piena" ? "La stanza è piena: ci si sta in otto." : "Ti hanno tolto dalla stanza."}</p></Shell>;
   return (
     <CharacterOverrides value={looks}>
-      {view.world ? <Gioco key={view.room.match!.n} net={session} world={view.world} exit="/sparatutto" onAgain={() => session.begin()} /> : <Lobby code={code} session={session} view={view} room={view.room} />}
+      {view.world ? <Gioco key={view.room.match!.n} net={session} world={view.world} exit="/sparatutto" onExit={() => leaveRoom(code)} onAgain={() => session.begin()} /> : <Lobby code={code} session={session} view={view} room={view.room} />}
     </CharacterOverrides>
   );
 }
@@ -131,7 +131,7 @@ function Lobby({ code, session, view, room }: { code: string; session: Session; 
           <RulesForm rules={rules} field={field} people={seats.length} onChange={(r) => session.setRules(r)} />
         </>
       )}
-      <Link href="/sparatutto" className="mt-7 block rounded-2xl bg-night-800 px-4 py-3.5 text-center font-bold ring-1 ring-white/10">Esci dalla stanza</Link>
+      <Link href="/sparatutto" onClick={() => leaveRoom(code)} className="mt-7 block rounded-2xl bg-night-800 px-4 py-3.5 text-center font-bold ring-1 ring-white/10">Esci dalla stanza</Link>
       {inviting && <InviteSheet code={code} title="Sparatutto" path="/sparatutto/s/" heading="Fai entrare gli altri" intro="Inquadrate il QR con la fotocamera, o scrivete il codice nella pagina dello Sparatutto: ognuno gioca dal suo telefono." shareText={`Vieni in piazza! Sparatutto, stanza ${code}`} onClose={() => setInviting(false)} />}
     </Shell>
   );
