@@ -1,17 +1,16 @@
 """
 Quello che si vede oltre le case della pista: il paese intorno, i campi e i monti veri all'orizzonte.
 
-    python dintorni.py <cartella dei dati>
+    python dintorni.py <camucia|cortona> <cartella dei dati>
 
 Va lanciato dopo pista.py (ne riusa posizione e quote). Nella cartella servono (vedi README.md): dintorni/*.osm, larga/*.jpg,
-quote/*.webp, orizzonte/*.webp. Scrive ../bestia-web/src/kart/camucia/dintorni.ts.
+quote/*.webp, orizzonte/*.webp. Scrive ../bestia-web/src/kart/<pista>/dintorni.ts.
 """
 import glob, io, json, math, os, re, sys, contextlib
 import numpy as np
 from PIL import Image
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(HERE, "pista.py")).read()
+src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pista.py")).read()
 with contextlib.redirect_stdout(io.StringIO()):
     exec(compile(src[:src.index("# --- Strade, parchi, negozi ---")], "pista.py", "exec"))   # geometria, quote e case vicine, senza scrivere niente
 
@@ -25,7 +24,7 @@ near_town = {id(p) for _, p, _, _ in town}; far_houses, roads, seen = [], [], se
 KEEP = {"primary": 9, "secondary": 8, "tertiary": 7, "residential": 6, "unclassified": 5}
 inside = lambda x, z: abs(x - SHIFT[0]) < SIDE - 15 and abs(z - SHIFT[1]) < SIDE - 15
 for f in sorted(glob.glob(f"{DATA}/dintorni/*.osm")):
-    for w, t, p in osm(f)[1]:
+    for w, t, p in osm(f, getattr(K, "WALLED", False))[1]:
         if w in seen or len(p) < 2: continue
         seen.add(w)
         if t.get("highway") in KEEP:
@@ -33,7 +32,7 @@ for f in sorted(glob.glob(f"{DATA}/dintorni/*.osm")):
             if any(abs(x) < SIDE and abs(z) < SIDE for x, z in q): roads.append([KEEP[t["highway"]], *[round(v) for a in q for v in a]])
         if "building" not in t or len(p) < 4: continue
         p = p[:-1]; a = area(p); x, z = np.mean(p, 0)
-        if a < 70 or not inside(x, z) or min(near(q) for q in p) <= 150: continue
+        if a < 70 or not inside(x, z) or min(near(q) for q in p) <= K.NEAR: continue
         i = max(range(len(p)), key=lambda i: math.dist(p[i - 1], p[i])); u, v = p[i - 1], p[i]; turn = math.atan2(-(v[1] - u[1]), v[0] - u[0])
         c, s = math.cos(turn), math.sin(turn); A = [q[0] * c - q[1] * s for q in p]; B = [q[0] * s + q[1] * c for q in p]
         long, deep = max(A) - min(A), max(B) - min(B); k = math.sqrt(min(1, a / (long * deep)))   # le piante a L tornano un rettangolo della stessa area
@@ -81,19 +80,31 @@ for lo_, hi_ in BANDS:
     horizon.append([round((row[i - 1] + 2 * row[i] + row[(i + 1) % STEPS]) / 4) for i in range(STEPS)])
 print("monti", [(min(h), max(h)) for h in horizon], "il più alto a sud", best)
 
+# --- Un lago, se da lì si vede: per ogni direzione dove comincia e dove finisce lo specchio d'acqua ---
+lake = []
+if hasattr(K, "LAKE"):
+    level_, (from_, to_), (r0, r1) = K.LAKE; r = np.arange(3000, r1, 120.0)
+    for i in range(STEPS):
+        if not from_ <= i / STEPS * 360 <= to_: continue
+        h = high(i / STEPS * 2 * math.pi, r); e = (h - eye - r * r / 2 / 6371000 * 0.87) / r
+        wet = (abs(h - level_) < 1.5) & (r > r0) & (e >= np.maximum.accumulate(e) - 1e-5)
+        if wet.sum() > 5: lake.append([i, round(float(e[wet].min()) * 10000), round(float(e[wet].max()) * 10000)])
+    print("lago", lake)
+
 flat = lambda a: json.dumps(a, separators=(",", ":"), ensure_ascii=False)
 rows = lambda a: "[\n" + "".join(f"  {flat(r)},\n" for r in a) + "]"
 many = lambda a, n: "[\n" + "".join("  " + ",".join(flat(x) for x in a[i:i + n]) + ",\n" for i in range(0, len(a), n)) + "]"
 with open(f"{OUT}/dintorni.ts", "w") as f:
     f.write("""/**
- * Intorno a Camucia: il resto del paese, i campi e i monti all'orizzonte. Serve solo a chi disegna.
+ * Intorno a %s: il resto del paese, i campi e i monti all'orizzonte. Serve solo a chi disegna.
  * Fatto da `kart-pipeline/dintorni.py`: non modificarlo a mano. Case e strade da OpenStreetMap (© OpenStreetMap contributors,
  * ODbL), quote da Mapterhorn (© Mapterhorn), campi ricavati da Esri World Imagery. Metri: x verso est, z verso sud.
  */
 type Row = readonly number[];
-""")
+""" % K.NAME)
     f.write(f"/** Il terreno, in decimetri sopra il traguardo: un quadrato da -side a side, una quota ogni `step` metri. */\nexport const AROUND: {{ readonly side: number; readonly step: number; readonly rows: readonly Row[] }} = {{ side: {SIDE}, step: {CELL}, rows: {rows(land)} }};\n")
     f.write(f"/** Cosa c'è per terra, una lettera ogni 14 metri: w alberi, d grano verde, g prato, y stoppie, b arato, u paese. */\nexport const FIELDS: readonly string[] = {rows(field)};\n")
     f.write("/** x, z, lunga, larga, alta, girata. */\nexport const FAR_HOUSES: readonly Row[] = " + many(far_houses, 12) + ";\n")
     f.write("/** Larghezza e percorso, x e z di fila. */\nexport const FAR_ROADS: readonly Row[] = " + many(roads, 6) + ";\n")
+    if lake: f.write("/** Il lago: in che direzione (come i monti), e tra che altezze sotto l'orizzonte si vede. */\nexport const LAKE: readonly Row[] = " + flat(lake) + ";\n")
     f.write("/** I monti, dal più vicino al più lontano: quanto si alzano sull'orizzonte, in decimillesimi, girando da nord verso est. */\nexport const MOUNTAINS: readonly Row[] = " + rows(horizon) + ";\n")

@@ -1,6 +1,6 @@
 /** Chi guida gli altri kart: segue la linea buona, derapa in curva, prende casse e strisce, usa gli oggetti quando servono. */
 import type { Intent, Kart, World } from "./mondo";
-import { bend, clamp, gap, PADS, raceLine, ROUNDS, spotAt, turnOf } from "./pista";
+import { clamp, turnOf } from "./pista";
 
 export type Skill = "domenica" | "sveglio" | "bestiale";
 export const SKILLS: Record<Skill, { label: string; about: string; /** Quanto vanno, rispetto al massimo. */ pace: number; /** Quanto spesso sfruttano derapate e partenza. */ craft: number }> = {
@@ -35,7 +35,7 @@ export class Brain {
     return w.me.done !== null ? 0.95 : SKILLS[this.skill].pace + this.mood - clamp(ahead / 90, -1, 1) * 0.07;
   }
   think(w: World, dt: number): Intent {
-    const { k, random } = this, { s, d } = k.spot, { craft } = SKILLS[this.skill];
+    const { bend, gap, PADS, raceLine, ROUNDS, spotAt } = w.track, { k, random } = this, { s, d } = k.spot, { craft } = SKILLS[this.skill];
     this.clock += dt;
     // Incastrato contro qualcosa: un po' di retromarcia.
     this.stuck = k.v < 2 && k.spin <= 0 && w.time > 2 ? this.stuck + dt : 0;
@@ -83,7 +83,7 @@ export class Brain {
   }
   /** Conviene usare adesso quello che ha? */
   private fire(w: World, dt: number, turn: number): boolean {
-    const { k, random } = this;
+    const { bend } = w.track, { k, random } = this;
     if (!k.item || k.spin > 0) { this.wait = 0.6 + random() * 2.4; return false; }
     if ((this.wait -= dt) > 0) return false;
     const straight = abs(turn) < 0.16 && abs(bend(k.spot.s, 30)) < 0.35, gapTo = (o: Kart) => o.run - k.run;

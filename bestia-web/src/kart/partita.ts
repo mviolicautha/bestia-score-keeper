@@ -2,12 +2,13 @@
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
 import { REGULARS, sameName, type Person } from "@/sparatutto/partita";
 import { SKILLS, type Skill } from "./computer";
+import { TRACK_IDS, type TrackId } from "./piste";
 import { ENGINES, type Engine, type Setup, type World } from "./mondo";
 
 export { sameName, type Person };
-export interface Choice { /** Il primo sei tu. */ people: Person[]; /** Quanti kart; uno vuol dire a tempo. */ size: number; laps: number; engine: Engine; skill: Skill }
+export interface Choice { track: TrackId; /** Il primo sei tu. */ people: Person[]; /** Quanti kart; uno vuol dire a tempo. */ size: number; laps: number; engine: Engine; skill: Skill }
 export const SIZES = [1, 4, 6, 8] as const, MAX = 8, LAPS = [2, 3, 5] as const;
-export const DEFAULT: Choice = { people: [], size: 8, laps: 3, engine: "100", skill: "sveglio" };
+export const DEFAULT: Choice = { track: "camucia", people: [], size: 8, laps: 3, engine: "100", skill: "sveglio" };
 
 /** Chi corre: gli scelti, poi quelli del bar fino a riempire la griglia. */
 export function lineup({ people, size }: Pick<Choice, "people" | "size">): { name: string; filler: boolean; character: CharacterConfig | null }[] {
@@ -15,7 +16,7 @@ export function lineup({ people, size }: Pick<Choice, "people" | "size">): { nam
   for (const r of REGULARS) if (out.length < size && !out.some((p) => sameName(p.name, r.name))) out.push({ name: r.name, filler: true, character: r.character ?? null });
   return out;
 }
-export const setupOf = (c: Choice): Setup => ({ racers: lineup(c).map(({ name }) => ({ name })), laps: c.laps, engine: c.engine, skill: c.skill });
+export const setupOf = (c: Choice): Setup => ({ track: c.track, racers: lineup(c).map(({ name }) => ({ name })), laps: c.laps, engine: c.engine, skill: c.skill });
 
 const KEY = "kart:partita", TALLY = "kart:conti";
 const read = (key: string): unknown => {
@@ -39,23 +40,25 @@ export function loadChoice(): Choice {
   const one = <T,>(list: readonly T[], v: unknown, or: T) => (list.includes(v as T) ? (v as T) : or);
   const people = (Array.isArray(c.people) ? c.people : []).filter((p): p is Person => typeof p?.name === "string" && !!p.name.trim()).slice(0, MAX)
     .map(({ name, character }) => ({ name, character: isEmpty(normalize(character)) ? null : normalize(character) }));
-  return { people, size: one(SIZES, c.size, DEFAULT.size), laps: one(LAPS, c.laps, DEFAULT.laps), engine: one(Object.keys(ENGINES) as Engine[], c.engine, DEFAULT.engine), skill: one(Object.keys(SKILLS) as Skill[], c.skill, DEFAULT.skill) };
+  return { track: one(TRACK_IDS, c.track, DEFAULT.track), people, size: one(SIZES, c.size, DEFAULT.size), laps: one(LAPS, c.laps, DEFAULT.laps), engine: one(Object.keys(ENGINES) as Engine[], c.engine, DEFAULT.engine), skill: one(Object.keys(SKILLS) as Skill[], c.skill, DEFAULT.skill) };
 }
 export const saveChoice = (c: Choice) => write(KEY, c);
 
-export interface Tally { races: number; wins: number; podiums: number; /** Il giro più veloce di ogni cilindrata, e la gara più veloce di ogni cilindrata e numero di giri (`100-3`). */ laps: Record<string, number>; total: Record<string, number> }
+export interface Tally { races: number; wins: number; podiums: number; /** Il giro più veloce di ogni pista e cilindrata, e la gara più veloce anche per numero di giri: vedi `lapKey`. */ laps: Record<string, number>; total: Record<string, number> }
 export const NOTHING: Tally = { races: 0, wins: 0, podiums: 0, laps: {}, total: {} };
 export function loadTally(): Tally {
   const t = read(TALLY) as Partial<Tally> | null, n = (v: unknown) => (Number.isFinite(v) ? (v as number) : 0), times = (o: unknown) => Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).filter(([, v]) => Number.isFinite(v))) as Record<string, number>;
   return { races: n(t?.races), wins: n(t?.wins), podiums: n(t?.podiums), laps: times(t?.laps), total: times(t?.total) };
 }
+/** Sotto che nome sta un record. Quelli di Camucia non dicono la pista: c'erano già quando era la sola. */
+export const lapKey = (track: TrackId, engine: Engine) => (track === "camucia" ? engine : `${track}-${engine}`);
 /** Aggiunge una gara finita, e dice quali tempi sono da record. Da soli non si vince: contano solo i tempi. */
 export function saveResult(w: World): { lap: boolean; total: boolean } {
-  const t = loadTally(), { me, setup } = w, alone = w.karts.length < 2, best = Math.min(...me.laps), key = `${setup.engine}-${setup.laps}`, done = me.done!;
-  const lap = !(t.laps[setup.engine] <= best), total = !(t.total[key] <= done);
+  const t = loadTally(), { me, setup } = w, alone = w.karts.length < 2, best = Math.min(...me.laps), one = lapKey(setup.track, setup.engine), key = `${one}-${setup.laps}`, done = me.done!;
+  const lap = !(t.laps[one] <= best), total = !(t.total[key] <= done);
   write(TALLY, {
     races: t.races + (alone ? 0 : 1), wins: t.wins + (!alone && me.place === 1 ? 1 : 0), podiums: t.podiums + (!alone && me.place <= 3 ? 1 : 0),
-    laps: lap ? { ...t.laps, [setup.engine]: best } : t.laps, total: total ? { ...t.total, [key]: done } : t.total,
+    laps: lap ? { ...t.laps, [one]: best } : t.laps, total: total ? { ...t.total, [key]: done } : t.total,
   } satisfies Tally);
   return { lap, total };
 }

@@ -1,45 +1,84 @@
 /**
- * Camucia attorno alla pista, in un pomeriggio d'oro: le case vere con le loro altezze, i negozi con il loro nome, il tumulo
- * etrusco di via Ipogeo, le rotatorie, i parchi, e Cortona in cima alla collina. Muri e larghezze stanno dove li mette
- * pista.ts; qui si vestono, con lo stesso tratto della piazza dello sparatutto.
+ * Il paese attorno alla pista, in un pomeriggio d'oro: le case vere con le loro altezze, i negozi con il loro nome, le
+ * rotatorie, gli alberi e le colline. Muri e larghezze stanno dove li mette pista.ts; qui si vestono, con lo stesso tratto
+ * della piazza dello sparatutto. Quello che c'è in un paese solo sta nel suo file: camucia.ts, cortona.ts.
  */
 import * as THREE from "three";
-import { Batch, dice, grain, painted, stones, type Own } from "@/sparatutto/scena3d/batch";
-import { CORTONA, HILLS, HOUSES, LAWN, ROADS, ROOFS, SHOPS, TREES } from "../camucia/paese";
-import { LINE, STREETS } from "../camucia/pista";
-import { bend, ground, LAP, locate, PAD, PADS, RAMPS, ROUNDS, spotAt, surface } from "../pista";
-import { createOutskirts, sunk } from "./dintorni";
+import { at, Batch, box, dice, grain, mesh, painted, stones, type Own } from "@/sparatutto/scena3d/batch";
+import { atlas, cellOf, type Cell, type Wall as Stone } from "@/sparatutto/scena3d/case";
+import { mixed, quad, type P } from "@/sparatutto/scena3d/muri";
+import { PAD, type Track } from "../pista";
+import { createOutskirts, type Outskirts } from "./dintorni";
 import { bayOf, facades, PAINTS, type Bay, type Paint } from "./facciate";
-import { bladeOf, clothOf, frontOf, plateOf, shopArt } from "./negozi";
+import { shopArt, type Shop } from "./negozi";
 
 const { PI, sin, cos, min, max, abs, hypot, atan2, round, floor } = Math;
-type P = readonly [number, number];
 type C = CanvasRenderingContext2D;
 type UV = readonly [number, number, number, number];
-const at = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
-  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")), new THREE.Vector3(sx, sy, sz));
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const mixed = (p: P, q: P, k: number): P => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
-const mesh = (pos: number[], uv: number[]) => {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
-};
-/** Il marciapiede: quanto è largo e quanto è alto. */
-const WALK = 1.7, KERB = 0.13;
-/** Quanto prende il disegno del terreno (metri). */
-const MAP = { x: -280, z: -240, w: 560, h: 440, px: 3.65 } as const;
 /** Le case un po' lontane dalla pista hanno muri più semplici, della tinta più vicina. */
-const COAT: Record<Paint, number> = { ocra: 0, giallo: 1, crema: 2, rosa: 3, bianco: 4, cotto: 3, salvia: 4, pesca: 3 };
-/** Il tumulo etrusco, il Melone di Camucia: centro, raggio, altezza. */
-const MOUND = { x: -172, z: -2, r: 27, high: 7 } as const;
-const rise = (x: number, z: number) => { const k = hypot(x - MOUND.x, z - MOUND.z) / MOUND.r; return k < 1 ? MOUND.high * (0.5 + 0.5 * cos(k * PI)) : 0; };
-/** Piazza Sergardi, oggi pedonale. */
-const SQUARE: readonly P[] = [[-36, -113], [5, -138], [37, -98], [-4, -66]], HEART: P = [1, -102];
+const COAT: Record<Paint, number> = { ocra: 0, giallo: 1, crema: 2, rosa: 3, bianco: 4, cotto: 3, salvia: 4, pesca: 3 }, COAT_OLD: Record<Stone, number> = { ocra: 0, giallo: 1, crema: 2, rosa: 3, pietra: 4, serena: 4 };
+/** In centro storico quasi tutto è di pietra; ogni tanto un intonaco. */
+const OLD: readonly Stone[] = ["pietra", "ocra", "serena", "crema", "pietra", "giallo", "serena", "pietra", "rosa", "crema"];
+type Row = readonly number[];
+export type TreeKind = "frondoso" | "pino" | "cipresso";
+/** Quello che scrive kart-pipeline/pista.py per ogni paese. */
+interface Town {
+  readonly HOUSES: readonly Row[]; readonly ROOFS: string; readonly ROADS: readonly Row[]; readonly SHOPS: readonly Shop[]; readonly TREES: readonly Row[];
+  readonly LAWN: { readonly x: number; readonly z: number; readonly rows: readonly string[] };
+  readonly HILLS: { readonly x: number; readonly z: number; readonly step: number; readonly rows: readonly Row[] };
+  readonly SKYLINE: readonly Row[]; readonly RAMPART?: readonly Row[];
+}
+/** Un paese da mettere attorno a una pista: i suoi dati, le sue misure, e quello che c'è solo lì. */
+export interface Place {
+  readonly town: Town;
+  readonly far: Outskirts;
+  /** Per l'arco della partenza e gli striscioni. */
+  readonly name: string;
+  /** Quanto prende il disegno del terreno (metri), quanti punti al metro, e in quanti quadretti si piega. */
+  readonly map: { readonly x: number; readonly z: number; readonly w: number; readonly h: number; readonly px: number; readonly cells: number };
+  /** Il marciapiede: quanto è largo e quanto è alto. */
+  readonly walk: { readonly wide: number; readonly high: number };
+  /** Di che colore sono le strade dove non si corre. */
+  readonly lane: string;
+  /** Centro storico: muri di pietra e vicoli in discesa. Senza, palazzine del Novecento. */
+  readonly old?: { /** Dove al piano terra ci sono botteghe. */ trade: (s: number) => boolean };
+  /** Dove la pista è lastricata, da che metro a che metro. */
+  readonly paved?: readonly (readonly [number, number])[];
+  /** Dove ci sono le strisce pedonali, e dove le bandierine da una casa all'altra. */
+  readonly zebra: readonly number[];
+  readonly flags: readonly number[];
+  readonly lamp: (s: number) => "strada" | "globi" | "lanterna";
+  /** Dove si può parcheggiare fuori dalle barriere. */
+  readonly cars: (s: number, side: number) => boolean;
+  readonly tree: (x: number, z: number, i: number) => TreeKind;
+  /** Alberi che la foto aerea non mostra bene: x, z, quanto sono grandi. */
+  readonly trees?: (clear: Kit["clear"]) => readonly Row[];
+  /** Quanto si alza il terreno oltre alle quote della pista. */
+  readonly rise?: (x: number, z: number) => number;
+  /** Sopra a prati e strade, nel disegno del terreno: in metri. */
+  readonly draw?: (c: C) => void;
+  /** Fino a che quota (metri sopra il traguardo) ci sono i campi, e fino a dove gli olivi; sopra, il bosco. */
+  readonly bands: readonly [number, number];
+  /** Una fortezza sul punto più alto di questo rettangolo: da x a x, da z a z. */
+  readonly fort?: readonly [number, number, number, number];
+  readonly scenery: (kit: Kit) => void;
+}
+/** Quello che serve a chi aggiunge i pezzi di un paese solo. */
+export interface Kit {
+  own: Own; track: Track; group: THREE.Group;
+  /** Quello che fa ombra e quello che non la fa. */
+  b: Batch; flat: Batch;
+  std: (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial;
+  /** Libero da case e mura per `m` metri attorno. */
+  clear: (x: number, z: number, m: number) => boolean;
+  plant: (kind: TreeKind, m: THREE.Matrix4) => void;
+  /** Le facciate (con `old`, quelle di pietra) e le altre tinte. */
+  paint: Record<"face" | "glowing" | "iron" | "steel" | "plaster" | "rock" | "wood" | "red" | "pale" | "green" | "dark" | "tiles" | "slab", THREE.Material>;
+}
 
-export function createTown(own: Own) {
+export function createTown(own: Own, track: Track, place: Place) {
+  const { bend, ground, LAP, LINE, locate, PADS, RAMPS, ROUNDS, spotAt, STREETS, surface } = track, { town: { HILLS, HOUSES, LAWN, RAMPART = [], ROADS, ROOFS, SHOPS, SKYLINE, TREES }, map: MAP, walk: { wide: WALK, high: KERB }, old, rise = () => 0 } = place;
+  const paved = (s: number) => !!place.paved?.some(([a, z]) => s >= a && s < z);
   const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }));
   const r = dice(77), b = new Batch(), flat = new Batch();
@@ -63,7 +102,7 @@ export function createTown(own: Own) {
     grain(c, 512, 512, 4, 120, 0.08, 0.06);
   }, own, [1, 1]) });
   const kerb = std({ color: "#c9c0b0" }), white = std({ color: "#f4f1e8", roughness: 0.8, ...decal }), iron = std({ color: "#3a3d40", metalness: 0.6, roughness: 0.45 }), steel = std({ color: "#b9bec4", metalness: 0.7, roughness: 0.35 });
-  const { day, night } = facades(own), face = std({ map: day, emissive: "#ffffff", emissiveMap: night, emissiveIntensity: 0.75 });
+  const { day, night } = old ? atlas(own, { grain, stones }) : facades(own), face = std({ map: day, emissive: "#ffffff", emissiveMap: night, emissiveIntensity: 0.75 });
   const tiles = std({ side: THREE.DoubleSide, map: painted(256, 256, (c) => {
     const d = dice(14);
     c.fillStyle = "#8a4128"; c.fillRect(0, 0, 256, 256);
@@ -74,7 +113,7 @@ export function createTown(own: Own) {
   const rock = std({ map: painted(512, 512, (c) => stones(c, 512, 512, 21, [34, 20, 57], 42.67), own, [0.25, 0.25]), side: THREE.DoubleSide });
   const planks = std({ side: THREE.DoubleSide, map: painted(256, 256, (c) => { const d = dice(33); for (let i = 0; i < 6; i++) { c.fillStyle = `hsl(30 50% ${44 + d() * 12}%)`; c.fillRect(0, i * 42.7, 256, 41); c.fillStyle = "rgba(30,14,5,.5)"; c.fillRect(0, i * 42.7 + 40, 256, 3); for (let k = 0; k < 12; k++) { c.fillStyle = `rgba(50,24,8,${d() * 0.3})`; c.fillRect(d() * 200, i * 42.7 + d() * 38, 30 + d() * 120, 1.5); } } }, own) });
   const straw = std({ roughness: 1, map: painted(256, 256, (c) => { const d = dice(41); c.fillStyle = "#cfa548"; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 1500; i++) { c.strokeStyle = `hsl(${40 + d() * 10} ${52 + d() * 20}% ${40 + d() * 36}%)`; c.lineWidth = 1 + d() * 1.5; const x = d() * 256, y = d() * 256, a = (d() - 0.5) * 0.9; c.beginPath(); c.moveTo(x, y); c.lineTo(x + cos(a) * 26, y + sin(a) * 26); c.stroke(); } }, own) });
-  const wood = std({ color: "#6b4023" }), rubber = std({ color: "#242226", roughness: 0.85 }), red = std({ color: "#cf3a2e", roughness: 0.6 }), pale = std({ color: "#f3eee2", roughness: 0.6 }), green = std({ color: "#5d8a3c" }), dark = std({ color: "#3a2c22" });
+  const wood = std({ color: "#6b4023" }), rubber = std({ color: "#242226", roughness: 0.85 }), red = std({ color: "#cf3a2e", roughness: 0.6 }), pale = std({ color: "#f3eee2", roughness: 0.6 }), green = std({ color: "#5d8a3c" }), dark = std({ color: "#3a2c22" }), clay = std({ color: "#b5613d" });
   const glowing = keep(new THREE.MeshBasicMaterial({ color: "#ffdf9a" }));
 
   // --- Il terreno: un disegno solo, visto dall'alto, con prati, cortili e strade ---
@@ -84,22 +123,14 @@ export function createTown(own: Own) {
     c.fillStyle = "#b5a68c"; c.fillRect(MAP.x, MAP.z, MAP.w, MAP.h);
     c.lineJoin = c.lineCap = "round";
     for (let i = 0; i < 1500; i++) { c.fillStyle = `hsla(${34 + d() * 14},${16 + d() * 14}%,${56 + d() * 16}%,.35)`; c.beginPath(); c.ellipse(MAP.x + d() * MAP.w, MAP.z + d() * MAP.h, 2 + d() * 9, 2 + d() * 5, d() * 3, 0, 7); c.fill(); }
-    LAWN.forEach((row, j) => [...row].forEach((on, i) => { if (on === "1") for (let k = 0; k < 2; k++) { c.fillStyle = `hsl(${78 + d() * 20} ${34 + d() * 12}% ${36 + d() * 11}%)`; c.beginPath(); c.arc(-280 + i * 4 + d() * 2 - 1, -240 + j * 4 + d() * 2 - 1, 2.6 + d() * 1.4, 0, 7); c.fill(); } }));
+    LAWN.rows.forEach((row, j) => [...row].forEach((on, i) => { if (on === "1") for (let k = 0; k < 2; k++) { c.fillStyle = `hsl(${78 + d() * 20} ${34 + d() * 12}% ${36 + d() * 11}%)`; c.beginPath(); c.arc(LAWN.x + i * 4 + d() * 2 - 1, LAWN.z + j * 4 + d() * 2 - 1, 2.6 + d() * 1.4, 0, 7); c.fill(); } }));
     for (const [x, z, k] of TREES) { c.fillStyle = `hsla(${80 + d() * 20},34%,30%,.6)`; c.beginPath(); c.arc(x, z, 2 + k, 0, 7); c.fill(); }
     for (const road of ROADS) line(road, road[0] + 2.6, "#c4b9a6");
-    for (const road of ROADS) line(road, road[0], "#68676b");
-    for (const road of ROADS) if (road[0] > 7) { c.setLineDash([3, 4]); line(road, 0.15, "#e9e4d8"); c.setLineDash([]); }
-    // Piazza Sergardi com'è oggi: grandi lastre chiare tra fasce scure, e in mezzo il quadrato scuro con l'aiuola.
-    c.save(); c.beginPath(); SQUARE.forEach(([x, z]) => c.lineTo(x, z)); c.clip();
-    c.fillStyle = "#6f665c"; c.fillRect(-60, -160, 120, 120);
-    c.translate(HEART[0], HEART[1]); c.rotate(0.896);
-    for (let i = -5; i < 6; i++) for (let j = -5; j < 6; j++) { const grey = !i && !j; c.fillStyle = grey ? "#827a70" : (i * 3 + j * 5) % 2 ? "#e0d7c5" : "#d8cdb8"; c.fillRect(i * 9 - 4.2, j * 9 - 4.2, 8.4, 8.4); c.fillStyle = "rgba(90,75,55,.16)"; for (let k = 1; k < 7; k++) { c.fillRect(i * 9 - 4.2, j * 9 - 4.2 + k * 1.2, 8.4, 0.08); c.fillRect(i * 9 - 4.2 + k * 1.2, j * 9 - 4.2, 0.08, 8.4); } }
-    c.restore();
-    // I vialetti del parco Emanuele Petri.
-    c.strokeStyle = "#e2d3ae"; c.lineWidth = 5; c.beginPath(); c.ellipse(195, 92, 25, 17, 0.5, 0, 7); c.stroke(); c.fillStyle = "#e2d3ae"; c.beginPath(); c.ellipse(190, 78, 11, 7, 0.4, 0, 7); c.fill();
-    c.fillStyle = "#5f4a7a"; c.beginPath(); c.ellipse(195, 102, 8, 5, 0.1, 0, 7); c.fill();
+    for (const road of ROADS) line(road, road[0], place.lane);
+    for (const road of ROADS) if (!old && road[0] > 7) { c.setLineDash([3, 4]); line(road, 0.15, "#e9e4d8"); c.setLineDash([]); }
+    place.draw?.(c);
   }, own);
-  const cells = 110, land = keep(new THREE.PlaneGeometry(1, 1, cells, cells)), spot = land.attributes.position, span = land.attributes.uv;
+  const cells = MAP.cells, land = keep(new THREE.PlaneGeometry(1, 1, cells, cells)), spot = land.attributes.position, span = land.attributes.uv;
   for (let j = 0, k = 0; j <= cells; j++) for (let i = 0; i <= cells; i++, k++) {
     const x = MAP.x + (i / cells) * MAP.w, z = MAP.z + (j / cells) * MAP.h;
     spot.setXYZ(k, x, ground(x, z) - 0.16 + rise(x, z), z);
@@ -109,24 +140,35 @@ export function createTown(own: Own) {
   const field = new THREE.Mesh(land, std({ map: soil, roughness: 1 }));
   field.receiveShadow = true;
   group.add(field);
-  const around = createOutskirts(own, MAP, (x, z) => ground(x, z) - 0.16);
+  const around = createOutskirts(own, place.far, MAP, (x, z) => ground(x, z) - 0.16);
   group.add(around.group);
 
   // --- La pista: asfalto, cordoli, marciapiedi ---
   const n = LINE.length, cross = (s: number, d: number, up = 0) => { const p = spotAt(s, d); return [p.x, ground(p.x, p.z) + up, p.z] as const; };
   /** Una striscia che segue la pista da `s0` a `s1`, tra due distanze dalla mezzeria. */
-  const strip = (s0: number, s1: number, from: (s: number) => number, to: (s: number) => number, { up = 0, up2: last, across = 1, every = 2, tile = 0 }: { up?: number; up2?: number; across?: number; every?: number; tile?: number } = {}) => {
+  const strip = (s0: number, s1: number, from: (s: number) => number, to: (s: number) => number, { up = 0, up2: last, across = 1, every = 2, tile = 0, lay = 0 }: { up?: number; up2?: number; across?: number; every?: number; /** Un disegno ogni tanti metri, fermo sul terreno; o steso lungo la strada. */ tile?: number; lay?: number } = {}) => {
     const up2 = last ?? up;
     const pos: number[] = [], uv: number[] = [], m = max(1, round((s1 - s0) / every));
     for (let i = 0; i < m; i++) for (let j = 0; j < across; j++) {
       const [a, z] = [s0 + ((s1 - s0) * i) / m, s0 + ((s1 - s0) * (i + 1)) / m], [u, v] = [j / across, (j + 1) / across];
       const q = (s: number, k: number) => cross(s, from(s) + (to(s) - from(s)) * k, up + (up2 - up) * k), [A, B, D, E] = [q(a, u), q(a, v), q(z, u), q(z, v)];
-      for (const [p, x, y] of [[A, u, a - s0], [B, v, a - s0], [D, u, z - s0], [B, v, a - s0], [E, v, z - s0], [D, u, z - s0]] as const) { pos.push(...p); uv.push(...(tile ? [p[0] / tile, p[2] / tile] : [x, y / (s1 - s0)])); }
+      for (const [p, x, y] of [[A, u, a - s0], [B, v, a - s0], [D, u, z - s0], [B, v, a - s0], [E, v, z - s0], [D, u, z - s0]] as const) { pos.push(...p); uv.push(...(lay ? [(from(s0 + y) + (to(s0 + y) - from(s0 + y)) * x) / lay, (s0 + y) / lay] : tile ? [p[0] / tile, p[2] / tile] : [x, y / (s1 - s0)])); }
     }
     return mesh(pos, uv);
   };
   const L = (o = 0) => (s: number) => -spotAt(s).left - o, D = (o = 0) => (s: number) => spotAt(s).right + o;
-  flat.add(asphalt, strip(0, LAP, L(0.05), D(0.05), { across: 5, tile: 9 }));
+  if (!place.paved) flat.add(asphalt, strip(0, LAP, L(0.05), D(0.05), { across: 5, tile: 9 }));
+  else {
+    // Lastre di pietra serena messe di traverso, un po' consumate in mezzo.
+    const flags = std({ roughness: 0.93, map: painted(1024, 1024, (c) => {
+      const d = dice(5);
+      c.fillStyle = "#575049"; c.fillRect(0, 0, 1024, 1024);
+      for (let j = 0; j < 14; j++) { const y = (j * 1024) / 14, n = 5 + (j % 3), long = 1024 / n, off = d() * long; for (let i = -1; i <= n; i++) { c.fillStyle = `hsl(${32 + d() * 12} ${7 + d() * 7}% ${47 + d() * 12}%)`; c.beginPath(); c.roundRect(i * long + off + 2, y + 2, long - 4, 1024 / 14 - 4, 6); c.fill(); } }
+      grain(c, 1024, 1024, 9, 420, 0.1, 0.07);
+    }, own, [1, 1]) });
+    let last = 0;
+    for (const [a, z] of [...place.paved.map(([a, z]) => [a, min(z, LAP)]), [LAP, LAP]]) { if (a > last) flat.add(asphalt, strip(last, a, L(0.05), D(0.05), { across: 5, tile: 9 })); if (z > a) flat.add(flags, strip(a, z, L(0.05), D(0.05), { across: 5, lay: 5 })); last = z; }
+  }
   for (const side of [L, D]) {
     const out = side === D;
     const [p, q] = [side(), side(WALK)];
@@ -136,11 +178,12 @@ export function createTown(own: Own) {
   }
   const road = (s: number) => spotAt(s).road;
   const at2 = (d: number) => () => d, lines = (s0: number, s1: number, d: (s: number) => number, w = 0.14) => flat.add(white, strip(s0, s1, (s) => d(s) - w / 2, (s) => d(s) + w / 2, { up: 0.012 }));
-  lines(0, LAP, (s) => -spotAt(s).left + 0.35);
-  for (let s = 0; s < LAP; s += 2) if (spotAt(s).right - road(s) < 0.3 && spotAt(s + 2).right - road(s + 2) < 0.3) lines(s, s + 2, (t) => road(t) - 0.35);
-  for (let s = 8; s < LAP - 6; s += 9) if (!RAMPS.some((p) => s > p.s - 6 && s < p.s + p.long + 2)) lines(s, s + 4, at2(0));
+  if (!place.paved) lines(0, LAP, (s) => -spotAt(s).left + 0.35);
+  else for (const [i, [, a]] of place.paved.entries()) if (a < LAP) lines(a, place.paved[i + 1]?.[0] ?? LAP, (s) => -spotAt(s).left + 0.35);
+  for (let s = 0; s < LAP; s += 2) if (!paved(s) && spotAt(s).right - road(s) < 0.3 && spotAt(s + 2).right - road(s + 2) < 0.3) lines(s, s + 2, (t) => road(t) - 0.35);
+  for (let s = 8; s < LAP - 6; s += 9) if (!paved(s) && !RAMPS.some((p) => s > p.s - 6 && s < p.s + p.long + 2)) lines(s, s + 4, at2(0));
   // Strisce pedonali, dove sono davvero.
-  for (const s of [172, 300, 428, 548, 800, 962, 1142]) for (let d = -spotAt(s).left + 0.8; d < road(s) - 0.9; d += 1) flat.add(white, strip(s, s + 2.6, at2(d), at2(d + 0.5), { up: 0.014 }));
+  for (const s of place.zebra) for (let d = -spotAt(s).left + 0.8; d < road(s) - 0.9; d += 1) flat.add(white, strip(s, s + 2.6, at2(d), at2(d + 0.5), { up: 0.014 }));
   // Il traguardo a scacchi.
   const checks = std({ map: painted(256, 64, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, j * 16, 16, 16); } }, own), ...decal });
   flat.add(checks, strip(-1.3, 1.3, L(-0.05), D(-0.05), { up: 0.02, across: 4, every: 1.3 }));
@@ -169,8 +212,19 @@ export function createTown(own: Own) {
     b.add(chevron, mesh(pos, uv)); b.add(planks, mesh(sides, suv));
   }
 
+  // --- Dove c'è posto ---
+  const plans = HOUSES.map((h) => { const xs = h.filter((_, i) => i % 2 === 1), zs = h.filter((_, i) => i && i % 2 === 0); return { pts: xs.map((x, i): P => [x, zs[i]]), x0: min(...xs), x1: max(...xs), z0: min(...zs), z1: max(...zs) }; });
+  const beside = ([ax, az]: P, [bx, bz]: P, x: number, z: number) => { const l = (bx - ax) ** 2 + (bz - az) ** 2 || 1, u = max(0, min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l)); return hypot(ax + (bx - ax) * u - x, az + (bz - az) * u - z); };
+  /** Lontano `m` metri da case e mura. */
+  const clear = (x: number, z: number, m: number) => !plans.some(({ pts, x0, x1, z0, z1 }) => {
+    if (x < x0 - m || x > x1 + m || z < z0 - m || z > z1 + m) return false;
+    let odd = false;
+    for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; if (beside(p, q, x, z) < m) return true; if (p[1] > z !== q[1] > z && x < p[0] + ((z - p[1]) / (q[1] - p[1])) * (q[0] - p[0])) odd = !odd; }
+    return odd;
+  }) && !RAMPART.some((w) => { for (let i = 0; i < w.length - 2; i += 2) if (abs(w[i] - x) < 6 + m && abs(w[i + 1] - z) < 6 + m && beside([w[i], w[i + 1]], [w[i + 2], w[i + 3]], x, z) < m + 0.6) return true; return false; });
+
   // --- Barriere: transenne con gli striscioni sui rettilinei, gomme e frecce in curva ---
-  const ADS: readonly (readonly [string, string, string])[] = [["BESTIA", "#1b2a4a", "#ffd54a"], ["CAMUCIA", "#b8352c", "#fff3da"], ["MERCANTE IN FIERA", "#2f6b4f", "#fff3da"], ["GRAN PREMIO DI CAMUCIA", "#f4ead2", "#8d2f2b"], ["BILIARDO", "#14574a", "#ffe08a"], ["VALDICHIANA", "#d9912e", "#3a1d0c"], ["SPARATUTTO", "#3a2a4a", "#ff9d5c"], ["CORTONA", "#f4ead2", "#31568f"]];
+  const ADS: readonly (readonly [string, string, string])[] = [["BESTIA", "#1b2a4a", "#ffd54a"], [old ? "CORTONA" : "CAMUCIA", "#b8352c", "#fff3da"], ["MERCANTE IN FIERA", "#2f6b4f", "#fff3da"], [`GRAN PREMIO DI ${place.name.toUpperCase()}`, "#f4ead2", "#8d2f2b"], ["BILIARDO", "#14574a", "#ffe08a"], ["VALDICHIANA", "#d9912e", "#3a1d0c"], ["SPARATUTTO", "#3a2a4a", "#ff9d5c"], [old ? "TRASIMENO" : "CORTONA", "#f4ead2", "#31568f"]];
   const ads = std({ side: THREE.DoubleSide, map: painted(1024, 1024, (c) => ADS.forEach(([t, back, ink], i) => { c.fillStyle = back; c.fillRect(0, i * 128, 1024, 128); c.fillStyle = ink; c.font = "900 84px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; for (const x of t.length > 14 ? [512] : [256, 768]) c.fillText(t, x, i * 128 + 68, t.length > 14 ? 940 : 440); c.fillStyle = ink; c.fillRect(0, i * 128, 1024, 6); c.fillRect(0, i * 128 + 122, 1024, 6); }), own) });
   const signs = std({ side: THREE.DoubleSide, map: painted(256, 128, (c) => { c.fillStyle = "#cf3a2e"; c.fillRect(0, 0, 256, 128); c.fillStyle = "#fff8ea"; for (const x of [0, 128]) { c.beginPath(); c.moveTo(x + 24, 12); c.lineTo(x + 64, 12); c.lineTo(x + 108, 64); c.lineTo(x + 64, 116); c.lineTo(x + 24, 116); c.lineTo(x + 68, 64); c.fill(); } }, own) });
   const edge = (i: number, side: 1 | -1, out = 0.14): readonly [number, number, number] => { const p = spotAt((i * LAP) / n, 0), d = side < 0 ? -p.left - out : p.right + out, q = spotAt((i * LAP) / n, d); return [q.x, ground(q.x, q.z), q.z]; };
@@ -179,12 +233,17 @@ export function createTown(own: Own) {
   const tyre = new THREE.TorusGeometry(0.27, 0.13, 7, 12).rotateX(PI / 2);
   for (const side of [-1, 1] as const) for (let i = 0; i < n; i++) {
     const s = (i * LAP) / n, turn = bend(s - 9, 20), outer = turn * side < -0.5, inner = turn * side > 0.5, a = edge(i, side), z = edge(i + 1, side), yaw = atan2(z[0] - a[0], z[2] - a[2]), mid = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2, (a[2] + z[2]) / 2] as const, long = hypot(z[0] - a[0], z[2] - a[2]);
+    // Nei vicoli il muro di casa fa già da barriera.
+    const e = old && edge(i, side, 0.5), tight = !!e && !clear(e[0], e[2], 0.8);
     if (outer) {
       // All'esterno gomme impilate, e sopra le frecce che dicono da che parte si gira.
       for (let k = 0, m = max(1, round(long / 0.72)); k < m; k++) for (let y = 0; y < 2; y++) { const u = (k + 0.5) / m; b.add((i + k) % 4 < 2 ? (y ? red : rubber) : y ? pale : rubber, tyre.clone(), at(a[0] + (z[0] - a[0]) * u, a[1] + 0.13 + y * 0.26, a[2] + (z[2] - a[2]) * u)); }
-      if (i % 2 === 0) { const [p, q] = [edge(i, side, 0.6), edge(i + 2, side, 0.6)]; panel(signs, p, q, 0.72, 1.42, side < 0 === turn > 0 ? [0, 0, 1, 1] : [0, 0, 1, 1]); for (const e of [p, q]) b.add(iron, box(0.07, 1.5, 0.07), at(e[0], e[1] + 0.7, e[2])); }
+      if (i % 2 === 0) { const [p, q] = [edge(i, side, tight ? 0.3 : 0.6), edge(i + 2, side, tight ? 0.3 : 0.6)]; panel(signs, p, q, 0.72, 1.42, side < 0 === turn > 0 ? [0, 0, 1, 1] : [0, 0, 1, 1]); for (const e of [p, q]) b.add(iron, box(0.07, 1.5, 0.07), at(e[0], e[1] + 0.7, e[2])); }
     } else if (inner) {
-      if (i % 1 === 0) b.add(straw, box(0.55, 0.6, max(0.4, long * 0.94)), at(mid[0], mid[1] + 0.3, mid[2], yaw));
+      b.add(straw, box(0.55, 0.6, max(0.4, long * 0.94)), at(mid[0], mid[1] + 0.3, mid[2], yaw));
+    } else if (tight) {
+      // Un vaso di gerani ogni tanto, contro al muro.
+      if ((i + (side > 0 ? 4 : 0)) % 9 === 0) { const [x, y, z] = edge(i, side, 0.24); b.add(clay, new THREE.CylinderGeometry(0.21, 0.15, 0.36, 10), at(x, y + 0.2, z)); b.add(green, new THREE.IcosahedronGeometry(0.26, 1), at(x, y + 0.5, z, i, 0, 0, 1, 0.75, 1)); for (let k = 0; k < 6; k++) b.add(k % 3 ? red : pale, new THREE.IcosahedronGeometry(0.07, 0), at(x + sin(k * 1.05 + i) * 0.2, y + 0.58 + (k % 2) * 0.1, z + cos(k * 1.05 + i) * 0.2)); }
     } else {
       const k = floor(i / 4), ad = (k * 3 + (side > 0 ? 1 : 5)) % 8, u = (i % 4) / 4;
       // Visto da chi corre: a sinistra si legge nel verso di marcia, a destra al contrario.
@@ -198,7 +257,6 @@ export function createTown(own: Own) {
   }
 
   // --- Case ---
-  const quad = ([ax, az]: P, [bx, bz]: P, y0: number, y1: number, [u0, v0, u1, v1]: UV) => mesh([ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az], [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1]);
   const zones = new Map<string, Batch>(), zone = (x: number, z: number) => { const k = `${floor(x / 130)},${floor(z / 130)}`; return zones.get(k) ?? zones.set(k, new Batch()).get(k)!; };
   /** Una parete che guarda la strada: p è la sua sinistra per chi la guarda. */
   interface Wall { p: P; q: P; out: P; root: number; tall: number; near: number; /** I negozi: quale, dove (metri da p), quanto largo. */ shops: { i: number; u: number; w: number }[] }
@@ -229,15 +287,32 @@ export function createTown(own: Own) {
     placed.add(i); w.shops.push({ i, u: free, w: 0 });
   }
   for (const w of fronts) { const l = hypot(w.q[0] - w.p[0], w.q[1] - w.p[1]); for (const o of w.shops) o.w = min(5.8, 2 * o.u - 0.2, 2 * (l - o.u) - 0.2, ...w.shops.filter((x) => x !== o).map((x) => abs(x.u - o.u) - 0.15)); }
+  /** Una parete di centro storico: il piano terra segue la salita, le finestre stanno in fila con il tetto. */
+  const alley = (t: Batch, stone: Stone, p: P, q: P, out: P, top: number, tall: number, bays: number, main: boolean, shops: Wall["shops"], d: () => number) => {
+    const long = hypot(q[0] - p[0], q[1] - p[1]), none = cellOf(stone, "cieca");
+    const piece = (a: P, z: P, y0: number, y1: number, cell: Cell) => { const [u0, v0, u1, v1] = cellOf(stone, cell); t.add(face, quad(a, z, y0, y1, [u0, v0, u1, v0 + (v1 - v0) * min(1, (y1 - y0) / tall)])); };
+    for (let k = 0; k < bays; k++) {
+      const [a, z] = [mixed(p, q, k / bays), mixed(p, q, (k + 1) / bays)], c = mixed(a, z, 0.5), g = ground(c[0] + out[0] * 0.3, c[1] + out[1] * 0.3), low = min(ground(...a), ground(...z), g) - 0.5, middle = ((k + 0.5) * long) / bays;
+      const here = shops.some((o) => abs(o.u - middle) < o.w / 2 + long / bays / 2 - 0.5), busy = main && old!.trade(locate(...c).s), roll = d();
+      const door: Cell = here ? "cieca" : busy ? (roll < 0.16 ? "bottega" : roll < 0.44 ? "vetrina" : roll < 0.66 ? "portone" : roll < 0.78 ? "chiusa" : "cieca") : roll < (main ? 0.24 : 0.12) ? "portone" : roll < 0.5 ? "chiusa" : roll < 0.58 ? "spenta" : "cieca";
+      t.add(face, quad(a, z, low, g, none));
+      if (top < g + tall * 0.9) { if (top > g) piece(a, z, g, top, "cieca"); continue; }
+      const rows = floor((top - g) / tall - 0.9), first = top - rows * tall;
+      piece(a, z, g, min(first, g + tall), door);
+      if (first > g + tall + 0.02) piece(a, z, g + tall, first, "cieca");
+      for (let y = 0; y < rows; y++) { const o = d(); piece(a, z, first + y * tall, first + (y + 1) * tall, o < 0.22 ? "accesa" : o < 0.55 ? "spenta" : o < 0.8 ? "chiusa" : o < 0.83 && main ? "nicchia" : "cieca"); }
+    }
+  };
   houses.forEach(({ high, pts, root, tall, walls }, index) => {
     const d = dice((index + 3) * 131), mid: P = [pts.reduce((m, p) => m + p[0], 0) / pts.length, pts.reduce((m, p) => m + p[1], 0) / pts.length];
-    const t = zone(...mid), base = min(...pts.map((p) => ground(...p))) - 0.4, floors = max(1, round(high / tall)), top = root + floors * tall, paint: Paint = PAINTS[floor(d() * PAINTS.length)];
+    const paint: Paint = PAINTS[floor(d() * PAINTS.length)], t = zone(...mid), stone = OLD[(index * 7 + abs(floor(mid[0] / 9))) % OLD.length], coat = around.coats[old ? COAT_OLD[stone] : COAT[paint]], blank = () => (old ? cellOf(stone, "cieca") : bayOf(paint, "cieca")), base = min(...pts.map((p) => ground(...p))) - 0.4, floors = max(1, round(high / tall)), top = root + floors * tall;
     pts.forEach((p, i) => {
       const q = pts[(i + 1) % pts.length], long = hypot(q[0] - p[0], q[1] - p[1]), { wall: { out, near, shops }, sees } = walls[i], bays = max(1, round(long / 3.2));
       if (long < 0.3) return;
-      if (near > 75 && long > 3) { const b0 = bayOf(paint, "cieca"); t.add(face, quad(q, p, base, root, b0)); t.add(around.coats[COAT[paint]], quad(q, p, root, top, [0, 0, round(long / 3.5) / 2, floors / 2])); return; }
-      if (near > 75 || long < 1.6) { t.add(face, quad(q, p, base, top, bayOf(paint, "cieca"))); return; }
-      if (base < root) t.add(face, quad(q, p, base, root, bayOf(paint, "cieca")));
+      if (near > 75 && long > 3) { t.add(face, quad(q, p, base, root, blank())); t.add(coat, quad(q, p, root, top, [0, 0, round(long / 3.5) / 2, floors / 2])); return; }
+      if (near > 75 || long < 1.6) { t.add(face, quad(q, p, base, top, blank())); return; }
+      if (old) { alley(t, stone, q, p, out, top, tall, bays, sees && near < 22, shops, d); return; }
+      if (base < root) t.add(face, quad(q, p, base, root, blank()));
       const balcony = d() < 0.6 ? floor(d() * bays) : -1, main = sees && near < 22;
       for (let y = 0; y < floors; y++) for (let k = 0; k < bays; k++) {
         const roll = d(), [a, z] = [mixed(q, p, k / bays), mixed(q, p, (k + 1) / bays)], y0 = root + y * tall, open = y > 0 && main && (k === balcony || k === balcony + 2) && (y > 1 || !shops.some((o) => abs(o.u - ((k + 0.5) * long) / bays) < o.w / 2 + 1));
@@ -275,15 +350,15 @@ export function createTown(own: Own) {
   });
 
   // --- Insegne: i negozi veri, al loro posto ---
-  const art = shopArt(own), shown = (map: THREE.Texture, glow: number, o: THREE.MeshStandardMaterialParameters = {}) => std({ map, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: glow, roughness: 0.6, ...o });
+  const art = shopArt(own, SHOPS), { frontOf, plateOf, bladeOf, clothOf } = art, shown = (map: THREE.Texture, glow: number, o: THREE.MeshStandardMaterialParameters = {}) => std({ map, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: glow, roughness: 0.6, ...o });
   const plate = shown(art.plates, 0.4), blade = shown(art.blades, 0.4), front = shown(art.windows, 0.3, { roughness: 0.35 }), awning = shown(art.cloth, 0.08, { side: THREE.DoubleSide, roughness: 0.9 }), sign5 = keep(new THREE.MeshBasicMaterial({ color: "#3fe07a" }));
   const card = (w: number, h: number, [u0, v0, u1, v1]: UV) => mesh([-w / 2, -h / 2, 0, w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, h / 2, 0], [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1]);
   for (const { p, q, out, root, tall, shops } of fronts) for (const { i, u, w } of shops) {
-    const c = mixed(p, q, u / hypot(q[0] - p[0], q[1] - p[1])), y = max(root, ground(c[0] + out[0], c[1] + out[1])), on = (a: number, h: number, o: number, ry = 0) => at(c[0], y + h, c[1], atan2(out[0], out[1])).multiply(at(a, 0, o, ry)), high = tall - 0.62, drape = clothOf(i);
+    const c = mixed(p, q, u / hypot(q[0] - p[0], q[1] - p[1])), y = old ? ground(c[0] + out[0] * 0.3, c[1] + out[1] * 0.3) : max(root, ground(c[0] + out[0], c[1] + out[1])), on = (a: number, h: number, o: number, ry = 0) => at(c[0], y + h, c[1], atan2(out[0], out[1])).multiply(at(a, 0, o, ry)), high = tall - 0.62, drape = clothOf(i);
     b.add(dark, box(w, high, 0.1), on(0, high / 2, 0.03)); flat.add(front, card(w, high, frontOf(i)), on(0, high / 2, 0.1));
     b.add(dark, box(w + 0.1, 1.02, 0.2), on(0, tall - 0.06, 0.1)); flat.add(plate, card(w, 0.94, plateOf(i)), on(0, tall - 0.06, 0.21));
     if (drape) {
-      const [u0, v0, u1, v1] = drape, e = w / 2 - 0.1, [a, z] = [0.2, 1.25], [hi, lo] = [0, -0.42];
+      const [u0, v0, u1, v1] = drape, e = w / 2 - 0.1, [a, z] = [0.2, old ? 0.85 : 1.25], [hi, lo] = [0, -0.42];
       b.add(awning, mesh([-e, lo, z, e, lo, z, e, hi, a, -e, lo, z, e, hi, a, -e, hi, a, -e, lo - 0.24, z, e, lo - 0.24, z, e, lo, z, -e, lo - 0.24, z, e, lo, z, -e, lo, z], [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1, u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1]), on(0, high, 0));
     }
     // A bandiera: di taglio sulla strada, si legge arrivando da tutte e due le parti.
@@ -309,16 +384,24 @@ export function createTown(own: Own) {
         if (l > 3 && far < (best?.far ?? 19) && abs(w.out[0] * e.tx + w.out[1] * e.tz) < 0.5 && w.shops.every((o) => abs(o.u - m) > o.w / 2 + 1.4)) best = { w, c, far };
       }
       if (!best) continue;
-      last = s; const { w, c } = best, m = at(c[0] + w.out[0] * 0.08, w.root + w.tall - 0.25, c[1] + w.out[1] * 0.08, atan2(w.out[0], w.out[1]));
+      last = s; const { w, c } = best, m = at(c[0] + w.out[0] * 0.08, (old ? ground(c[0] + w.out[0], c[1] + w.out[1]) : w.root) + w.tall - 0.25, c[1] + w.out[1] * 0.08, atan2(w.out[0], w.out[1]));
       b.add(dark, box(2.5, 0.52, 0.06), m); flat.add(marble, card(2.44, 0.46, [0, 1 - (row + 1) / names.length, 1, 1 - row / names.length]), m.clone().multiply(at(0, 0, 0.04)));
     }
   });
 
   // --- Lampioni lungo la strada ---
   for (let s = 14, k = 0; s < LAP; s += 27, k++) {
-    const side = k % 2 ? 1 : -1, e = spotAt(s), d = side < 0 ? -e.left - 1.3 : e.right + 1.3, p = spotAt(s, d), y = ground(p.x, p.z), m = at(p.x, y, p.z, atan2(-side * -e.tz, -side * e.tx));
+    const side = k % 2 ? 1 : -1, kind = place.lamp(s), e = spotAt(s), off = kind === "lanterna" ? 0.35 : 1.3, d = side < 0 ? -e.left - off : e.right + off, p = spotAt(s, d), y = ground(p.x, p.z), m = at(p.x, y, p.z, atan2(-side * -e.tz, -side * e.tx));
+    if (kind === "lanterna") {
+      // Lanterne di ferro: appese al muro dove c'è una casa, su un palo dove non c'è.
+      const wall = Array.from({ length: 14 }, (_, k) => 0.2 * k).find((u) => { const q = spotAt(s, d + side * u); return !clear(q.x, q.z, 0.12); }), up = wall === undefined ? 3.5 : 4.3, out = wall === undefined ? 0 : 0.95 - wall, on = (x: number, h: number, z: number, ...v: number[]) => m.clone().multiply(at(x, h, z, ...v));
+      if (wall === undefined) { b.add(iron, new THREE.CylinderGeometry(0.05, 0.08, up, 8), on(0, up / 2, 0)); b.add(iron, new THREE.CylinderGeometry(0.14, 0.18, 0.5, 8), on(0, 0.25, 0)); }
+      else { b.add(iron, box(0.05, 0.05, 1), on(0, up + 0.75, 0.45 - wall)); b.add(iron, box(0.04, 0.7, 0.04), on(0, up + 0.5, 0.22 - wall, 0, 0.6)); b.add(iron, box(0.03, 0.18, 0.03), on(0, up + 0.66, out)); }
+      flat.add(glowing, new THREE.CylinderGeometry(0.17, 0.11, 0.42, 6), on(0, up + 0.24, out)); b.add(iron, new THREE.ConeGeometry(0.24, 0.2, 6), on(0, up + 0.55, out)); b.add(iron, new THREE.CylinderGeometry(0.13, 0.13, 0.05, 6), on(0, up + 0.01, out));
+      continue;
+    }
     // In centro quelli neri con i globi, come in piazza Sergardi; fuori quelli stradali.
-    if (s > 290 && s < 560) {
+    if (kind === "globi") {
       b.add(iron, new THREE.CylinderGeometry(0.06, 0.1, 4.3, 10), m.clone().multiply(at(0, 2.15, 0))); b.add(iron, new THREE.CylinderGeometry(0.16, 0.2, 0.7, 10), m.clone().multiply(at(0, 0.35, 0))); b.add(iron, box(1.3, 0.06, 0.06), m.clone().multiply(at(0, 4.1, 0)));
       for (const k of [-0.62, 0.62]) { flat.add(glowing, new THREE.SphereGeometry(0.26, 16, 12), m.clone().multiply(at(k, 4.42, 0))); b.add(iron, new THREE.SphereGeometry(0.29, 16, 6, 0, PI * 2, 0, PI / 2), m.clone().multiply(at(k, 4.45, 0))); }
       continue;
@@ -340,7 +423,7 @@ export function createTown(own: Own) {
 
   // --- L'arco della partenza ---
   const gate = spotAt(0), gy = ground(gate.x, gate.z), across = gate.left + gate.right + 1.6, span0 = (gate.right - gate.left) / 2, frame = at(gate.x, gy, gate.z, gate.yaw + PI), gatex = -span0;
-  const banner = (c: C) => { c.fillStyle = "#1b2a4a"; c.fillRect(0, 0, 1024, 160); for (let i = 0; i < 64; i++) for (const y of [0, 144]) { c.fillStyle = (i + (y ? 1 : 0)) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, y, 16, 16); } c.fillStyle = "#ffd54a"; c.font = "900 66px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("KARTMUCIA", 512, 58); c.fillStyle = "#fff3da"; c.font = "800 38px system-ui, sans-serif"; c.fillText("GRAN PREMIO DI CAMUCIA", 512, 116); };
+  const banner = (c: C) => { c.fillStyle = "#1b2a4a"; c.fillRect(0, 0, 1024, 160); for (let i = 0; i < 64; i++) for (const y of [0, 144]) { c.fillStyle = (i + (y ? 1 : 0)) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, y, 16, 16); } c.fillStyle = "#ffd54a"; c.font = "900 66px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("KARTMUCIA", 512, 58); c.fillStyle = "#fff3da"; c.font = "800 38px system-ui, sans-serif"; c.fillText(`GRAN PREMIO DI ${place.name.toUpperCase()}`, 512, 116); };
   const sheet = painted(1024, 160, banner, own), cloth = std({ map: sheet, emissive: "#ffffff", emissiveMap: sheet, emissiveIntensity: 0.25 });
   for (const k of [-1, 1]) { b.add(steel, box(0.5, 6.2, 0.5), frame.clone().multiply(at(gatex + (k * across) / 2, 3.1, 0))); for (let i = 0; i < 6; i++) b.add(i % 2 ? red : pale, box(0.6, 1, 0.6), frame.clone().multiply(at(gatex + (k * across) / 2, 0.55 + i, 0))); }
   b.add(steel, box(across, 2, 0.34), frame.clone().multiply(at(gatex, 5.9, 0)));
@@ -348,49 +431,11 @@ export function createTown(own: Own) {
   const lamps = Array.from({ length: 3 }, (_, i) => { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.27, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: "#3a1512" }))); m.applyMatrix4(frame.clone().multiply(at(gatex + (i - 1) * 0.85, 4.45, 0.1))); group.add(m); return m; });
   b.add(dark, box(2.9, 0.85, 0.4), frame.clone().multiply(at(gatex, 4.45, -0.08)));
 
-  // --- Il tumulo etrusco: un tamburo di pietra e l'ingresso, sotto il bosco ---
-  for (let k = 0; k < 40; k++) { const a = (k / 40) * PI * 2, x = MOUND.x + sin(a) * 15, z = MOUND.z + cos(a) * 15; b.add(rock, box(2.5, 1.7, 0.7), at(x, ground(x, z) + rise(x, z) + 0.1, z, a)); }
-  { const e = spotAt(706), a = atan2(e.x - MOUND.x, e.z - MOUND.z), x = MOUND.x + sin(a) * 17, z = MOUND.z + cos(a) * 17, y = ground(x, z) + rise(x, z) - 0.5, m = at(x, y, z, a);
-    for (const k of [-1, 1]) b.add(rock, box(0.9, 2.8, 2.6), m.clone().multiply(at(k * 1.2, 1.2, 0)));
-    b.add(rock, box(3.8, 0.7, 2.8), m.clone().multiply(at(0, 2.9, 0))); b.add(dark, box(1.5, 2.6, 0.2), m.clone().multiply(at(0, 1.2, -0.3)));
-    const label = std({ map: painted(512, 160, (c) => { c.fillStyle = "#6b4226"; c.fillRect(0, 0, 512, 160); c.strokeStyle = "#fff3da"; c.lineWidth = 6; c.strokeRect(8, 8, 496, 144); c.fillStyle = "#fff3da"; c.textAlign = "center"; c.font = "800 52px Georgia, serif"; c.fillText("Tumulo etrusco", 256, 72); c.font = "600 34px Georgia, serif"; c.fillText("Melone di Camucia · VI sec. a.C.", 256, 122, 470); }, own) });
-    const q = spotAt(700, -e.left - 2.3), s = at(q.x, ground(q.x, q.z), q.z, q.yaw + PI + 0.5); b.add(wood, box(0.1, 2.2, 0.1), s.clone().multiply(at(-1, 1.1, -0.06))); b.add(wood, box(0.1, 2.2, 0.1), s.clone().multiply(at(1, 1.1, -0.06))); flat.add(label, new THREE.PlaneGeometry(2.7, 0.85), s.clone().multiply(at(0, 1.95, 0))); }
-
-  // --- Piazza Sergardi: ombrelloni e panchine; il parco con lo scivolo e l'altalena ---
-  const shade = ["#b8352c", "#f1e6cd", "#2f6b4f"].map((color) => std({ color, side: THREE.DoubleSide }));
-  // L'aiuola in mezzo, bassa, con l'ulivo.
-  { const [x, z] = HEART, y = ground(x, z); b.add(rock, new THREE.CylinderGeometry(2.3, 2.4, 0.5, 24), at(x, y + 0.2, z)); b.add(green, new THREE.SphereGeometry(2.2, 20, 8, 0, PI * 2, 0, PI / 2), at(x, y + 0.42, z, 0, 0, 0, 1, 0.24, 1)); for (let k = 0; k < 16; k++) b.add(k % 2 ? red : pale, new THREE.IcosahedronGeometry(0.15, 0), at(x + sin(k * 0.393) * 1.75, y + 0.75, z + cos(k * 0.393) * 1.75)); }
-  // I banchi gialli del mercato e il monumento ai Carabinieri sull'angolo nord.
-  { const inner = (k: number, o: number): P => [5 + 32 * k - 0.78 * o, -138 + 40 * k + 0.62 * o], turn = atan2(0.78, -0.62), sunny = std({ color: "#f5c518", side: THREE.DoubleSide, roughness: 0.7 }), crates = std({ color: "#2f8a4a" }), fruit = ["#cf3a2e", "#e0792a", "#7c9a3c", "#f2d06a", "#6d3a63"].map((color) => std({ color, roughness: 0.6 }));
-    const label = std({ side: THREE.DoubleSide, map: painted(512, 64, (c) => { c.fillStyle = "#f5c518"; c.fillRect(0, 0, 512, 64); c.fillStyle = "#1f5a34"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = "800 44px system-ui, sans-serif"; c.fillText("FRUTTA E VERDURA", 256, 35, 490); }, own) });
-    for (const [k, o] of [[0.36, 6], [0.5, 6], [0.64, 6], [0.78, 6], [0.43, 12], [0.6, 12]]) {
-      const [x, z] = inner(k, o), m = at(x, ground(x, z), z, turn), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v));
-      for (const i of [-1.6, 1.6]) for (const j of [-1.3, 1.3]) b.add(pale, box(0.06, 2.3, 0.06), on(i, 1.15, j));
-      b.add(sunny, new THREE.ConeGeometry(2.5, 1.1, 4, 1, true).rotateY(PI / 4), on(0, 2.85, 0, 0, 0, 0, 1, 1, 0.84)); for (const j of [-1.5, 1.5]) b.add(sunny, box(3.5, 0.3, 0.03), on(0, 2.2, j)); flat.add(label, new THREE.PlaneGeometry(3, 0.36), on(0, 2.2, 1.53));
-      b.add(wood, box(3.2, 0.8, 0.9), on(0, 0.4, 0.7)); b.add(crates, box(3.2, 0.16, 1), on(0, 0.88, 0.7, 0, 0.2));
-      for (let i = 0; i < 36; i++) b.add(fruit[floor((i % 12) / 2.4)], new THREE.IcosahedronGeometry(0.11, 0), on(-1.45 + (i % 12) * 0.264, 1.02 - floor(i / 12) * 0.05, 0.42 + floor(i / 12) * 0.27, i));
-    }
-    const [x, z] = inner(0.14, 4), y = ground(x, z), m = at(x, y, z, turn), stone = std({ color: "#e4ded2", roughness: 0.6 }), flame = std({ color: "#2b2b30", roughness: 0.5 });
-    b.add(green, new THREE.CylinderGeometry(2.1, 2.2, 0.24, 20), at(x, y + 0.06, z)); b.add(stone, box(1.9, 0.3, 1), m.clone().multiply(at(0, 0.3, 0))); b.add(stone, box(1.5, 1.9, 0.5), m.clone().multiply(at(0, 1.35, 0)));
-    for (let i = 0; i < 7; i++) b.add(flame, new THREE.ConeGeometry(0.09, 0.55 + 0.3 * sin(i * 0.52), 5), m.clone().multiply(at(-0.33 + i * 0.11, 1.55, 0.27, 0, 0, (3 - i) * 0.17))); b.add(flame, new THREE.SphereGeometry(0.19, 12, 10), m.clone().multiply(at(0, 1.2, 0.25))); }
-  for (let i = 0; i < 9; i++) { const k = 0.2 + floor(i / 2) * 0.16, o = 5 + (i % 2) * 4.4, x = 5 - 41 * k + 0.52 * o, z = -138 + 25 * k + 0.85 * o, y = ground(x, z); b.add(iron, new THREE.CylinderGeometry(0.04, 0.04, 2.6, 8), at(x, y + 1.3, z)); b.add(shade[i % 3], new THREE.ConeGeometry(1.7, 0.6, 8, 1, true), at(x, y + 2.7, z, i)); b.add(pale, new THREE.CylinderGeometry(0.5, 0.5, 0.06, 18), at(x, y + 0.76, z)); for (const k of [0, 2.1, 4.2]) b.add(wood, box(0.42, 0.06, 0.42), at(x + sin(k) * 0.95, y + 0.45, z + cos(k) * 0.95, k)); }
-  { const x = 188, z = 101, y = ground(x, z), sky = std({ color: "#3f86dd", roughness: 0.5 }), sun = std({ color: "#f2c13a", roughness: 0.5 });
-    for (const [a, c] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) b.add(red, box(0.14, 3.2, 0.14), at(x + a, y + 1.6, z + c));
-    b.add(sun, box(2, 0.12, 2), at(x, y + 1.7, z)); b.add(sky, new THREE.ConeGeometry(1.7, 1.1, 4), at(x, y + 3.6, z, PI / 4)); b.add(sun, box(0.8, 0.1, 3.8), at(x, y + 0.85, z + 2.6, 0, 0.46));
-    for (const k of [-2.4, 2.4]) for (const o of [-0.8, 0.8]) b.add(sky, box(0.1, 2.9, 0.1), at(x + 9 + k, y + 1.35, z + o, 0, -o * 0.3)); b.add(sky, box(5, 0.1, 0.1), at(x + 9, y + 2.7, z));
-    for (const k of [-1, 1]) { b.add(red, box(0.6, 0.06, 0.3), at(x + 9 + k, y + 0.6, z)); for (const o of [-0.25, 0.25]) b.add(iron, box(0.02, 2.1, 0.02), at(x + 9 + k + o, y + 1.65, z)); } }
-  // La casa dell'acqua, accanto alla rotatoria.
-  { const x = 180.3, z = 56.6, e = spotAt(locate(x, z).s), m = at(x, ground(x, z), z, atan2(e.x - x, e.z - z)), blue = std({ color: "#2f86c4", roughness: 0.5 }), water = std({ map: painted(512, 128, (c) => { c.fillStyle = "#1f6fae"; c.fillRect(0, 0, 512, 128); c.fillStyle = "#fff"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = "800 62px system-ui, sans-serif"; c.fillText("CASA DELL'ACQUA", 256, 68, 480); }, own) });
-    b.add(pale, box(2.4, 2.3, 1.5), m.clone().multiply(at(0, 1.15, 0))); b.add(blue, box(3, 0.16, 2.4), m.clone().multiply(at(0, 2.75, 0.2))); b.add(blue, box(1.5, 1, 0.06), m.clone().multiply(at(0, 1.2, 0.76))); b.add(dark, box(0.9, 0.5, 0.08), m.clone().multiply(at(0, 1.1, 0.78))); flat.add(water, new THREE.PlaneGeometry(2.3, 0.56), m.clone().multiply(at(0, 2.25, 0.78))); }
-  // Il campanile della chiesa di Cristo Re, che si vede dalla statale.
-  { const x = 59, z = -183, y = ground(x, z) + 22; b.add(plaster, box(4.4, 5, 4.4), at(x, y, z, 0.1)); for (const a of [0, PI / 2]) b.add(dark, box(1.4, 2.6, 4.5), at(x, y + 0.3, z, 0.1 + a)); b.add(tiles, new THREE.ConeGeometry(3.7, 3.4, 4), at(x, y + 4.2, z, PI / 4 + 0.1)); b.add(iron, box(0.12, 1.6, 0.12), at(x, y + 6.6, z)); b.add(iron, box(0.9, 0.12, 0.12), at(x, y + 6.8, z)); }
-
   // --- Auto parcheggiate, dove fuori dalle barriere c'è posto ---
   const coats = ["#c9d2d6", "#b8352c", "#31568f", "#f1ead8", "#5a6a60", "#d9912e"].map((color) => std({ color, roughness: 0.35, metalness: 0.25 })), window0 = std({ color: "#26323c", roughness: 0.2 });
-  const clear = (x: number, z: number, m: number) => !houses.some(({ pts }) => { let odd = false; for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length], l = hypot(q[0] - p[0], q[1] - p[1]) || 1, u = max(0, min(1, ((x - p[0]) * (q[0] - p[0]) + (z - p[1]) * (q[1] - p[1])) / (l * l))); if (hypot(p[0] + (q[0] - p[0]) * u - x, p[1] + (q[1] - p[1]) * u - z) < m) return true; if (p[1] > z !== q[1] > z && x < p[0] + ((z - p[1]) / (q[1] - p[1])) * (q[0] - p[0])) odd = !odd; } return odd; });
   for (let s = 20, k = 0; s < LAP; s += 5.6, k++) for (const side of [-1, 1]) {
     const e = spotAt(s), d = side < 0 ? -e.left - 2.9 : e.right + 2.9, p = spotAt(s, d);
-    if (r() < 0.45 || e.right - e.road > 0.5 || abs(bend(s - 10, 20)) > 0.4 || !clear(p.x, p.z, 1.3) || TREES.some(([x, z]) => hypot(x - p.x, z - p.z) < 2.6) || (s > 655 && s < 780 && side < 0)) continue;
+    if (r() < 0.45 || e.right - e.road > 0.5 || abs(bend(s - 10, 20)) > 0.4 || !clear(p.x, p.z, 1.3) || TREES.some(([x, z]) => hypot(x - p.x, z - p.z) < 2.6) || !place.cars(s, side)) continue;
     const m = at(p.x, ground(p.x, p.z) + 0.02, p.z, e.yaw + (r() < 0.5 ? 0 : PI)), coat = coats[floor(r() * coats.length)], on = (x: number, y: number, z: number, rz = 0) => m.clone().multiply(at(x, y, z, 0, 0, rz));
     const shape = new THREE.Shape([[-1.75, 0.32], [1.75, 0.32], [1.78, 0.78], [1.15, 0.92], [0.72, 1.42], [-1.25, 1.45], [-1.72, 0.95]].map(([x, y]) => new THREE.Vector2(x, y))), pane = new THREE.Shape([[1.02, 0.95], [0.68, 1.34], [-1.18, 1.36], [-1.5, 0.97]].map(([x, y]) => new THREE.Vector2(x, y)));
     b.add(coat, new THREE.ExtrudeGeometry(shape, { depth: 1.5, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }), m.clone().multiply(at(-0.75, 0, 0, PI / 2)).multiply(at(0, 0, 0)));
@@ -400,13 +445,12 @@ export function createTown(own: Own) {
 
   // --- Bandierine da una casa all'altra ---
   const flags = ["#3f86dd", "#d9463f", "#f2c13a", "#2f8a5a"].map((color) => std({ color, side: THREE.DoubleSide }));
-  for (const s of [262, 290, 322, 446, 492, 836, 868, 908, 940]) {
-    const e = spotAt(s), [p, q] = [spotAt(s - 2, -e.left - 2), spotAt(s + 2, e.right + 2)], y = ground(e.x, e.z) + 7, turn = atan2(-(q.z - p.z), q.x - p.x), m = 22;
+  for (const s of place.flags) {
+    const e = spotAt(s), [p, q] = [spotAt(s - 2, -e.left - WALK - 0.3), spotAt(s + 2, e.right + WALK + 0.3)], y = ground(e.x, e.z) + 7, turn = atan2(-(q.z - p.z), q.x - p.x), m = 22;
     const pts = Array.from({ length: m + 1 }, (_, i) => new THREE.Vector3(p.x + ((q.x - p.x) * i) / m, y - 1.1 * (1 - ((2 * i) / m - 1) ** 2), p.z + ((q.z - p.z) * i) / m));
     flat.add(iron, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), m, 0.015, 4));
     pts.slice(1, -1).forEach((v, i) => flat.add(flags[i % 4], new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.24, 0), new THREE.Vector2(0.24, 0), new THREE.Vector2(0, -0.5)])), at(v.x, v.y, v.z, turn)));
   }
-  group.add(b.build(own), flat.build(own, { cast: false }), ...[...zones.values()].map((x) => x.build(own)));
 
   // --- Alberi: uno stampo per tipo, ripetuto; a zone, così quelli fuori vista non si disegnano ---
   const bark = new THREE.Color("#6b4a2f"), painted3 = (list: readonly (readonly [THREE.BufferGeometry, THREE.Matrix4, THREE.Color])[]) => {
@@ -421,40 +465,37 @@ export function createTown(own: Own) {
     cipresso: painted3([[new THREE.CylinderGeometry(0.1, 0.16, 1, 6), at(0, 0.5, 0), bark], [new THREE.SphereGeometry(0.85, 10, 9), at(0, 4, 0, 0, 0, 0, 1, 4.1, 1), leaf(112, 21)]]),
   };
   const bush = std({ vertexColors: true, flatShading: true }), groves = new Map<string, THREE.Matrix4[]>();
-  // I tigli attorno a piazza Sergardi: la foto aerea ne mostra le chiome, qui stanno in fila sul bordo.
-  const limes = [[1, 2], [2, 3], [3, 0]].flatMap(([i, j]) => Array.from({ length: 7 }, (_, k): readonly number[] => { const [x, z] = mixed(SQUARE[i], SQUARE[j], (k + 0.5) / 7), l = hypot(x - HEART[0], z - HEART[1]), o = i === 1 ? 1.2 : 3; return [x + ((HEART[0] - x) / l) * o, z + ((HEART[1] - z) / l) * o, 1.9]; }))
-    .filter(([x, z], k) => (k > 6 || k % 3 === 0) && clear(x, z, 2) && TREES.every(([a, c]) => hypot(a - x, c - z) > 3.5));
-  [...TREES, ...limes].forEach(([x, z, k], i) => {
-    const e = locate(x, z), off = hypot(x - spotAt(e.s).x, z - spotAt(e.s).z), pinetina = x > 0 && x < 60 && z > 105, villa = x > 5 && x < 105 && z > -80 && z < 30;
-    const kind = hypot(x - HEART[0], z - HEART[1]) < 40 ? "frondoso" : pinetina ? "pino" : villa && i % 3 === 0 ? "cipresso" : i % 9 === 0 ? "cipresso" : i % 7 === 0 ? "pino" : "frondoso", size = (k / 2) * (0.85 + r() * 0.45) * (off < 11 ? 0.72 : 1), key = `${kind}|${floor(x / 90)}|${floor(z / 90)}`;
+  [...TREES, ...(place.trees?.(clear) ?? [])].forEach(([x, z, k], i) => {
+    const e = locate(x, z), off = hypot(x - spotAt(e.s).x, z - spotAt(e.s).z), kind = place.tree(x, z, i), size = (k / 2) * (0.85 + r() * 0.45) * (off < 11 ? 0.72 : 1), key = `${kind}|${floor(x / 90)}|${floor(z / 90)}`;
     groves.set(key, [...(groves.get(key) ?? []), at(x, ground(x, z) + rise(x, z) - 0.15, z, r() * 6, 0, 0, size, size * (0.9 + r() * 0.25), size)]);
   });
-  // Un olivo in mezzo alla rotatoria grande, e cipressi attorno.
-  { const o = ROUNDS[0], y = ground(o.x, o.z) + 1.2; groves.set("frondoso|r|r", [at(o.x, y, o.z, 0, 0, 0, 1.5)]); groves.set("cipresso|r|r", [0, 1, 2, 3, 4, 5].map((k) => at(o.x + sin(k * 1.047) * 5, y - 0.4, o.z + cos(k * 1.047) * 5, 0, 0, 0, 0.6))); }
-  for (const [key, list] of groves) { const m = new THREE.InstancedMesh(KINDS[key.split("|")[0] as keyof typeof KINDS], bush, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); keep(m); group.add(m); }
+  // Quello che c'è solo qui.
+  place.scenery({ own, track, group, b, flat, std, clear, plant: (kind, m) => void groves.set(`${kind}|qui`, [...(groves.get(`${kind}|qui`) ?? []), m]), paint: { face, glowing, iron, steel, plaster, rock, wood, red, pale, green, dark, tiles, slab } });
+  group.add(b.build(own), flat.build(own, { cast: false }), ...[...zones.values()].map((x) => x.build(own)));
+  for (const [key, list] of groves) { const m = new THREE.InstancedMesh(KINDS[key.split("|")[0] as TreeKind], bush, list.length); list.forEach((x, i) => m.setMatrixAt(i, x)); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); keep(m); group.add(m); }
 
-  // --- Le colline e Cortona ---
+  // --- Le colline, e il paese là in fondo ---
   const far = (x: number, z: number) => { const { rows, step } = HILLS, u = max(0, min(rows[0].length - 1.001, (x - HILLS.x) / step)), v = max(0, min(rows.length - 1.001, (z - HILLS.z) / step)), i = floor(u), j = floor(v), a = u - i, c = v - j; return (rows[j][i] * (1 - a) + rows[j][i + 1] * a) * (1 - c) + (rows[j + 1][i] * (1 - a) + rows[j + 1][i + 1] * a) * c; };
   const hills = keep(new THREE.PlaneGeometry(1, 1, HILLS.rows[0].length - 1, HILLS.rows.length - 1)), hp = hills.attributes.position, hu = hills.attributes.uv, tone: number[] = [], paint0 = new THREE.Color(), d2 = dice(19);
   for (let j = 0, k = 0; j < HILLS.rows.length; j++) for (let i = 0; i < HILLS.rows[0].length; i++, k++) {
-    const x = HILLS.x + i * HILLS.step, z = HILLS.z + j * HILLS.step, y = HILLS.rows[j][i], down = sunk(x, z);
+    const x = HILLS.x + i * HILLS.step, z = HILLS.z + j * HILLS.step, y = HILLS.rows[j][i], down = around.sunk(x, z);
     hp.setXYZ(k, x, y - down, z); hu.setXY(k, x / 110, z / 110);
     // In basso campi, a mezza costa olivi, in alto bosco.
-    if (y < 14) paint0.setHSL((44 + d2() * 50) / 360, 0.4, 0.36 + d2() * 0.12); else if (y < 300) paint0.setHSL((74 + d2() * 22) / 360, 0.3, 0.33 + d2() * 0.09); else paint0.setHSL((96 + d2() * 16) / 360, 0.32, 0.29 + d2() * 0.07);
+    if (y < place.bands[0]) paint0.setHSL((44 + d2() * 50) / 360, 0.4, 0.36 + d2() * 0.12); else if (y < place.bands[1]) paint0.setHSL((74 + d2() * 22) / 360, 0.3, 0.33 + d2() * 0.09); else paint0.setHSL((96 + d2() * 16) / 360, 0.32, 0.29 + d2() * 0.07);
     tone.push(paint0.r, paint0.g, paint0.b);
   }
   hills.setAttribute("color", new THREE.Float32BufferAttribute(tone, 3)); hills.computeVertexNormals();
   const groveMap = painted(256, 256, (c) => { const d = dice(6); c.fillStyle = "#e9e4d2"; c.fillRect(0, 0, 256, 256); for (let y = 0; y < 11; y++) for (let x = 0; x < 11; x++) { c.fillStyle = `hsl(${78 + d() * 20} 24% ${44 + d() * 20}%)`; c.beginPath(); c.arc(x * 23.3 + 10 + d() * 6, y * 23.3 + 10 + d() * 6, 5 + d() * 5, 0, 7); c.fill(); } }, own, [1, 1]);
   group.add(new THREE.Mesh(hills, std({ vertexColors: true, map: groveMap, roughness: 1 })));
-  const old = new Batch(), coatsOld = ["#d8bf97", "#c9ad83", "#e0cba6", "#b99f7a"].map((color) => std({ color })), cap = std({ color: "#b5694a" });
-  CORTONA.forEach(([x, z, , long, deep, high, turn], i) => {
-    const y = far(x, z); old.add(coatsOld[i % 4], box(long, high + 24, deep), at(x, y + high / 2 - 12, z, turn));
-    old.add(cap, new THREE.ConeGeometry(0.74, 1, 4).rotateY(PI / 4), at(x, y + high + 1.4, z, turn, 0, 0, long, 2.8, deep));
-    if (i % 47 === 5) { old.add(coatsOld[1], box(6, 30, 6), at(x, y + 20, z, turn)); old.add(cap, new THREE.ConeGeometry(4.6, 5, 4).rotateY(PI / 4), at(x, y + 37, z, turn)); }
+  const there = new Batch(), coatsOld = ["#d8bf97", "#c9ad83", "#e0cba6", "#b99f7a"].map((color) => std({ color })), cap = std({ color: "#b5694a" });
+  SKYLINE.forEach(([x, z, , long, deep, high, turn], i) => {
+    const y = far(x, z); there.add(coatsOld[i % 4], box(long, high + 24, deep), at(x, y + high / 2 - 12, z, turn));
+    there.add(cap, new THREE.ConeGeometry(0.74, 1, 4).rotateY(PI / 4), at(x, y + high + 1.4, z, turn, 0, 0, long, 2.8, deep));
+    if (place.fort && i % 47 === 5) { there.add(coatsOld[1], box(6, 30, 6), at(x, y + 20, z, turn)); there.add(cap, new THREE.ConeGeometry(4.6, 5, 4).rotateY(PI / 4), at(x, y + 37, z, turn)); }
   });
-  // La fortezza del Girifalco, in cima.
-  { let px = 0, pz = 0, py = 0; for (let x = 900; x < 1900; x += 40) for (let z = -2700; z < -1700; z += 40) if (far(x, z) > py) { py = far(x, z); px = x; pz = z; } if (py) { old.add(coatsOld[3], box(90, 34, 60), at(px - 60, py + 2, pz + 60, 0.4)); old.add(coatsOld[1], box(26, 26, 26), at(px - 60, py + 30, pz + 60, 0.4)); } }
-  group.add(old.build(own, { cast: false }));
+  // La fortezza, in cima.
+  if (place.fort) { const [x0, x1, z0, z1] = place.fort; let px = 0, pz = 0, py = 0; for (let x = x0; x < x1; x += 40) for (let z = z0; z < z1; z += 40) if (far(x, z) > py) { py = far(x, z); px = x; pz = z; } if (py) { there.add(coatsOld[3], box(90, 34, 60), at(px - 60, py + 2, pz + 60, 0.4)); there.add(coatsOld[1], box(26, 26, 26), at(px - 60, py + 30, pz + 60, 0.4)); } }
+  group.add(there.build(own, { cast: false }));
 
   // --- Cielo e sole ---
   const dome = new THREE.Mesh(keep(new THREE.SphereGeometry(7000, 32, 20)), keep(new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false, map: painted(1024, 512, (c) => {

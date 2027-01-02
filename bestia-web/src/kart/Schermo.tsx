@@ -1,12 +1,12 @@
 "use client";
 
 /** Quello che sta sopra la pista: posizione, giro, tempo, oggetto, piantina e classifica. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import { coatOf } from "./colori";
 import type { World } from "./mondo";
 import { ALL, ITEMS, type ItemId } from "./oggetti";
-import { OUTLINE, streetAt } from "./pista";
+import type { Track } from "./pista";
 
 export interface Row { id: number; name: string; place: number; time: number; done: boolean; best: number | null; me: boolean }
 /** Una fotografia della gara, per lo schermo. */
@@ -15,7 +15,7 @@ export function hudOf(w: World): Hud {
   const { me } = w;
   return {
     phase: w.phase, count: w.phase === "via" ? Math.min(3, Math.ceil(w.clock)) : 0, place: me.place, lap: me.lap, laps: w.setup.laps, time: Math.floor((me.done ?? w.time) * 10) / 10, kmh: Math.round((Math.abs(me.v) * 3.6) / 2) * 2,
-    item: me.item && { id: me.item, label: ITEMS[me.item].label, icon: ITEMS[me.item].icon, uses: me.uses }, rolling: me.rolling > 0, wrong: me.wrong > 0.8, street: streetAt(me.run), hunted: w.balls.some((b) => b.goal === me.id && b.by !== me.id),
+    item: me.item && { id: me.item, label: ITEMS[me.item].label, icon: ITEMS[me.item].icon, uses: me.uses }, rolling: me.rolling > 0, wrong: me.wrong > 0.8, street: w.track.streetAt(me.run), hunted: w.balls.some((b) => b.goal === me.id && b.by !== me.id),
     rows: w.phase === "fine" ? w.order().map((k) => ({ id: k.id, name: k.name, place: k.place, time: Math.round(w.timeOf(k) * 100) / 100, done: k.done !== null, best: k.laps.length ? Math.min(...k.laps) : null, me: k === me })) : [],
   };
 }
@@ -39,9 +39,12 @@ export function ItemSlot({ hud }: { hud: Hud }) {
   );
 }
 
+/** Il giro visto dall'alto, per un disegno: il percorso e il riquadro che lo contiene, con `edge` metri attorno. */
+export function planOf({ OUTLINE }: Track, edge: number) {
+  const xs = OUTLINE.map((p) => p[0]), zs = OUTLINE.map((p) => p[1]), x = Math.min(...xs) - edge, z = Math.min(...zs) - edge;
+  return { path: `M${OUTLINE.map(([a, b]) => `${a.toFixed(0)} ${b.toFixed(0)}`).join("L")}Z`, box: `${x} ${z} ${Math.max(...xs) - x + edge} ${Math.max(...zs) - z + edge}` };
+}
 /** La piantina del giro: un puntino per ognuno, il proprio più grosso. Si muove da sola, senza passare dallo schermo. */
-const xs = OUTLINE.map((p) => p[0]), zs = OUTLINE.map((p) => p[1]), BOX = { x: Math.min(...xs) - 16, z: Math.min(...zs) - 16, w: Math.max(...xs) - Math.min(...xs) + 32, h: Math.max(...zs) - Math.min(...zs) + 32 };
-const PATH = `M${OUTLINE.map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join("L")}Z`;
 export function MiniMap({ world }: { world: World }) {
   const dots = useRef<(SVGCircleElement | null)[]>([]);
   useEffect(() => {
@@ -53,11 +56,11 @@ export function MiniMap({ world }: { world: World }) {
     move();
     return () => cancelAnimationFrame(id);
   }, [world]);
-  const [a, b] = OUTLINE;
+  const [a, b] = world.track.OUTLINE, { path, box } = useMemo(() => planOf(world.track, 16), [world]);
   return (
-    <svg aria-hidden viewBox={`${BOX.x} ${BOX.z} ${BOX.w} ${BOX.h}`} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
-      <path d={PATH} fill="none" stroke="rgba(10,12,20,.65)" strokeWidth={22} strokeLinejoin="round" />
-      <path d={PATH} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={10} strokeLinejoin="round" />
+    <svg aria-hidden viewBox={box} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+      <path d={path} fill="none" stroke="rgba(10,12,20,.65)" strokeWidth={22} strokeLinejoin="round" />
+      <path d={path} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={10} strokeLinejoin="round" />
       <path d={`M${a[0] + (b[1] - a[1]) * 2} ${a[1] - (b[0] - a[0]) * 2}L${a[0] - (b[1] - a[1]) * 2} ${a[1] + (b[0] - a[0]) * 2}`} stroke="#e0392b" strokeWidth={9} />
       {[...world.karts].reverse().map((k) => <circle key={k.id} ref={(el) => { dots.current[k.id] = el; }} r={k === world.me ? 17 : 11} fill={coatOf(k.id)} stroke={k === world.me ? "#fff" : "#1a1c26"} strokeWidth={k === world.me ? 6 : 4} />)}
     </svg>

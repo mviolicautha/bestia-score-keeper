@@ -1,12 +1,13 @@
 /** La gara, senza disegno: come si guida, come si sbatte, cosa fanno gli oggetti, chi è davanti. Secondi, metri, radianti. */
 import { Brain, type Skill } from "./computer";
 import { draw, ITEMS, type ItemId } from "./oggetti";
-import { bend, clamp, CRATES, fence, gap, gridAt, LAP, locate, PAD, PADS, raceLine, spotAt, surface, turnOf, type Spot } from "./pista";
+import { clamp, PAD, turnOf, type Mark, type Spot, type Track } from "./pista";
+import { TRACKS, type TrackId } from "./piste";
 
 export type Engine = "50" | "100" | "150";
 /** Le cilindrate: quanto si va forte (metri al secondo). */
 export const ENGINES: Record<Engine, { label: string; top: number }> = { "50": { label: "50cc", top: 18.5 }, "100": { label: "100cc", top: 22 }, "150": { label: "150cc", top: 25.5 } };
-export interface Setup { /** Il primo è chi gioca. */ racers: readonly { name: string }[]; laps: number; engine: Engine; skill: Skill }
+export interface Setup { track: TrackId; /** Il primo è chi gioca. */ racers: readonly { name: string }[]; laps: number; engine: Engine; skill: Skill }
 /** Quello che chi guida sta facendo. `steer` va da -1 (sinistra) a 1. */
 export interface Intent { steer: number; gas: boolean; brake: boolean; drift: boolean; use: boolean }
 export const IDLE: Intent = { steer: 0, gas: false, brake: false, drift: false, use: false };
@@ -67,15 +68,18 @@ export class World {
   time = 0;
   readonly karts: Kart[];
   readonly mine = 0;
-  readonly crates = CRATES.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, y: surface(p.x, p.z, c), back: 0 }; });
-  readonly pads = PADS.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, tx: p.tx, tz: p.tz }; });
+  readonly track: Track;
+  readonly crates: (Mark & { x: number; y: number; z: number; /** Tra quanto torna. */ back: number })[];
+  readonly pads: (Mark & { x: number; z: number; tx: number; tz: number })[];
   balls: Ball[] = [];
   slicks: Slick[] = [];
   private readonly brains: Brain[];
   private events: WorldEvent[] = [];
   private next = 1;
   constructor(readonly setup: Setup, readonly random: () => number = Math.random) {
-    const n = setup.racers.length;
+    const { CRATES, gap, gridAt, locate, PADS, spotAt, surface } = (this.track = TRACKS[setup.track].track), n = setup.racers.length;
+    this.crates = CRATES.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, y: surface(p.x, p.z, c), back: 0 }; });
+    this.pads = PADS.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, tx: p.tx, tz: p.tz }; });
     this.karts = setup.racers.map(({ name }, id): Kart => {
       // Chi gioca parte dal fondo: così ha qualcuno da passare.
       const slot = id ? id - 1 : n - 1, p = gridAt(slot), spot = locate(p.x, p.z);
@@ -122,7 +126,7 @@ export class World {
     this.events.push({ type: "turbo", who: k.id, why, level });
   }
   private drive(k: Kart, want: Intent, dt: number) {
-    const spinning = k.spin > 0;
+    const { bend, fence, gap, LAP, locate, surface } = this.track, spinning = k.spin > 0;
     k.spin = max(0, k.spin - dt); k.safe = max(0, k.safe - dt); k.star = max(0, k.star - dt); k.fined = max(0, k.fined - dt); k.boost = max(0, k.boost - dt); k.pad = max(0, k.pad - dt);
     if (k.rolling > 0 && (k.rolling -= dt) <= 0) {
       k.rolling = 0;
@@ -163,7 +167,7 @@ export class World {
     // --- Gas ---
     const fx = sin(k.yaw), fz = cos(k.yaw), hill = (surface(k.x + fx * 2, k.z + fz * 2, { s: -99, d: 99 }) - surface(k.x - fx * 2, k.z - fz * 2, { s: -99, d: 99 })) / 4;
     const pace = k === this.me && k.done === null ? 1 : this.brains[k.id].pace(this);
-    const top = this.top * pace * (1 - clamp(hill, -0.12, 0.12) * 0.9) * (k.boost > 0 ? 1.36 : k.star > 0 ? 1.18 : 1) * (k.fined > 0 && k.star <= 0 ? 0.58 : 1) * (k.done === null ? 1 : 0.75);
+    const top = this.top * pace * (1 - clamp(hill, -0.24, 0.24) * 0.9) * (k.boost > 0 ? 1.36 : k.star > 0 ? 1.18 : 1) * (k.fined > 0 && k.star <= 0 ? 0.58 : 1) * (k.done === null ? 1 : 0.75);
     if (spinning) k.v *= exp(-dt * 2.6);
     else if (k.boost > 0 && !want.brake) k.v += min(max(0, top - k.v), 46 * dt) - max(0, k.v - top) * dt;
     else if (want.brake) k.v = k.v > 0 ? max(0, k.v - 30 * dt) : max(-5.5, k.v - 9 * dt);
@@ -249,7 +253,7 @@ export class World {
     return true;
   }
   private use(k: Kart) {
-    const item = k.item!, fx = sin(k.yaw), fz = cos(k.yaw);
+    const { fence, locate, surface } = this.track, item = k.item!, fx = sin(k.yaw), fz = cos(k.yaw);
     if (--k.uses <= 0) k.item = null;
     this.events.push({ type: "usa", who: k.id, item });
     if (item === "caffe" || item === "moka") this.push(k, 1.25, "oggetto", 3);
@@ -267,6 +271,7 @@ export class World {
   }
   /** Bocce e cinghiali. */
   private roll(dt: number) {
+    const { fence, gap, locate, raceLine, spotAt, surface } = this.track;
     for (const b of this.balls) {
       b.life -= dt;
       const fast = (b.kind === "boccia" ? 1.75 : 1.5) * this.top;
@@ -319,6 +324,6 @@ export class World {
     [...this.karts].sort((a, b) => far(b) - far(a)).forEach((k, i) => { k.place = i + 1; });
   }
   /** Quanto ci mette, per chi non è ancora arrivato: si conta dal passo che ha tenuto. */
-  timeOf(k: Kart): number { return k.done ?? (this.time * this.setup.laps * LAP) / max(1, k.run); }
+  timeOf(k: Kart): number { return k.done ?? (this.time * this.setup.laps * this.track.LAP) / max(1, k.run); }
 }
 
