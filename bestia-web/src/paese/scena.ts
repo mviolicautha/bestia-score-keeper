@@ -3,6 +3,8 @@
  * sono un disegno solo ripetuto tante volte, così un paese pieno costa poco più di uno vuoto.
  */
 import * as THREE from "three";
+import type { Arms } from "@/sparatutto/scena3d/armi3d";
+import type { Effects } from "@/sparatutto/scena3d/effetti";
 import { at, Batch, box, painted, type Own } from "@/sparatutto/scena3d/batch";
 import type { Garage } from "@/sparatutto/scena3d/camucia";
 import { isVan, type Car } from "./auto";
@@ -44,9 +46,9 @@ class Many {
 /** Un cartellino: le nuvolette di chi parla. */
 const bubble = () => { const s = document.createElement("span"); s.className = "absolute left-0 top-0 max-w-[13rem] rounded-2xl rounded-bl-sm bg-white px-2.5 py-1 text-center text-xs font-bold leading-snug text-night-950 opacity-0 shadow-lg transition-opacity duration-150"; return s; };
 
-export interface Lively { group: THREE.Group; update: (dt: number, camera: THREE.PerspectiveCamera) => void; label: (camera: THREE.PerspectiveCamera, wide: number, high: number) => void; dispose: () => void }
+export interface Lively { group: THREE.Group; update: (dt: number, camera: THREE.PerspectiveCamera, effects: Effects) => void; label: (camera: THREE.PerspectiveCamera, wide: number, high: number) => void; dispose: () => void }
 
-export function createLife(own: Own, names: HTMLElement, paese: Paese, garage: Garage): Lively {
+export function createLife(own: Own, names: HTMLElement, paese: Paese, garage: Garage, arms: Arms): Lively {
   const group = new THREE.Group(), { floor: ground } = paese.world.arena, keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 0.85, ...o }));
   const add = (m: Many) => { own.push({ dispose: () => m.mesh.dispose() }); group.add(m.mesh); return m; };
@@ -75,7 +77,7 @@ export function createLife(own: Own, names: HTMLElement, paese: Paese, garage: G
   };
 
   // --- Paesani ---
-  const folk = createFolk(own);
+  const folk = createFolk(own, arms);
   group.add(folk.group);
 
   // --- Piccioni ---
@@ -139,8 +141,15 @@ export function createLife(own: Own, names: HTMLElement, paese: Paese, garage: G
   let clock = 0;
   return {
     group,
-    update(dt, camera) {
+    update(dt, camera, effects) {
       clock += dt;
+      for (const b of paese.defence.bangs) {
+        v.fromArray(b.from);
+        if (b.first) effects.shot(v, b.weapon === "doppietta", false);
+        effects.trace(v, p.fromArray(b.at));
+        if (b.wall) effects.spark(p);
+      }
+      for (const b of paese.defence.blows) { v.fromArray(b.at); if (b.down) effects.out(v, "#ff6b5f"); else effects.hit(v, b.head); }
       for (const i of paese.swapped) garage.hide(i, paese.isAway(i));
       paese.swapped.clear();
       cars(camera, dt); folk.update(paese.people.list, camera, ground, dt); birds(camera);

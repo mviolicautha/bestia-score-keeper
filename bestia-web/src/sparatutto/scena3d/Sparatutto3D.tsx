@@ -33,7 +33,7 @@ export default function Sparatutto3D({ world, paese, onScene, onFail, onSlow, pr
       try {
         const [assets, town, life] = await Promise.all([loadAssets(), paese && import("./camucia").then((m) => m.createTown), paese && import("@/paese/scena").then((m) => m.createLife)]);
         if (!alive) return;
-        made = open(assets, town, paese && life && ((own, names, garage) => life(own, names, paese, garage)));
+        made = open(assets, town, paese && life && ((own, names, garage, arms) => life(own, names, paese, garage, arms)));
         await made.ready;
         if (!alive) return;
         setReady(true);

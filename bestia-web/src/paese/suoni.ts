@@ -1,11 +1,11 @@
 /** I suoni del paese: clacson, botti, motore, campane e treno. Bassi e morbidi: si sentono a lungo. */
 import { context, isUnlocked } from "@/lib/sounds";
-import { burst, tone, type Place } from "@/sparatutto/suoni";
+import { burst, sounds as shots, tone, type Place } from "@/sparatutto/suoni";
 import type { News } from "./paese";
 
 const HERE: Place = { near: 1, side: 0 };
 /** Fin dove arriva ogni suono (metri): a quella distanza è a metà. */
-export const REACH: Record<News["what"], number> = { clacson: 14, botto: 13, porta: 7, motore: 9, ali: 8, soldi: 99, lavoro: 99, tardi: 99, carta: 99, multa: 99, ahi: 10, campana: 190, fischio: 190, tutte: 99 };
+export const REACH: Record<News["what"], number> = { clacson: 14, botto: 13, porta: 7, motore: 9, ali: 8, soldi: 99, lavoro: 99, tardi: 99, carta: 99, multa: 99, ahi: 10, campana: 190, fischio: 190, tutte: 99, spesa: 99, niente: 99, sparo: 7, doppietta: 7 };
 const notes = (list: readonly number[], gap: number, long: number, loud: number) => list.forEach((f, i) => tone(f, f, long, loud, "triangle", HERE, i * gap));
 
 export const sounds: Record<News["what"], (p: Place, hard: number) => void> = {
@@ -16,10 +16,14 @@ export const sounds: Record<News["what"], (p: Place, hard: number) => void> = {
   ali(p) { for (let i = 0; i < 9; i++) burst(0.06, 0.1 * (1 - i / 12), 1500, 500, p, i * 0.075 + Math.random() * 0.02); },
   soldi() { notes([523, 659, 784], 0.08, 0.3, 0.13); burst(0.1, 0.06, 4200, 2200, HERE, 0.26); },
   lavoro() { notes([392, 523], 0.1, 0.28, 0.12); },
+  spesa() { notes([523, 440], 0.09, 0.22, 0.11); burst(0.07, 0.07, 3600, 1900, HERE, 0.05); },
+  niente() { tone(247, 233, 0.16, 0.1, "triangle", HERE); },
   tardi() { notes([330, 262], 0.18, 0.4, 0.12); },
   carta() { burst(0.08, 0.1, 2600, 900, HERE); notes([440, 554, 659], 0.07, 0.32, 0.12); },
   tutte() { notes([392, 494, 587, 784, 587, 784], 0.13, 0.5, 0.14); },
   multa() { tone(587, 587, 0.16, 0.1, "triangle", HERE); tone(587, 587, 0.24, 0.1, "triangle", HERE, 0.22); },
+  sparo: (p) => shots.shot("pistola", p),
+  doppietta: (p) => shots.shot("doppietta", p),
   ahi(p) { tone(290, 190, 0.22, 0.15, "triangle", p); burst(0.12, 0.2, 700, 180, p); },
   // Una campana non è una nota sola: i parziali non tornano, e quello basso resta.
   campana(p) { for (const [k, l, s] of [[1, 0.16, 3.2], [0.5, 0.12, 4], [1.19, 0.08, 2.1], [2, 0.05, 1.2]] as const) tone(262 * k, 261 * k, s, l, "sine", p); },

@@ -31,7 +31,7 @@ export function hudOf(w: World): Hud {
   const rows = w.fighters.map((f): Row => ({ id: f.id, name: f.name, team: f.team, kills: f.kills, deaths: f.deaths, heads: f.heads, me: f === me }));
   return {
     phase: w.phase, clock: Math.ceil(w.clock), hp: Math.ceil(me.hp), armour: Math.ceil(me.armour), fast: Math.ceil(me.fast), out: Math.ceil(me.out), weapon: me.weapon, clip: load.clip, rest: Number.isFinite(load.rest) ? load.rest : null,
-    reloading: me.reloading > 0, tired: me.rest > 0, bag: ARSENAL.filter((id) => me.bag[id]), target: !!w.target && me.out <= 0, score: [w.score(0), w.score(1)],
+    reloading: me.reloading > 0, tired: me.rest > 0, bag: ARSENAL.filter((id) => me.bag[id]), target: (!!w.target || w.onFolk) && me.out <= 0, score: [w.score(0), w.score(1)],
     rows: rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths),
   };
 }

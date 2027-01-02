@@ -36,7 +36,7 @@ const never = () => () => {}, NOBODY: readonly Person[] = [], nobody = () => NOB
 function shownOf({ paese, meeting }: Tour) {
   const { world, mine, job, purse, chance } = paese, { me } = world;
   return {
-    ...hudOf(world), rows: [], where: placeAt(me.x, me.z), car: !!mine, /** Ha sparato da poco, o ha di che scegliere: se no l'arma non si mostra. */ armed: me.fired < 4 || Object.keys(me.bag).length > 1, speed: Math.round(paese.speed * 3.6), chance: chance && { kind: chance.kind, text: chance.text },
+    ...hudOf(world), rows: [], where: placeAt(me.x, me.z), car: !!mine, /** Ha sparato da poco, o ha di che scegliere: se no l'arma non si mostra. */ armed: me.fired < 4 || Object.keys(me.bag).length > 1, speed: Math.round(paese.speed * 3.6), chance: chance && { kind: chance.kind, text: chance.text }, ware: paese.ware && `Compra ${paese.ware.name}: ${paese.ware.price} €`, poor: !!paese.ware && purse.money < paese.ware.price,
     job: job && { what: job.what, where: job.where, left: Math.ceil(job.left), far: Math.round(Math.hypot(job.to[0] - me.x, job.to[1] - me.z) / 5) * 5 },
     money: purse.money, rank: paese.rank, cards: purse.cards.length, jobs: purse.jobs, best: purse.best, up: meeting?.up ?? false,
   };
@@ -56,6 +56,7 @@ export function Giro({ tour }: { tour: Tour }) {
   const [lit, setLit] = useState(false), [failed, setFailed] = useState(false), [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
   const [going, setGoing] = useState(false), [started, setStarted] = useState(false);
   const [see, setSee] = useState<Shown>(() => shownOf(tour));
+  const [mark, setMark] = useState<{ id: number; kind: "corpo" | "testa" | "fuori" } | null>(null), hurts = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState(false), [talk, setTalk] = useState(false);
   const [caption, setCaption] = useState<{ id: number; text: string } | null>(null);
   const [audio, setAudio] = usePref("sparatutto-suoni", "on", ["on", "off"] as const), [speed, setSpeed] = usePref<Speed>("sparatutto-mira", "media", Object.keys(SPEEDS) as Speed[]);
@@ -78,6 +79,20 @@ export function Giro({ tour }: { tour: Tour }) {
     // Il lavoro preso resta scritto in alto: non serve dirlo due volte.
     if (n.text && n.what !== "lavoro") tell(n.text);
     if (n.what === "botto" && paese.mine) haptic(20 + 60 * (n.hard ?? 0));
+  };
+  /** Com'è andata con la gente: il segno sul mirino se la si prende, e un arco rosso dalla parte di chi ha preso noi. */
+  const fight = () => {
+    const { bangs, blows } = paese.defence, { me } = world, last = blows.at(-1), from = bangs.find((b) => b.hit)?.from;
+    if (last) {
+      if (audio === "on") { if (last.down) shots.kill(); else shots.hit(last.head); }
+      setMark({ id: next.current++, kind: last.down ? "fuori" : last.head ? "testa" : "corpo" });
+    }
+    if (!from || !hurts.current) return;
+    const arc = document.createElement("span");
+    arc.className = "absolute -left-24 -top-24 h-48 w-48 rounded-full border-[7px] border-transparent border-t-red-500";
+    arc.style.transform = `rotate(${me.yaw - Math.atan2(from[0] - me.x, from[2] - me.z)}rad)`;
+    hurts.current.append(arc);
+    arc.animate([{ opacity: 0.95 }, { opacity: 0 }], { duration: 900, easing: "ease-in" }).onfinish = () => arc.remove();
   };
   const react = (e: WorldEvent) => {
     const on = audio === "on", mine = "who" in e && e.who === world.mine, f = "who" in e ? world.fighters[e.who] : null;
@@ -112,6 +127,7 @@ export function Giro({ tour }: { tour: Tour }) {
     meeting?.send(events, news.some((n) => n.mine));
     events.forEach(react);
     news.forEach(hear);
+    if (started) fight();
     const { train, mine } = paese, on = audio === "on" && started;
     hums.car.set(mine ? revs(paese.speed) : 0, on && mine ? 0.05 : 0);
     hums.train.set(train ? Math.min(1, train.speed / 25) : 0, on && train && train.speed > 0.5 ? 0.16 * Math.max(...train.wagons.map((w) => place(w.x, w.z, 32).near)) : 0);
@@ -138,9 +154,11 @@ export function Giro({ tour }: { tour: Tour }) {
     if (s && touch && known === "si" && !started) { setStarted(true); setGoing(true); }
   };
   const say = (n: number) => { if (meeting) meeting.say(n); else paese.speak(0, n); setTalk(false); };
+  const buy = () => { paese.buy(); shown.current.at = 0; };
   useMouseKeys({ on: going, controls, turn, area, onPause: stop, first: (code) => {
     if (code === "KeyM") setMap(!map);
     else if (code === "KeyT") setTalk(!talk);
+    else if (code === "KeyF") buy();
     else if (code === "Escape" && (map || talk)) { setMap(false); setTalk(false); }
     else if (talk && /^Digit[1-6]$/.test(code)) say(Number(code.at(-1)) - 1);
     else return false;
@@ -160,7 +178,8 @@ export function Giro({ tour }: { tour: Tour }) {
           {lit && started && (
             <>
               {going && touch && <TouchControls controls={controls} rest={see.tired} turn={turn} car={see.car} />}
-              {see.out <= 0 && !see.car && <Sight hud={see} mark={null} />}
+              {see.out <= 0 && !see.car && <Sight hud={see} mark={mark} />}
+              <div ref={hurts} aria-hidden className="pointer-events-none absolute left-1/2 top-1/2" />
 
               <div className="pointer-events-none absolute left-[max(0.5rem,var(--sl))] top-[max(0.5rem,var(--st))] flex max-w-[calc(100cqw-8rem)] flex-col items-start gap-1.5">
                 <div className="flex items-start gap-1.5">
@@ -199,11 +218,16 @@ export function Giro({ tour }: { tour: Tour }) {
                   <p className="text-sm text-white/70">Ti rialzi tra {see.out}…</p>
                 </div>
               )}
-              {see.chance && going && !map && see.out <= 0 && (
-                <div className="pointer-events-none absolute inset-x-3 bottom-[calc(max(0.75rem,var(--sb))+13rem)] flex justify-center wide:bottom-[calc(max(0.5rem,var(--sb))+3.5rem)] wide:left-[calc(max(1.5rem,var(--sl))+7.5rem)] wide:right-[calc(max(1.25rem,var(--sr))+11.5rem)]">
-                  <button type="button" onPointerDown={(e) => { e.stopPropagation(); controls.use(); }} className="pointer-events-auto flex min-h-12 max-w-full items-center gap-2 rounded-2xl bg-gold-400 px-4 py-2 text-left text-sm font-black leading-tight text-night-950 shadow-lg active:scale-95">
+              {(see.chance || see.ware) && going && !map && see.out <= 0 && (
+                <div className="pointer-events-none absolute inset-x-3 bottom-[calc(max(0.75rem,var(--sb))+13rem)] flex flex-wrap justify-center gap-2 wide:gap-1.5 wide:bottom-[calc(max(0.5rem,var(--sb))+3.5rem)] wide:left-[calc(max(1.5rem,var(--sl))+7.5rem)] wide:right-[calc(max(1.25rem,var(--sr))+11.5rem)]">
+                  {see.chance && <button type="button" onPointerDown={(e) => { e.stopPropagation(); controls.use(); }} className="pointer-events-auto flex min-h-12 max-w-full wide:min-h-11 wide:py-1 items-center gap-2 rounded-2xl bg-gold-400 px-4 py-2 text-left text-sm font-black leading-tight text-night-950 shadow-lg active:scale-95">
                     {!touch && <kbd className="rounded-md bg-night-950 px-2 py-0.5 text-gold-400">E</kbd>}{see.chance.text}
-                  </button>
+                  </button>}
+                  {see.ware && (
+                    <button type="button" onPointerDown={(e) => { e.stopPropagation(); buy(); }} className={`pointer-events-auto flex min-h-12 max-w-full wide:min-h-11 wide:py-1 items-center gap-2 rounded-2xl bg-night-900 px-4 py-2 text-left text-sm font-black leading-tight shadow-lg ring-2 active:scale-95 ${see.poor ? "text-white/60 ring-white/25" : "text-white ring-gold-400"}`}>
+                      {!touch && <kbd className="rounded-md bg-gold-400 px-2 py-0.5 text-night-950">F</kbd>}{see.ware}
+                    </button>
+                  )}
                 </div>
               )}
               {!touch && (
@@ -265,15 +289,17 @@ export function Giro({ tour }: { tour: Tour }) {
 
 function Help({ touch }: { touch: boolean }) {
   const rows = touch
-    ? [["Pollice sinistro", "si cammina e si guida"], ["Pollice destro", "si guarda attorno"], ["Tasto giallo", "sali in macchina, prendi un lavoro, parla"], ["Mappa", "toccala per vedere tutto il paese"], ["In macchina", "clacson e freno a mano a destra"]]
-    : [["W A S D", "si cammina e si guida"], ["E", "sali in macchina, prendi un lavoro, parla"], ["Spazio", "capriola; in macchina, freno a mano"], ["Mouse", "si guarda; clic per sparare o suonare"], ["M · T", "mappa · di' qualcosa agli altri"], ["Esc", "menu"]];
+    ? [["Pollice sinistro", "si cammina e si guida"], ["Pollice destro", "si guarda attorno; il tasto rosso spara"], ["Tasto giallo", "sali in macchina, prendi un lavoro, parla"], ["Bordo giallo", "compra quello che vende il locale"], ["Mappa", "toccala per vedere tutto il paese"], ["In macchina", "clacson e freno a mano a destra"]]
+    : [["W A S D", "si cammina e si guida"], ["E", "sali in macchina, prendi un lavoro, parla"], ["F", "compra quello che vende il locale"], ["Spazio", "capriola; in macchina, freno a mano"], ["Mouse", "si guarda; clic per sparare o suonare"], ["M · T", "mappa · di' qualcosa agli altri"], ["Esc", "menu"]];
   return (
     <div className="mt-4 text-sm wide:mt-0">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">{rows.map(([k, v]) => <div key={k} className="contents"><dt className="font-bold text-gold-400">{k}</dt><dd className="text-white/75">{v}</dd></div>)}</dl>
       <ul className="mt-3 list-disc space-y-1 pl-4 text-white/65">
         <li>Davanti ai locali con la luce gialla si prendono le consegne: più fai presto, più ti danno.</li>
+        <li>I soldi si spendono lì: mangiare e curarsi ridà vita, il caffè fa correre, in ferramenta c’è il giubbotto.</li>
         <li>In paese è sparso un mazzo intero, quaranta carte: trovale tutte.</li>
-        <li>Tra di voi non ci si può fare male. Ma se metti sotto qualcuno arriva la multa.</li>
+        <li>Puoi sparare alla gente: i più scappano, ma qualcuno è armato e risponde. Sulla mappa è un punto rosso.</li>
+        <li>Se stendi o metti sotto chi non c’entra arriva la multa; se vinci un duello ci guadagni. Tra di voi non ci si può fare male.</li>
       </ul>
       <p className="mt-3 text-[10px] leading-snug text-white/35">Pianta di Camucia: © <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a> (ODbL), Overture Maps. Quote: TINITALY 1.1, INGV (CC BY 4.0), Mapterhorn. Alberi e prati ricavati dalle foto aeree Esri World Imagery.</p>
     </div>

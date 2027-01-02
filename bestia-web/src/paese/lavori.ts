@@ -25,21 +25,21 @@ export const DESKS: readonly Desk[] = SHOPS.flatMap((s) => {
 
 export interface Job { desk: Desk; what: string; cold: string; to: Flat; /** La via dove si consegna. */ where: string; /** Secondi che restano, e quanti erano. */ left: number; time: number; pay: number; /** La strada consigliata. */ way: Flat[]; }
 /** I conti di chi gioca. */
-export interface Purse { money: number; cards: number[]; jobs: number; /** Consegne buone di fila. */ row: number; best: number }
-export const EMPTY: Purse = { money: 0, cards: [], jobs: 0, row: 0, best: 0 };
+export interface Purse { money: number; /** Tutto quello che si è guadagnato: spendendo non cala, e dà il titolo. */ earned: number; cards: number[]; jobs: number; /** Consegne buone di fila. */ row: number; best: number }
+export const EMPTY: Purse = { money: 0, earned: 0, cards: [], jobs: 0, row: 0, best: 0 };
 
 const KEY = "camucia:conti";
 export function loadPurse(): Purse {
   try {
     const p = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as Partial<Purse> | null, n = (v: unknown) => (Number.isFinite(v) ? max(0, round(v as number)) : 0);
-    return { money: n(p?.money), jobs: n(p?.jobs), row: 0, best: n(p?.best), cards: Array.isArray(p?.cards) ? [...new Set(p.cards.filter((c) => Number.isInteger(c) && c >= 0 && c < CARDS.length))] : [] };
+    return { money: n(p?.money), earned: max(n(p?.earned), n(p?.money)), jobs: n(p?.jobs), row: 0, best: n(p?.best), cards: Array.isArray(p?.cards) ? [...new Set(p.cards.filter((c) => Number.isInteger(c) && c >= 0 && c < CARDS.length))] : [] };
   } catch { return { ...EMPTY, cards: [] }; }
 }
 export function savePurse(p: Purse) { try { window.localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage pieno o bloccato: si gioca lo stesso */ } }
 
 /** Il titolo che ci si è guadagnati, e quanto manca al prossimo. */
 export const RANKS = [[0, "Forestiero"], [100, "Garzone"], [300, "Fattorino"], [700, "Uno di casa"], [1500, "Pezzo grosso"], [3000, "Sindaco ombra"], [6000, "Padrone di Camucia"]] as const;
-export const rankOf = (money: number): string => RANKS.reduce((t, [n, s]) => (money >= n ? s : t), RANKS[0][1] as string);
+export const rankOf = (earned: number): string => RANKS.reduce((t, [n, s]) => (earned >= n ? s : t), RANKS[0][1] as string);
 
 /** Un lavoro da quel banco: una porta né troppo vicina né dall'altra parte del mondo. */
 export function offer(desk: Desk, random: () => number): Job {

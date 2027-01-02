@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { place } from "../arena";
 import { COVER, driven, ground, HEDGES, HOMES, PARKED, RAILS, ROADS, TREES, type Road } from "../mappe/camucia";
 import * as V from "../mappe/camucia-vero";
-import { dice, painted, type Own } from "./batch";
+import { dice, painted, pen, type Own } from "./batch";
 import { blots, crack, createDetail, paintYard, SHADE, trace, type P } from "./chinon-suolo";
 
 const { PI, hypot, max, min, floor, round, abs, sin, cos, atan2, ceil } = Math;
@@ -21,7 +21,7 @@ const NOISE = (() => { const d = dice(23), n = 64, v = Float32Array.from({ lengt
 const INK = [[164, 156, 140], [127, 132, 86], [110, 112, 68], [156, 138, 102]] as const;
 function cover([x0, z0, x1, z1]: Area, w: number, h: number) {
   const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
-  const c = canvas.getContext("2d")!, img = c.createImageData(w, h), { at, wide, high, step } = COVER, kind = (i: number, j: number) => (i < 0 || j < 0 || i >= wide || j >= high ? 1 : at[j * wide + i]);
+  const c = pen(canvas), img = c.createImageData(w, h), { at, wide, high, step } = COVER, kind = (i: number, j: number) => (i < 0 || j < 0 || i >= wide || j >= high ? 1 : at[j * wide + i]);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const px = x0 + ((x + 0.5) / w) * (x1 - x0), pz = z0 + ((y + 0.5) / h) * (z1 - z0), u = (px - COVER.x) / step - 0.5, v = (pz - COVER.z) / step - 0.5, i = floor(u), j = floor(v), a = u - i, b = v - j;
     const q = [kind(i, j), kind(i + 1, j), kind(i, j + 1), kind(i + 1, j + 1)], m = [(1 - a) * (1 - b), a * (1 - b), (1 - a) * b, a * b], soft = NOISE(px * 0.9, pz * 0.9);
@@ -194,7 +194,7 @@ export function createTownGround(own: Own) {
 
   // --- Vicino: i riquadri fitti ---
   const yard = document.createElement("canvas"); yard.width = yard.height = 1440;
-  { const c = yard.getContext("2d")!; c.setTransform(9, 0, 0, 9, 720, 720); paintYard(c, false); }
+  { const c = pen(yard); c.setTransform(9, 0, 0, 9, 720, 720); paintYard(c, false); }
   const tiles: Tile[] = [], REACH = 150, MOST = 26;
   own.push({ dispose: () => { for (const t of tiles) { t.mesh.geometry.dispose(); t.map.dispose(); } } });
   const fill = (i: number, j: number, px: number, pz: number) => {
@@ -204,7 +204,7 @@ export function createTownGround(own: Own) {
     if (!t) {
       const canvas = document.createElement("canvas"); canvas.width = canvas.height = DOTS;
       const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-      t = { mesh: add(new THREE.BufferGeometry(), dressed(map, undefined, {}, WORN)) as Tile["mesh"], map, c: canvas.getContext("2d")!, key: "", x: 0, z: 0 };
+      t = { mesh: add(new THREE.BufferGeometry(), dressed(map, undefined, {}, WORN)) as Tile["mesh"], map, c: pen(canvas), key: "", x: 0, z: 0 };
       tiles.push(t);
     }
     const k = DOTS / TILE, { c } = t;

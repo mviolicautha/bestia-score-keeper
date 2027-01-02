@@ -38,8 +38,12 @@ export interface Extra {
   /** Chi gioca è al volante: ci pensa lui a muoverlo, e qui dice di sì. */
   drive: (f: Fighter, i: Intent, dt: number) => boolean;
   step: (dt: number) => void;
-  /** A che distanza un colpo trova qualcosa che si muove. */
-  ray: (from: Vec, dir: Vec, reach: number) => number;
+  /** A che distanza un colpo trova qualcosa che si muove; `who`: è una persona. */
+  ray: (from: Vec, dir: Vec, reach: number) => { at: number; who?: number; head?: boolean };
+  /** Dove tirare se il mirino passa su una persona, o a meno di `near` radianti. */
+  aim: (from: Vec, dir: Vec, reach: number, near: number) => Vec | null;
+  /** Chi gioca ha colpito quella persona. `push`: da che parte la spinge. */
+  strike: (who: number, amount: number, head: boolean, at: Vec, push: readonly [number, number]) => void;
 }
 /** Un posto vuoto: chi lo occupava se n'è andato, o non è ancora arrivato nessuno. */
 export const NOBODY = Infinity;
@@ -85,7 +89,7 @@ export type WorldEvent =
   | { type: "sparo"; who: number; weapon: WeaponId; from: Vec; ends: { at: Vec; wall: boolean }[]; /** Come parte la granata. */ v?: Vec }
   | { type: "colpito"; who: number; by: number; amount: number; weapon: WeaponId; head: boolean; at: Vec }
   | { type: "fuori"; who: number; by: number; weapon: WeaponId; head: boolean }
-  | { type: "scoppio"; at: Vec }
+  | { type: "scoppio"; at: Vec; by: number }
   | { type: "entra"; who: number; x: number; z: number }
   | { type: "ricarica" | "vuoto" | "capriola"; who: number }
   /** Uno arrivato dopo prende il posto di uno del computer. */
@@ -101,6 +105,15 @@ const NEAR = [40, 110], LOST = 150;
 const SHAPE = [[1.62, 0.2], [1.22, 0.27], [0.88, 0.26], [0.45, 0.2]] as const;
 const ROLLED = [[0.62, 0.2], [0.5, 0.42]] as const;
 const { sin, cos, hypot, max, min, exp } = Math;
+/** Dove un colpo trova un corpo con i piedi lì. `low`: raggomitolato; `size`: statura; `sunk`: di quanto è più basso, da seduto. */
+export function struck(from: Vec, dir: Vec, [x, feet, z]: Vec, low = false, size = 1, sunk = 0): { at: number; head: boolean } | null {
+  let at = Infinity, head = false;
+  (low ? ROLLED : SHAPE).forEach(([y, r], i) => {
+    const t = touch(from, dir, [x, feet + max(r, y * size - sunk), z], r);
+    if (t < at) { at = t; head = i === 0; }
+  });
+  return at < Infinity ? { at, head } : null;
+}
 
 /** Entrando si guarda dove c'è più piazza davanti. */
 function facing({ cast, floor, inside }: Arena, x: number, z: number): number {
@@ -201,11 +214,14 @@ export class World {
   }
   /** Su chi è puntato il mirino di chi gioca. */
   target: Fighter | null = null;
+  /** Il mirino è su una persona del paese. */
+  onFolk = false;
   /** Il punto sotto il mirino: la mira si aggancia un filo a chi ci passa vicino. */
   private sight(f: Fighter): Vec {
     const { pivot, dir } = this.eye(f), reach = WEAPONS[f.weapon].reach;
     let long = this.arena.cast(pivot, dir, reach), best = this.assist, pull: Vec | null = null;
     this.target = null;
+    this.onFolk = false;
     for (const o of this.fighters) {
       if (!this.foes(f, o) || o.out > 0) continue;
       const t = this.meets(o, pivot, dir);
@@ -217,16 +233,11 @@ export class World {
         const c = this.chest(o), v: Vec = [c[0] - pivot[0], c[1] - pivot[1], c[2] - pivot[2]], d = hypot(...v), off = Math.acos(clamp((v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / d, -1, 1)) - 0.28 / d;
         if (off < best && d < reach && this.arena.clear(pivot, c)) { best = off; pull = c; this.target = o; }
       }
+    if (!this.target && this.extra && f === this.me) { pull = this.extra.aim(pivot, dir, long, best); this.onFolk = !!pull; }
     return pull ?? [pivot[0] + dir[0] * long, pivot[1] + dir[1] * long, pivot[2] + dir[2] * long];
   }
   private meets(o: Fighter, from: Vec, dir: Vec): { at: number; head: boolean } | null {
-    let at = Infinity, head = false;
-    const feet = this.arena.floor(o.x, o.z);
-    (o.rolling > 0 ? ROLLED : SHAPE).forEach(([y, r], i) => {
-      const t = touch(from, dir, [o.x, feet + y, o.z], r);
-      if (t < at) { at = t; head = i === 0; }
-    });
-    return at < Infinity ? { at, head } : null;
+    return struck(from, dir, [o.x, this.arena.floor(o.x, o.z), o.z], o.rolling > 0);
   }
 
   step(dt: number, mine: Intent) {
@@ -424,12 +435,13 @@ export class World {
       this.events.push({ type: "sparo", who: f.id, weapon: f.weapon, from, ends: [], v });
       return;
     }
-    const ends: { at: Vec; wall: boolean }[] = [], hurt = new Map<Fighter, { amount: number; head: boolean; at: Vec }>();
+    const ends: { at: Vec; wall: boolean }[] = [], hurt = new Map<Fighter | number, { amount: number; head: boolean; at: Vec }>();
     const yaw = Math.atan2(dir[0], dir[2]), pitch = Math.asin(clamp(dir[1], -1, 1));
     for (let n = 0; n < pellets; n++) {
       const turn = this.random() * Math.PI * 2, wide = Math.sqrt(this.random()) * w.spread, d = aimOf(yaw + cos(turn) * wide, pitch + sin(turn) * wide);
-      let long = this.arena.cast(from, d, w.reach), hit: { o: Fighter; head: boolean } | null = null;
-      if (this.extra) long = min(long, this.extra.ray(from, d, long));
+      let long = this.arena.cast(from, d, w.reach), hit: { o: Fighter | number; head: boolean } | null = null;
+      const met = this.extra?.ray(from, d, long);
+      if (met && met.at < long) { long = met.at; if (met.who !== undefined) hit = { o: met.who, head: !!met.head }; }
       const wall = long < w.reach;
       for (const o of this.fighters) {
         if (!this.foes(f, o) || o.out > 0) continue;
@@ -448,7 +460,7 @@ export class World {
     }
     this.events.push({ type: "sparo", who: f.id, weapon: f.weapon, from, ends });
     if (hurt.size) f.hits++;
-    for (const [o, h] of hurt) this.harm(o, f, h.amount, f.weapon, h.head, h.at);
+    for (const [o, h] of hurt) if (typeof o === "number") this.extra?.strike(o, h.amount, h.head, h.at, [sin(f.yaw), cos(f.yaw)]); else this.harm(o, f, h.amount, f.weapon, h.head, h.at);
   }
 
   private lob(by: number, [x, y, z]: Vec, [vx, vy, vz]: Vec) { this.shells.push({ id: this.shellId++, by, x, y, z, vx, vy, vz, age: 0 }); }
@@ -464,6 +476,8 @@ export class World {
         const t = this.meets(o, from, dir);
         if (t && t.at < go) { go = t.at; stop = true; }
       }
+      const met = this.extra?.ray(from, dir, go);
+      if (met && met.at < go) { go = met.at; stop = true; }
       const k = stop ? max(0, go - 0.05) : go;
       s.x += dir[0] * k; s.y += dir[1] * k; s.z += dir[2] * k;
       if (stop) this.blow(by, [s.x, max(0.05, s.y), s.z]);
@@ -473,7 +487,7 @@ export class World {
   }
   private blow(by: Fighter, at: Vec) {
     const w = WEAPONS.bombarda, wide = w.blast!;
-    this.events.push({ type: "scoppio", at });
+    this.events.push({ type: "scoppio", at, by: by.id });
     // La granata la vedono volare tutti, ma i danni li fa solo l'arbitro.
     if (!this.boss) return;
     let any = false;

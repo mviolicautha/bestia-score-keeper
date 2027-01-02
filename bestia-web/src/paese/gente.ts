@@ -1,6 +1,6 @@
 /**
  * I paesani: chi passeggia sui marciapiedi, chi sta a chiacchiera davanti ai bar, chi è seduto in panchina. Scappano dagli spari,
- * si buttano di lato se arriva una macchina e, se li si prende, si rialzano e brontolano. Nessuno si fa male davvero.
+ * si buttano di lato se arriva una macchina e, se li si prende, si rialzano e brontolano. Chi risponde agli spari: difesa.ts.
  */
 import { clamp, turnOf, type Flat } from "@/sparatutto/arena";
 import { CAMUCIA, SHOPS } from "@/sparatutto/mappe/camucia";
@@ -12,7 +12,7 @@ import { unseen, type Eye } from "./traffico";
 const { sin, cos, hypot, atan2, max, min, floor, PI, exp } = Math;
 
 export type Type = "uomo" | "donna" | "nonno" | "nonna" | "bimbo";
-export type Mood = "va" | "sta" | "siede" | "scappa" | "tuffo" | "steso";
+export type Mood = "va" | "sta" | "siede" | "scappa" | "tuffo" | "steso" | "mira";
 export interface Walker {
   id: number; type: Type; /** Da qui vengono pelle, capelli e vestiti. */ look: number; /** Statura. */ size: number;
   x: number; z: number; yaw: number; vx: number; vz: number; pace: number;
@@ -21,6 +21,10 @@ export interface Walker {
   /** Dove sta di solito chi non passeggia. */ post: Post | null;
   says: string; /** Secondi che resta la nuvoletta. */ saying: number;
   /** Secondi senza muoversi, e prima di poter brontolare ancora. */ stuck: number; sore: number;
+  /** Quanto regge ancora, e l'arma che ha con sé: quasi nessuno. */
+  hp: number; gun: "pistola" | "doppietta" | null;
+  /** Mentre risponde: secondi al prossimo colpo e dall'ultimo, da che lato gira, se vede chi gli spara e tra quanto riguarda. */
+  wait: number; fired: number; side: number; sees: boolean; peek: number;
 }
 /** Un posto dove c'è sempre qualcuno. */
 export interface Post { x: number; z: number; yaw: number; sits: boolean; old: boolean }
@@ -31,12 +35,17 @@ export const LINES = {
   botta: ["Ma guarda dove vai!", "Ahio! La schiena!", "La patente l'hai vinta a bestia?", "Te denuncio!", "Ma sei scemo?", "Le uova! Avevo le uova!"],
   tuffo: ["Ohi ohi ohi!", "Piano!", "Madonnina!", "C'è gente!"],
   spari: ["Sparano!", "Via, via!", "Mamma mia!", "Chiamate i vigili!"],
+  colpo: ["Ahio!", "Ma sei matto?!", "Aiuto!", "M'hai preso!", "Oh mamma, che botta!"],
+  difesa: ["Ora tocca a me!", "Qui non si spara!", "Giù quell'arma!", "Ho fatto il militare, io!", "Hai sbagliato paese!"],
+  vinto: ["E statte bono!", "Così impari!", "E non ti rialzare!"],
   ladro: ["La mi' macchina!", "Al ladro!", "Oh! Dove vai?!", "Riportamela col pieno!"],
 } as const;
 export type Topic = keyof typeof LINES;
 
 /** Quanti ce n'è attorno a chi gioca. */
 export const PEOPLE = 34;
+/** Quanto regge uno qualunque, e chi è armato. */
+const SOFT = 50, TOUGH = 85;
 const NEAR = 85, GONE = 125;
 const SIDE: readonly Lane[] = EDGES.flatMap((e) => [footLane(e, true), footLane(e, false)].filter((l) => l !== null));
 /** Sul viale e nelle strade del centro passa più gente che in periferia. */
@@ -71,7 +80,9 @@ export class People {
   private make(x: number, z: number, yaw: number, o: Partial<Walker>, old = false): Walker {
     // In panchina solo i nonni: seduta, alla nonna la gonna non segue le ginocchia.
     const k = this.random(), type: Type = old ? (k < 0.72 || o.mood === "siede" ? "nonno" : "nonna") : k < 0.36 ? "uomo" : k < 0.72 ? "donna" : k < 0.82 ? "nonno" : k < 0.9 ? "nonna" : "bimbo", slow = type === "nonno" || type === "nonna";
-    const w: Walker = { id: this.made++, type, look: floor(this.random() * 1e6), size: type === "bimbo" ? 0.68 + this.random() * 0.1 : (slow || type === "donna" ? 0.93 : 1) * (0.95 + this.random() * 0.1), x, z, yaw, vx: 0, vz: 0, pace: (slow ? 0.75 : type === "bimbo" ? 1.5 : 1.15) + this.random() * 0.35, mood: "va", left: 0, lane: null, at: 0, post: null, says: "", saying: 0, stuck: 0, sore: 0, ...o };
+    const w: Walker = { id: this.made++, type, look: floor(this.random() * 1e6), size: type === "bimbo" ? 0.68 + this.random() * 0.1 : (slow || type === "donna" ? 0.93 : 1) * (0.95 + this.random() * 0.1), x, z, yaw, vx: 0, vz: 0, pace: (slow ? 0.75 : type === "bimbo" ? 1.5 : 1.15) + this.random() * 0.35, mood: "va", left: 0, lane: null, at: 0, post: null, says: "", saying: 0, stuck: 0, sore: 0, hp: SOFT, gun: null, wait: 0, fired: 9, side: 1, sees: false, peek: 0, ...o };
+    // Due su cinque, mai un bambino. I nonni tengono la doppietta da caccia.
+    if (type !== "bimbo" && floor(w.look / 11) % 5 < 2) { w.gun = type === "nonno" ? "doppietta" : "pistola"; w.hp = TOUGH; }
     this.list.push(w);
     return w;
   }
@@ -106,12 +117,16 @@ export class People {
     if (w.mood === "va") { w.mood = "sta"; w.left = 4; }
     if (w.mood === "sta") w.yaw = atan2(x - w.x, z - w.z);
   }
+  /** Chi era fermo al suo posto lo lascia. */
+  rouse(w: Walker) { if (w.post) { this.free.add(w.post); w.post = null; } w.lane = null; }
   /** Uno sparo o uno scoppio: chi sente corre via. */
   scare(x: number, z: number, reach: number) {
     let shouts = 0;
     for (const w of this.list) {
       const d = hypot(w.x - x, w.z - z);
-      if (d > reach || w.mood === "steso" || w.mood === "tuffo") continue;
+      if (d > reach || w.mood === "steso" || w.mood === "tuffo" || w.mood === "mira") continue;
+      // Chi sta già correndo via da un colpo preso continua per la sua strada.
+      if (w.mood === "scappa" && w.left > 4) continue;
       if (w.mood !== "scappa" && shouts < 2 && this.random() < 0.35) { shouts++; this.say(w, "spari"); }
       w.mood = "scappa";
       w.left = 4 + this.random() * 3;
@@ -158,7 +173,12 @@ export class People {
     if (w.mood === "steso" || w.mood === "tuffo") {
       const k = exp(-(w.mood === "steso" ? 2.6 : 2.2) * dt);
       w.vx *= k; w.vz *= k;
-      if (w.left <= 0) { w.mood = "va"; w.lane = null; w.post = w.post && (this.free.add(w.post), null); }
+      if (w.left <= 0) {
+        this.rouse(w);
+        w.mood = "va";
+        // Chi era andato giù per i colpi si rialza e se la dà a gambe.
+        if (w.hp <= 0) { w.hp = w.gun ? TOUGH : SOFT; w.mood = "scappa"; w.left = 5; }
+      }
     } else if (w.mood === "siede") { w.vx = w.vz = 0; return; }
     else if (w.mood === "sta") {
       w.vx = w.vz = 0;
@@ -168,7 +188,8 @@ export class People {
       if (w.post) { this.free.add(w.post); w.post = null; }
       w.vx = sin(w.yaw) * 4.3; w.vz = cos(w.yaw) * 4.3;
       if (w.left <= 0) { w.mood = "va"; w.lane = null; }
-    } else this.stroll(w, dt, people);
+    } else if (w.mood === "mira") { if (w.left <= 0) { w.mood = "va"; w.lane = null; } }
+    else this.stroll(w, dt, people);
     const x = w.x, z = w.z;
     w.x += w.vx * dt; w.z += w.vz * dt;
     if (CAMUCIA.push(w, 0.3) && w.mood === "scappa") w.yaw += (w.id % 2 ? 1 : -1) * dt * 5;
