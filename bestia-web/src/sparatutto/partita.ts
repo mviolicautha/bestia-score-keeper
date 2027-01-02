@@ -33,6 +33,12 @@ export const REGULARS: readonly Person[] = [
   { name: "Teresa", character: { outfit: "outfit_67", hair: "hair_spettinati" } },
 ];
 
+/** Nel giro libero per Camucia: quanta gente si incontra. */
+export const CROWDS = { nessuno: { label: "Nessuno", about: "Sei da solo: si passeggia e si raccoglie", n: 0 }, qualcuno: { label: "Qualcuno", about: "Tre del bar che girano armati", n: 3 }, tanti: { label: "Tanti", about: "In sette, tutti contro tutti", n: 7 } } as const;
+export type Crowd = keyof typeof CROWDS;
+/** Chi scende in strada: il primo sei tu. */
+export const walkers = (me: Person, crowd: Crowd): Person[] => [me, ...REGULARS.filter((r) => !sameName(r.name, me.name)).slice(0, CROWDS[crowd].n)];
+
 export const sameName = (a: string, b: string | null | undefined) => a.trim().toLocaleLowerCase("it") === b?.trim().toLocaleLowerCase("it");
 
 /** Chi scende in campo, con le squadre pari: chi non ne ha una va dove c'è posto, poi arrivano quelli del bar. */

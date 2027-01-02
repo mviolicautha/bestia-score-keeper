@@ -10,6 +10,9 @@ import { clamp, touch, type Arena, type Vec } from "./arena";
 import { ARSENAL, HEADSHOT, LOB, WEAPONS, type WeaponId } from "./armi";
 import { Brain, type Skill } from "./computer";
 import { MAPS, type MapId } from "./mappe";
+import { COFFEE, healOf, isGun, STUFF, type Goods } from "./roba";
+
+export type { Goods } from "./roba";
 
 export type Mode = "squadre" | "tutti";
 export const TEAMS = [{ name: "Spade", color: "#4f9dff" }, { name: "Coppe", color: "#ff5f57" }] as const;
@@ -25,6 +28,8 @@ export interface Setup {
   skill: Skill;
   /** In che piazza; se non si dice, quella di Cortona. */
   map?: MapId;
+  /** Giro libero: niente punti né tempo, si va per il paese e gli altri stanno sempre nei paraggi di chi gioca. */
+  roam?: true;
 }
 
 /** Quello che uno vuole fare adesso. */
@@ -50,6 +55,8 @@ export interface Fighter {
   rolling: number; rollX: number; rollZ: number; rest: number;
   /** Secondi dall'ultimo colpo sparato e dall'ultimo preso. */
   fired: number; hurt: number;
+  /** Quanto para ancora il giubbotto, secondi che restano del caffè, e da quanto corre dritto. */
+  armour: number; fast: number; run: number;
   kills: number; deaths: number; heads: number; shots: number; hits: number; streak: number; best: number;
   brain: Brain | null;
   /** Si muove su un altro telefono: qui si vede soltanto. */
@@ -57,7 +64,6 @@ export interface Fighter {
 }
 /** Un colpo andato a segno, detto all'arbitro da chi ha sparato. */
 export interface Claim { to: number; amount: number; weapon: WeaponId; head: boolean; at: Vec }
-export type Goods = Exclude<WeaponId, "pistola"> | "panino";
 export interface Pad { what: Goods; x: number; z: number; /** Secondi prima che torni. */ back: number }
 export interface Shell { id: number; by: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number }
 
@@ -74,11 +80,12 @@ export type WorldEvent =
   | { type: "via" | "fine" };
 
 export const HP = 100, RESPAWN = 3, SAFE = 2, ROLL = 0.5, ROLL_REST = 1.6, COUNTDOWN = 3;
-const RUN = 4.9, BODY = 0.34, HEAL = 50, GUN_UP = 1.38;
+const RUN = 4.9, BODY = 0.34, GUN_UP = 1.38, ARMOUR = 100;
+/** Nel giro libero: quanto lontano da chi gioca stanno gli altri, e oltre quanto si riportano vicino. */
+const NEAR = [40, 110], LOST = 150;
 /** Dove si colpisce una persona: altezza e raggio; la prima è la testa. */
 const SHAPE = [[1.62, 0.2], [1.22, 0.27], [0.88, 0.26], [0.45, 0.2]] as const;
 const ROLLED = [[0.62, 0.2], [0.5, 0.42]] as const;
-const BACK: Record<Goods, number> = { mitra: 14, doppietta: 14, bombarda: 24, panino: 16 };
 const { sin, cos, hypot, max, min, exp } = Math;
 
 /** Entrando si guarda dove c'è più piazza davanti. */
@@ -108,22 +115,25 @@ export class World {
   /** Quanto la mira di chi gioca si aggancia da sola (radianti): di più con il dito. */
   assist = 0.012;
   private shellId = 0;
+  private look = 1;
 
   /** I propri colpi a segno, da dire all'arbitro. */
   claims: Claim[] = [];
 
-  constructor(readonly setup: Setup, readonly random: () => number = Math.random, readonly mine = 0, public boss = true) {
-    this.arena = MAPS[setup.map ?? "repubblica"].arena;
+  constructor(readonly setup: Setup, readonly random: () => number = Math.random, readonly mine = 0, public boss = true, /** Un campo che non sta tra le piazze. */ arena?: Arena) {
+    this.arena = arena ?? MAPS[setup.map ?? "repubblica"].arena;
+    if (setup.roam) this.clock = 0;
     const { bases, pads, spawns } = this.arena, placed = [0, 0];
-    this.pads = pads.map(([what, x, z]) => ({ what, x, z, back: what === "bombarda" ? 10 : 0 }));
+    this.pads = pads.map(([what, x, z]) => ({ what, x, z, back: what === "bombarda" && !setup.roam ? 10 : 0 }));
     this.fighters = setup.fighters.map(({ name, team, human }, id) => {
       const [x, z] = setup.mode === "squadre" ? bases[team][placed[team]++ % 4] : spawns[id % spawns.length];
       return {
         id, name, team, x, z, vx: 0, vz: 0, yaw: facing(this.arena, x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
-        reloading: 0, wait: 0, rolling: 0, rollX: 0, rollZ: 0, rest: 0, fired: 9, hurt: 99, kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, streak: 0, best: 0,
+        reloading: 0, wait: 0, rolling: 0, rollX: 0, rollZ: 0, rest: 0, fired: 9, hurt: 99, armour: 0, fast: 0, run: 0, kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, streak: 0, best: 0,
         brain: !boss || human || id === mine ? null : new Brain(this.arena.paths(), setup.skill, random), far: id !== mine && (!boss || !!human),
       };
     });
+    if (setup.roam) for (const f of this.fighters) if (f.id !== mine) { const [x, z] = this.around(f); Object.assign(f, { x, z, yaw: facing(this.arena, x, z) }); }
   }
   /** La testa o il petto di uno, per mirare. */
   chest(f: Fighter, y = 1.15): Vec { return [f.x, this.arena.floor(f.x, f.z) + (f.rolling > 0 ? 0.5 : y), f.z]; }
@@ -240,12 +250,13 @@ export class World {
       if (!b.far) this.arena.push(b, BODY);
     }));
     this.fly(dt);
+    if (this.setup.roam && (this.look -= dt) <= 0) { this.look = 1; this.gather(); }
     for (const p of this.pads) {
       p.back = max(0, p.back - dt);
       if (p.back > 0 || !this.boss) continue;
       const f = on.find((o) => o.out <= 0 && hypot(o.x - p.x, o.z - p.z) < 0.9 && this.grab(o, p.what));
       if (!f) continue;
-      p.back = BACK[p.what];
+      p.back = STUFF[p.what].back;
       this.events.push({ type: "preso", who: f.id, what: p.what });
     }
     this.sight(this.me);
@@ -273,9 +284,22 @@ export class World {
 
   /** Raccoglie: dice di no se non gli serve. */
   grab(f: Fighter, what: Goods): boolean {
-    if (what === "panino") {
-      if (f.hp >= HP) return false;
-      f.hp = min(HP, f.hp + HEAL);
+    if (what === "giubbotto") {
+      if (f.armour >= ARMOUR) return false;
+      f.armour = ARMOUR;
+      return true;
+    }
+    if (what === "colpi") {
+      let any = false;
+      for (const id of ARSENAL) { const b = f.bag[id], { most, start } = WEAPONS[id]; if (b && b.rest < most) { b.rest = min(most, b.rest + start); any = true; } }
+      return any;
+    }
+    if (!isGun(what)) {
+      // Il caffè si prende anche da sani: fa andare più forte.
+      const awake = what === "caffe" && f.fast < COFFEE / 2;
+      if (f.hp >= HP && !awake) return false;
+      if (awake) f.fast = COFFEE;
+      f.hp = min(HP, f.hp + healOf(what));
       return true;
     }
     const w = WEAPONS[what], has = f.bag[what];
@@ -299,6 +323,7 @@ export class World {
     f.fired += dt;
     f.hurt += dt;
     f.safe = max(0, f.safe - dt);
+    f.fast = max(0, f.fast - dt);
     // Chi non viene colpito per un po' si riprende.
     if (f.hurt > 6) f.hp = min(HP, f.hp + 9 * dt);
   }
@@ -326,7 +351,9 @@ export class World {
       f.vx = f.rollX * 7.6;
       f.vz = f.rollZ * 7.6;
     } else {
-      const fast = RUN * (f.fired < 0.3 ? 0.8 : 1) * (a < -0.3 ? 0.85 : 1), ease = 1 - exp(-dt * 12);
+      // In giro per il paese, chi va dritto senza sparare dopo un po' si mette a correre.
+      f.run = this.setup.roam && a > 0.75 && f.fired > 0.6 && hypot(f.vx, f.vz) > 2.5 ? f.run + dt : 0;
+      const fast = RUN * (f.fired < 0.3 ? 0.8 : 1) * (a < -0.3 ? 0.85 : 1) * (f.fast > 0 ? 1.25 : 1) * (1 + 0.45 * clamp(f.run - 0.7, 0, 1)), ease = 1 - exp(-dt * 12);
       f.vx += (wx * fast - f.vx) * ease;
       f.vz += (wz * fast - f.vz) * ease;
     }
@@ -448,7 +475,10 @@ export class World {
     this.events.push({ type: "colpito", who: o.id, by: by.id, amount, weapon, head, at });
     // Chi ha sparato lo vede subito; quanto fa male lo decide l'arbitro.
     if (!this.boss) { this.claims.push({ to: o.id, amount, weapon, head, at }); return; }
-    o.hp -= amount;
+    // Il giubbotto si prende più di metà del colpo, finché regge.
+    const held = min(o.armour, amount * 0.6);
+    o.armour -= held;
+    o.hp -= amount - held;
     o.brain?.feel(by);
     if (o.hp <= 0) this.fall(o, by, weapon, head);
   }
@@ -469,6 +499,7 @@ export class World {
 
   /** Rientra dove gli avversari sono più lontani, meglio se non lo vedono. */
   private enter(f: Fighter) {
+    if (this.setup.roam) return this.place(f, ...this.around(f));
     const foes = this.fighters.filter((o) => o.out <= 0 && this.foes(f, o));
     let best = -Infinity, at = this.arena.spawns[0];
     for (const s of this.arena.spawns) {
@@ -479,10 +510,30 @@ export class World {
     }
     this.place(f, at[0], at[1]);
   }
+  /** Nel giro libero si entra a due passi da dove sta chi gioca, girato l'angolo; lui riparte vicino a dove è caduto. */
+  private around(f: Fighter): readonly [number, number] {
+    const { me } = this, mine = f === me, [from, to] = mine ? [15, 70] : NEAR;
+    let best = -Infinity, at: readonly [number, number] = this.arena.spawns[0];
+    for (const s of this.arena.spawns) {
+      const d = hypot(s[0] - me.x, s[1] - me.z), off = max(0, from - d, d - to), worth = -off * 3 + this.random() * 30;
+      // Si guarda se c'è qualcuno solo per i posti che possono vincere: i conti costano.
+      if (worth <= best) continue;
+      const spot: Vec = [s[0], this.arena.floor(...s) + 1.2, s[1]], seen = this.fighters.some((o) => o !== f && o.out <= 0 && (hypot(o.x - s[0], o.z - s[1]) < 4 || ((mine || o === me) && hypot(o.x - s[0], o.z - s[1]) < 90 && this.arena.clear(this.chest(o, 1.5), spot))));
+      const value = worth - (seen ? 60 : 0);
+      if (value > best) { best = value; at = s; }
+    }
+    return at;
+  }
+  /** Chi è rimasto indietro si riporta vicino a chi gioca, quando lui non lo vede. */
+  private gather() {
+    const { me } = this, eye = this.chest(me, 1.6);
+    for (const f of this.fighters) if (f !== me && f.out <= 0 && hypot(f.x - me.x, f.z - me.z) > LOST && !this.arena.clear(eye, this.chest(f))) return this.place(f, ...this.around(f));
+  }
   private place(f: Fighter, x: number, z: number) {
     Object.assign(f, {
-      x, z, vx: 0, vz: 0, yaw: facing(this.arena, x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
-      weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
+      x, z, vx: 0, vz: 0, yaw: facing(this.arena, x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0, armour: 0, fast: 0, run: 0,
+      // Nel giro libero chi gioca si tiene le armi che ha trovato.
+      ...(this.setup.roam && f === this.me ? {} : { weapon: "pistola" as const, bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } } }),
     } satisfies Partial<Fighter>);
     f.brain?.reset();
     this.events.push({ type: "entra", who: f.id, x, z });
@@ -510,8 +561,8 @@ export class World {
     } else if (e.type === "entra") return this.place(f!, e.x, e.z);
     else if (e.type === "preso") {
       const pad = this.pads.filter((p) => p.what === e.what).sort((a, b) => hypot(a.x - f!.x, a.z - f!.z) - hypot(b.x - f!.x, b.z - f!.z))[0];
-      pad.back = BACK[e.what];
-      if (e.who === this.mine || e.what === "panino") this.grab(f!, e.what);
+      pad.back = STUFF[e.what].back;
+      if (e.who === this.mine || healOf(e.what)) this.grab(f!, e.what);
     } else if (e.type === "cambio") f!.name = e.name;
     else if (e.type === "via") { if (this.phase === "via") this.begin(); return; }
     else if (e.type === "fine") { if (this.phase !== "fine") this.finish(); return; }

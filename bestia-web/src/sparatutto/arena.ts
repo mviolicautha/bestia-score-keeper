@@ -3,12 +3,14 @@
  * piazza sta in mappe/; qui la sua pianta diventa qualcosa su cui si cammina e si spara. Metri: x verso est, z verso sud,
  * y in alto. Niente disegno qui: la scena legge le stesse misure.
  */
-import type { Goods } from "./mondo";
+import type { Goods } from "./roba";
 
 export type Vec = readonly [number, number, number];
 export type Flat = readonly [number, number];
 /** Un ingombro: scatola (`hx`, `hz` mezze misure, girata di `turn` attorno a y) o cilindro (`r`), da `y0` a `y1` sopra dove poggia (`base`). `what` dice alla scena cosa disegnare, `look` quale tra quelli uguali. */
 export type Solid<W extends string = string> = { what: W; look?: number; x: number; z: number; base: number; y0: number; y1: number } & ({ shape: "box"; hx: number; hz: number; turn: number } | { shape: "round"; r: number });
+/** Una casa a pianta libera, che non si attraversa: gli spigoli in giro (area negativa, con z verso il basso della pagina) e fin dove arriva. */
+export interface House { at: readonly Flat[]; top: number }
 /** La pianta di una piazza. */
 export interface Plan {
   /** Il giro, spigolo per spigolo. `h`: quanto è alta la facciata che parte da lì; 0 ferma le persone ma non i colpi. */
@@ -16,6 +18,9 @@ export interface Plan {
   /** Facciate oltre il giro, dove si fermano i colpi: da un punto a un altro, e quanto sono alte. */
   behind?: readonly (readonly [number, number, number, number, number])[];
   solids: readonly Solid[];
+  houses?: readonly House[];
+  /** Il campo è un paese: chi cerca la strada guarda solo attorno a sé. */
+  wide?: boolean;
   /** Dove si entra in campo, e dove partono le due squadre. */
   spawns: readonly Flat[];
   bases: readonly (readonly Flat[])[];
@@ -85,8 +90,63 @@ export function touch([ox, oy, oz]: Vec, [dx, dy, dz]: Vec, [cx, cy, cz]: Vec, r
 }
 interface Spot { x: number; z: number }
 
+/** Le cose divise in caselle: così in un paese intero si guarda solo quello che sta vicino. */
+class Shelves<T> {
+  private readonly cells = new Map<number, { n: number; it: T }[]>();
+  private readonly seen: Uint32Array;
+  private turn = 0;
+  private static readonly SIZE = 12;
+  constructor(list: readonly T[], box: (it: T) => readonly [number, number, number, number]) {
+    const { SIZE } = Shelves;
+    this.seen = new Uint32Array(list.length);
+    list.forEach((it, n) => {
+      const [x0, z0, x1, z1] = box(it);
+      for (let j = Math.floor(z0 / SIZE); j <= Math.floor(z1 / SIZE); j++) for (let i = Math.floor(x0 / SIZE); i <= Math.floor(x1 / SIZE); i++) {
+        const k = Shelves.key(i, j), cell = this.cells.get(k);
+        if (cell) cell.push({ n, it }); else this.cells.set(k, [{ n, it }]);
+      }
+    });
+  }
+  private static key(i: number, j: number) { return (i + 4096) * 8192 + j + 4096; }
+  at(x: number, z: number) { return this.cells.get(Shelves.key(Math.floor(x / Shelves.SIZE), Math.floor(z / Shelves.SIZE))) ?? []; }
+  /** Il primo incontro lungo un raggio: `hit` dice a che distanza, Infinity se lo manca. */
+  ray(x: number, z: number, dx: number, dz: number, reach: number, hit: (it: T) => number): number {
+    const { SIZE } = Shelves, sx = dx < 0 ? -1 : 1, sz = dz < 0 ? -1 : 1, ax = abs(dx) < 1e-9 ? Infinity : SIZE / abs(dx), az = abs(dz) < 1e-9 ? Infinity : SIZE / abs(dz);
+    let i = Math.floor(x / SIZE), j = Math.floor(z / SIZE), tx = ax === Infinity ? Infinity : ((dx < 0 ? i : i + 1) * SIZE - x) / dx, tz = az === Infinity ? Infinity : ((dz < 0 ? j : j + 1) * SIZE - z) / dz, best = reach;
+    const turn = ++this.turn;
+    for (;;) {
+      for (const { n, it } of this.cells.get(Shelves.key(i, j)) ?? []) { if (this.seen[n] === turn) continue; this.seen[n] = turn; best = min(best, hit(it)); }
+      const t = min(tx, tz);
+      if (t >= best) return best;
+      if (tx < tz) { i += sx; tx += ax; } else { j += sz; tz += az; }
+    }
+  }
+}
+/** Di quanto si allarga ogni cosa nelle caselle: basta per chi ci sbatte contro. */
+const MARGIN = 1;
+/** Una casa si vede solo da fuori: dove il raggio entra da un lato, o dall'alto sul tetto. */
+function house({ at, top }: House, [ox, oy, oz]: Vec, [dx, dy, dz]: Vec): number {
+  let best = Infinity;
+  for (let i = 0, n = at.length; i < n; i++) {
+    const [ax, az] = at[i], [bx, bz] = at[(i + 1) % n], ex = bx - ax, ez = bz - az, k = dx * ez - dz * ex;
+    // `k` dice da che parte si arriva: si entra solo andando verso dentro.
+    if (k < 1e-9) continue;
+    const x = ax - ox, z = az - oz, t = (x * ez - z * ex) / k, u = (x * dz - z * dx) / k;
+    if (t >= 0 && u >= -1e-6 && u <= 1 + 1e-6 && oy + dy * t <= top) best = min(best, t);
+  }
+  if (dy < 0 && oy > top) { const t = (top - oy) / dy; if (t < best && within(at, ox + dx * t, oz + dz * t)) best = t; }
+  return best;
+}
+function within(at: readonly Flat[], x: number, z: number): boolean {
+  let odd = false;
+  for (let i = 0, n = at.length; i < n; i++) { const [ax, az] = at[i], [bx, bz] = at[(i + 1) % n]; if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) odd = !odd; }
+  return odd;
+}
+
 export type Arena = ReturnType<typeof createArena>;
-export function createArena({ ring, behind = [], solids, spawns, bases, pads, ground, floor = ground, peak, edge }: Plan) {
+export function createArena({ ring, behind = [], solids, houses = [], wide = false, spawns, bases, pads, ground, floor = ground, peak, edge }: Plan) {
+  const things = new Shelves(solids, (s) => { const w = (s.shape === "box" ? hypot(s.hx, s.hz) : s.r) + MARGIN; return [s.x - w, s.z - w, s.x + w, s.z + w]; });
+  const homes = new Shelves(houses, ({ at }) => { const xs = at.map((p) => p[0]), zs = at.map((p) => p[1]); return [min(...xs) - MARGIN, min(...zs) - MARGIN, max(...xs) + MARGIN, max(...zs) + MARGIN]; });
   /** Dove il raggio trova la facciata tra due spigoli. */
   const side = (x: number, z: number, a: number, b: number, h: number) => ({ x, z, h: h && h + ground((x + a) / 2, (z + b) / 2), ex: a - x, ez: b - z, long: hypot(a - x, b - z) });
   const WALLS = ring.map(({ at, h }, i) => side(...at, ...ring[(i + 1) % ring.length].at, h)), SHOT = [...WALLS, ...behind.map((w) => side(...w))];
@@ -114,8 +174,8 @@ export function createArena({ ring, behind = [], solids, spawns, bases, pads, gr
     return reach;
   }
   const solid = (from: Vec, dir: Vec, reach: number) => {
-    let best = reach;
-    for (const s of solids) best = min(best, enter(s, from, dir));
+    let best = things.ray(from[0], from[2], dir[0], dir[2], reach, (s) => enter(s, from, dir));
+    if (houses.length) best = homes.ray(from[0], from[2], dir[0], dir[2], best, (h) => house(h, from, dir));
     for (const w of SHOT) best = min(best, wall(w, from, dir));
     return best;
   };
@@ -150,7 +210,21 @@ export function createArena({ ring, behind = [], solids, spawns, bases, pads, gr
     };
     for (let again = 0; again < 2; again++) {
       fence();
-      for (const s of solids) {
+      for (const { it: { at } } of homes.at(p.x, p.z)) {
+        // Il lato più vicino: da dentro si esce da lì, da fuori ci si appoggia.
+        let near = Infinity, nx = 0, nz = 0, ex = 0, ez = 0;
+        for (let i = 0, n = at.length; i < n; i++) {
+          const [ax, az] = at[i], [bx, bz] = at[(i + 1) % n], wx = bx - ax, wz = bz - az, k = clamp(((p.x - ax) * wx + (p.z - az) * wz) / (wx * wx + wz * wz), 0, 1), dx = p.x - ax - wx * k, dz = p.z - az - wz * k, d = dx * dx + dz * dz;
+          if (d < near) { near = d; nx = dx; nz = dz; ex = wx; ez = wz; }
+        }
+        const d = sqrt(near), into = within(at, p.x, p.z);
+        if (!into && d >= r) continue;
+        hit = true;
+        const long = hypot(ex, ez), [ux, uz] = d > 1e-6 ? [nx / d, nz / d] : [-ez / long, ex / long], go = into ? (d > 1e-6 ? -(d + r) : r) : r - d;
+        p.x += ux * go;
+        p.z += uz * go;
+      }
+      for (const { it: s } of things.at(p.x, p.z)) {
         // Prima i lontani, che sono quasi tutti: in una piazza grande i conti per bene si fanno solo per i vicini.
         const wide = (s.shape === "box" ? s.hx + s.hz : s.r) + r;
         if (abs(p.x - s.x) > wide || abs(p.z - s.z) > wide || s.base + s.y0 > feet + 1.7 || s.base + s.y1 <= feet + 0.1) continue;
@@ -183,15 +257,18 @@ export function createArena({ ring, behind = [], solids, spawns, bases, pads, gr
     const dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz) || 1, sx = (-dz / d) * r, sz = (dx / d) * r;
     const dir: Vec = [dx / d, 0, dz / d];
     // Conta solo la pianta: le tende stanno sopra la testa, tutto il resto sbarra.
-    return [1, -1].every((k) => { const x = a.x + sx * k, z = a.z + sz * k; return solids.every((s) => s.y0 > 1.7 || enter(s, [x, s.base + (s.y0 + s.y1) / 2, z], dir) >= d) && WALLS.every((w) => wall({ ...w, h: 99 }, [x, 0, z], dir) >= d); });
+    return [1, -1].every((k) => { const x = a.x + sx * k, z = a.z + sz * k; return things.ray(x, z, dir[0], dir[2], d, (s) => (s.y0 > 1.7 ? Infinity : enter(s, [x, s.base + (s.y0 + s.y1) / 2, z], dir))) >= d && homes.ray(x, z, dir[0], dir[2], d, (h) => house({ at: h.at, top: Infinity }, [x, 0, z], dir)) >= d && WALLS.every((w) => wall({ ...w, h: 99 }, [x, 0, z], dir) >= d); });
   }
-  let grid: Grid | undefined;
+  let grid: Grid | undefined, square: Square | undefined;
   return {
-    ring, solids, spawns, bases, pads, ground, floor, cast, clear, inside, push, blocked, walkable,
+    ring, solids, houses, spawns, bases, pads, ground, floor, cast, clear, inside, push, blocked, walkable,
     /** Per chi deve trovare la strada. */
-    paths: () => new Paths((grid ??= gridOf(edge, blocked))),
+    paths: (): Routes => (wide ? new Around((square ??= squareOf(edge, blocked))) : new Paths((grid ??= gridOf(edge, blocked)))),
   };
 }
+
+/** Chi sa la strada: verso dove si va (`from` è chi ci va), da che parte si comincia, e quanto manca. */
+export interface Routes { aim: (to: readonly Spot[], from?: Spot) => void; next: (p: Spot) => [number, number] | null; steps: (p: Spot) => number }
 
 /* La strada verso un punto, su una griglia: ogni casella sa quanto è lontana. */
 const CELL = 0.5;
@@ -206,7 +283,7 @@ function gridOf(edge: number, blocked: (x: number, z: number, r: number) => bool
   return { edge, n, queue: new Int32Array(n * n), wall: Uint8Array.from({ length: n * n }, (_, k) => (blocked(centre(k % n), centre(Math.floor(k / n)), ROOM) ? 1 : 0)) };
 }
 
-export class Paths {
+export class Paths implements Routes {
   private readonly far: Float32Array;
   constructor(private readonly grid: Grid) { this.far = new Float32Array(grid.n * grid.n).fill(Infinity); }
   private cell(v: number) { return clamp(Math.floor((v + this.grid.edge) / CELL), 0, this.grid.n - 1); }
@@ -250,4 +327,65 @@ export class Paths {
   steps(p: Spot) {
     return this.far[this.cell(p.z) * this.grid.n + this.cell(p.x)];
   }
+}
+
+/* In un paese la griglia intera sarebbe troppo grande: si guardano le caselle attorno a chi cammina, e se la meta è più in là si va verso il punto raggiungibile che le sta più vicino. */
+const TILE = 0.75, WINDOW = 120;
+/** Quello che si sa già di ogni casella: 0 mai guardata, 1 libera, 2 chiusa. */
+interface Square { edge: number; n: number; known: Uint8Array; wall: (i: number, j: number) => boolean }
+function squareOf(edge: number, blocked: (x: number, z: number, r: number) => boolean): Square {
+  const n = Math.ceil((edge * 2) / TILE), known = new Uint8Array(n * n);
+  return { edge, n, known, wall(i, j) { if (i < 0 || j < 0 || i >= n || j >= n) return true; const k = j * n + i; return (known[k] ||= blocked(-edge + (i + 0.5) * TILE, -edge + (j + 0.5) * TILE, ROOM) ? 2 : 1) === 2; } };
+}
+class Around implements Routes {
+  private readonly far = new Uint16Array(WINDOW * WINDOW);
+  private static readonly queue = new Int32Array(WINDOW * WINDOW);
+  private i0 = 0;
+  private j0 = 0;
+  constructor(private readonly square: Square) {}
+  private cell(v: number) { return Math.floor((v + this.square.edge) / TILE); }
+  private centre(i: number) { return -this.square.edge + (i + 0.5) * TILE; }
+  private index(x: number, z: number) { const i = this.cell(x) - this.i0, j = this.cell(z) - this.j0; return i < 0 || j < 0 || i >= WINDOW || j >= WINDOW ? -1 : j * WINDOW + i; }
+  /** Da una casella a tutte le altre della finestra; `each` le vede una per una, dalla più vicina. */
+  private flood(from: number, each?: (k: number) => void) {
+    const { far, square } = this, { queue } = Around;
+    far.fill(0);
+    far[from] = 1;
+    queue[0] = from;
+    for (let head = 0, tail = 1; head < tail; head++) {
+      const k = queue[head], i = k % WINDOW, j = (k - i) / WINDOW;
+      each?.(k);
+      for (let n = 0; n < 4; n++) {
+        const x = i + NEAR[n][0], y = j + NEAR[n][1], to = y * WINDOW + x;
+        if (x < 0 || y < 0 || x >= WINDOW || y >= WINDOW || far[to] || square.wall(x + this.i0, y + this.j0)) continue;
+        far[to] = far[k] + 1;
+        queue[tail++] = to;
+      }
+    }
+  }
+  aim(to: readonly Spot[], from: Spot = to[0]) {
+    this.i0 = this.cell(from.x) - WINDOW / 2;
+    this.j0 = this.cell(from.z) - WINDOW / 2;
+    let goal = -1, best = Infinity;
+    this.flood(this.index(from.x, from.z), (k) => {
+      const i = k % WINDOW, x = this.centre(i + this.i0), z = this.centre((k - i) / WINDOW + this.j0);
+      for (const p of to) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; goal = k; } }
+    });
+    if (goal >= 0) this.flood(goal);
+  }
+  next(p: Spot): [number, number] | null {
+    const k = this.index(p.x, p.z);
+    if (k < 0) return null;
+    const i = k % WINDOW, j = (k - i) / WINDOW, at = (x: number, y: number) => (x < 0 || y < 0 || x >= WINDOW || y >= WINDOW ? Infinity : this.far[y * WINDOW + x] || Infinity);
+    let best = at(i, j), go: readonly [number, number] | null = null;
+    for (const [a, b] of NEAR) {
+      if (a && b && (at(i + a, j) === Infinity || at(i, j + b) === Infinity)) continue;
+      const d = at(i + a, j + b) + (a && b ? 0.4 : 0);
+      if (d < best) { best = d; go = [a, b]; }
+    }
+    if (!go) return null;
+    const dx = this.centre(i + this.i0 + go[0]) - p.x, dz = this.centre(j + this.j0 + go[1]) - p.z, d = hypot(dx, dz) || 1;
+    return [dx / d, dz / d];
+  }
+  steps(p: Spot) { const k = this.index(p.x, p.z); return k < 0 ? Infinity : this.far[k] || Infinity; }
 }

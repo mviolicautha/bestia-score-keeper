@@ -33,9 +33,10 @@ export function Square3D(props: Square3DProps) {
     };
   }, []);
   const preparing = (
-    <p className="absolute inset-0 grid place-items-center bg-night-950 text-white/60" role="status">
-      Preparo la piazza…
-    </p>
+    <div className="absolute inset-0 grid place-content-center gap-2 bg-night-950 text-center text-white/60">
+      {props.world.setup.roam && <p className="text-3xl font-black text-gold-400">GTA Camucia</p>}
+      <p role="status">{props.world.setup.roam ? "Preparo il paese…" : "Preparo la piazza…"}</p>
+    </div>
   );
   if (!Loaded) return preparing;
   return (

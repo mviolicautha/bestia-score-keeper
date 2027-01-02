@@ -4,8 +4,10 @@ import type { Assets, Look } from "@/components/tavolo3d/characters3d";
 import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
 import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
+import { STUFF } from "../roba";
 import { createArms } from "./armi3d";
 import { painted } from "./batch";
+import type { createTown } from "./camucia";
 import { createCamucia } from "./chinon";
 import { createEffects } from "./effetti";
 import { edge, fovOf } from "./lente";
@@ -17,14 +19,14 @@ export interface Scene {
   frame: (now: number, dt: number, events: readonly WorldEvent[]) => void;
   dispose: () => void;
 }
-interface Options { world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
+interface Options { /** Il paese intero, per il giro libero: pesa, e si scarica solo allora. */ town?: typeof createTown; world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
 
 const { damp, lerp } = THREE.MathUtils;
 const v3 = (p: readonly [number, number, number], to = new THREE.Vector3()) => to.set(p[0], p[1], p[2]);
 const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
 
 const UP = new THREE.Vector3(0, 1, 0), slant = new THREE.Vector3();
-export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
+export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost, town }: Options): Scene {
   const { cast, clear, floor } = world.arena;
   /** Cambiando misura la tela si svuota: in pausa nessuno la ridisegnerebbe. */
   let redraw = () => {};
@@ -36,7 +38,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   };
   const view = createView(el, () => shape()), { scene, camera, renderer } = view;
   view.light("bassa");
-  const square = world.setup.map === "chinon" ? createCamucia(own) : createSquare(own), { fog, far, env } = square.air;
+  const whole = town?.(own), square = whole ?? (world.setup.map === "chinon" ? createCamucia(own) : createSquare(own)), { fog, far, env } = square.air;
   camera.near = 0.08;
   camera.far = far;
   scene.background = null;
@@ -72,13 +74,13 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const disc = new THREE.PlaneGeometry(1.5, 1.5).rotateX(-Math.PI / 2);
   own.push(disc);
   const pads = world.pads.map((p) => {
-    const m = new THREE.MeshBasicMaterial({ map: glow, color: p.what === "panino" ? "#8dffb5" : p.what === "bombarda" ? "#ff8d5c" : "#ffd76a", transparent: true, depthWrite: false }), base = new THREE.Mesh(disc, m), goods = arms.goods(p.what);
+    const m = new THREE.MeshBasicMaterial({ map: glow, color: STUFF[p.what].color, transparent: true, depthWrite: false }), base = new THREE.Mesh(disc, m), goods = arms.goods(p.what);
     own.push(m);
     const ground = floor(p.x, p.z);
     base.position.set(p.x, ground + 0.05, p.z);
     goods.position.set(p.x, ground + 0.75, p.z);
     scene.add(base, goods);
-    return { p, m, goods, ground, size: 1 };
+    return { p, m, goods, base, ground, size: 1 };
   });
   const round = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), new THREE.MeshStandardMaterial({ color: "#22201e", emissive: "#ff6a1f", emissiveIntensity: 0.7 }));
   own.push(round.geometry, round.material);
@@ -236,7 +238,11 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     pads.forEach((x, i) => {
       const on = x.p.back <= 0;
       x.size = damp(x.size, on ? 1 : 0, 9, dt);
-      x.goods.visible = x.size > 0.02;
+      // In un paese intero sono tanti: quelli lontani non si disegnano.
+      const close = !town || Math.hypot(x.p.x - world.me.x, x.p.z - world.me.z) < 85;
+      x.base.visible = close;
+      x.goods.visible = close && x.size > 0.02;
+      if (!close) return;
       x.goods.scale.setScalar(Math.max(0.01, x.size));
       x.goods.rotation.y = clock * 1.5 + i;
       x.goods.position.y = x.ground + 0.78 + Math.sin(clock * 2.2 + i) * 0.07;
@@ -259,8 +265,10 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (alive) s.dress(assets, fitted);
     }));
     if (!alive) return;
-    update(0.016, true);
+    whole?.begin(world.me.x, world.me.z);
     shoot(0.016);
+    camera.updateMatrixWorld();
+    update(0.016, true);
     // Tutti in scena anche se fuori dall'inquadratura: così i materiali si preparano adesso e non al primo incontro.
     await renderer.compileAsync(scene, camera);
     renderer.render(scene, camera);

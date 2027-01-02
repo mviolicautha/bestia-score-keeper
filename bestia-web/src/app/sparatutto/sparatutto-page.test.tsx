@@ -69,3 +69,13 @@ it("si sceglie come tenere il telefono: orizzontale se non si dice niente, e la 
   expect(hold.getByRole("button", { name: "verticale" })).toHaveAttribute("aria-pressed", "true");
   expect(window.localStorage.getItem("bestia:pref:sparatutto-verso")).toBe("verticale");
 });
+
+it("si va in giro per tutta Camucia, e quanta gente c'è resta scelto", async () => {
+  render(<ShooterHome />);
+  const giro = within(await screen.findByRole("region", { name: "GTA Camucia" }));
+  await user.click(giro.getByRole("button", { name: "Nessuno" }));
+  expect(giro.getByText(/Sei da solo/)).toBeInTheDocument();
+  await user.click(giro.getByRole("button", { name: "Vai in paese" }));
+  expect(route.pushed).toEqual(["/sparatutto/camucia"]);
+  expect(window.localStorage.getItem("bestia:pref:sparatutto-gente")).toBe("nessuno");
+});

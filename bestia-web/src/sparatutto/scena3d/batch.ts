@@ -17,7 +17,8 @@ export class Batch {
     for (const name of Object.keys(flat.attributes)) if (!["position", "normal", "uv"].includes(name)) flat.deleteAttribute(name);
     if (place) flat.applyMatrix4(place);
     g.dispose();
-    this.parts.set(material, [...(this.parts.get(material) ?? []), flat]);
+    const list = this.parts.get(material);
+    if (list) list.push(flat); else this.parts.set(material, [flat]);
   }
   build(own: Own, { cast = true }: { cast?: boolean } = {}) {
     const group = new THREE.Group();

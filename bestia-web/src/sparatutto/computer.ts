@@ -1,6 +1,7 @@
 /** Chi è mosso dal computer: cerca qualcuno, si arma, si ripara quando è messo male e spara con la mira che ha. */
-import { clamp, turnOf, type Paths } from "./arena";
+import { clamp, turnOf, type Routes } from "./arena";
 import { LOB, WEAPONS, type WeaponId } from "./armi";
+import { healOf, isGun } from "./roba";
 import { still, type Fighter, type Intent, type Pad, type World } from "./mondo";
 
 export type Skill = "scarso" | "sveglio" | "cecchino";
@@ -29,7 +30,7 @@ export class Brain {
   private dodge = false;
   private stuck = 0;
   private pitch = 0;
-  constructor(private readonly paths: Paths, private readonly skill: Skill, private readonly random: () => number) {
+  constructor(private readonly paths: Routes, private readonly skill: Skill, private readonly random: () => number) {
     this.look = random() * 0.3;
   }
   reset() {
@@ -68,13 +69,13 @@ export class Brain {
     this.pad = null;
     for (const p of w.pads) {
       if (p.back > 1.5) continue;
-      const d = hypot(p.x - f.x, p.z - f.z), want = p.what === "panino" ? (weak ? 0.5 : f.hp < 80 ? 1.6 : Infinity) : armed || f.bag[p.what] ? Infinity : 1;
+      const d = hypot(p.x - f.x, p.z - f.z), want = healOf(p.what) ? (weak ? 0.5 : f.hp < 80 ? 1.6 : Infinity) : !isGun(p.what) || armed || f.bag[p.what] ? Infinity : 1;
       if (d * want < best && d * want < 22) { best = d * want; this.pad = p; }
     }
-    if (this.pad) return this.paths.aim([this.pad]);
+    if (this.pad) return this.paths.aim([this.pad], f);
     const foes = w.fighters.filter((o) => o.out <= 0 && w.foes(f, o));
-    if (this.foe && this.foe.out <= 0 && this.lost < 5) this.paths.aim([this.foe]);
-    else if (foes.length) this.paths.aim(foes);
+    if (this.foe && this.foe.out <= 0 && this.lost < 5) this.paths.aim([this.foe], f);
+    else if (foes.length) this.paths.aim(foes, f);
   }
 
   think(w: World, f: Fighter, dt: number): Intent {
