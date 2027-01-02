@@ -5,31 +5,34 @@
  * tennis stanno dove li danno la foto aerea e OpenStreetMap. Di inventato c'è il secondo giro di boa.
  */
 import * as THREE from "three";
-import { at, box, lathe, painted, type Batch, type Own } from "@/sparatutto/scena3d/batch";
-import type { Track } from "../pista";
+import { at, box, lathe, painted } from "@/sparatutto/scena3d/batch";
+import * as far from "../parterre/dintorni";
+import * as town from "../parterre/paese";
+import { TRACKS } from "../piste";
+import type { Kit, Place } from "./citta";
 
 const { PI, atan2, cos, floor, hypot, sin } = Math;
-interface Tools { own: Own; b: Batch; flat: Batch; std: (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial; track: Track; /** Se a tanti metri da lì non ci sono case. */ clear: (x: number, z: number, m: number) => boolean; /** Le chiome del viale: x, z, 2 se coprono la strada. */ crowns: readonly (readonly number[])[] }
 /** Il monumento, la fontana e i due campi da tennis, dove stanno su OpenStreetMap; la colomba e l'Alberone, all'incirca. */
 const MONUMENT = [-325.4, -231.5] as const, FOUNTAIN = [-285.8, -223.6] as const, COURTS = [[516.6, 253.6], [534.3, 254.2]] as const, DOVE = 92, CEDAR = 664;
 /** Dove un albero della foto finirebbe nella vasca o sul monumento. */
-export const occupied = (x: number, z: number) => hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) < 7.5 || hypot(x - MONUMENT[0], z - MONUMENT[1]) < 4.5;
+const occupied = (x: number, z: number) => hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) < 7.5 || hypot(x - MONUMENT[0], z - MONUMENT[1]) < 4.5;
 /** Il muro di sostegno attorno allo spiazzo della fontana. */
 const WALL = [[-339.9, -238.3], [-312.5, -207.4], [-304.7, -201.2], [-296.6, -196.8], [-289.3, -194.4], [-282.1, -193.2], [-272.9, -193.7], [-265.5, -196.6], [-259, -201.8], [-253.3, -202.5], [-248.1, -204.6], [-244.2, -207.3], [-240.9, -211.2], [-239, -215.2]] as const;
 /** Lo spiazzo: il muro, chiuso dal viale. */
-export const RONDO: readonly (readonly [number, number])[] = [...WALL, [-242, -224.5], [-263.4, -239.4], [-284.5, -246.9], [-302.6, -247.3], [-333, -244.3]];
+const RONDO: readonly (readonly [number, number])[] = [...WALL, [-242, -224.5], [-263.4, -239.4], [-284.5, -246.9], [-302.6, -247.3], [-333, -244.3]];
 
-/** Mette tutto e dà gli alberi del viale: x, z, quanto sono grandi (3 è l'Alberone). */
-export function decorateParterre({ own, b, flat, std, track, clear, crowns }: Tools): (readonly number[])[] {
-  const { LAP, ROUNDS, ground, spotAt } = track;
+const open = (clear: Kit["clear"], x: number, z: number, m: number) => clear(x, z, m) && hypot(x - MONUMENT[0], z - MONUMENT[1]) > 7 && hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) > 10;
+/** Gli alberi del viale: x, z, quanto sono grandi (3 è l'Alberone). */
+const rows = (clear: Kit["clear"]): (readonly number[])[] => { const big = TRACKS.parterre.track.spotAt(CEDAR, -10.6); return [...town.CROWNS.filter(([x, z]) => open(clear, x, z, 1.6) && hypot(x - big.x, z - big.z) > 8), [big.x, big.z, 3]]; };
+
+function scenery({ own, b, flat, std, track, clear }: Kit) {
+  const { LAP, ROUNDS, ground, spotAt } = track, trees = rows(clear);
   const stone = std({ color: "#cfc3ab", roughness: 0.85 }), pale = std({ color: "#e9e1cf", roughness: 0.7 }), bronze = std({ color: "#4d5f4c", metalness: 0.5, roughness: 0.5 }), iron = std({ color: "#3a3d40", metalness: 0.6, roughness: 0.45 });
   const text = (c: CanvasRenderingContext2D, t: string, x: number, y: number, font: string, wide: number) => { c.font = font; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(t, x, y, wide); };
 
   // --- Le chiome del viale, le panchine di pietra e il muro dello spiazzo ---
-  const open = (x: number, z: number, m: number) => clear(x, z, m) && hypot(x - MONUMENT[0], z - MONUMENT[1]) > 7 && hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) > 10, big = spotAt(CEDAR, -10.6);
-  const trees: number[][] = [...crowns.filter(([x, z]) => open(x, z, 1.6) && hypot(x - big.x, z - big.z) > 8).map((k) => [...k]), [big.x, big.z, 3]];
   const bench = (s: number, d: number) => {
-    const q = spotAt(s, d); if (!open(q.x, q.z, 1.4) || trees.some(([x, z]) => hypot(x - q.x, z - q.z) < 1.9)) return;
+    const q = spotAt(s, d); if (!open(clear, q.x, q.z, 1.4) || trees.some(([x, z]) => hypot(x - q.x, z - q.z) < 1.9)) return;
     const m = at(q.x, ground(q.x, q.z), q.z, q.yaw), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v));
     b.add(stone, box(0.55, 0.16, 2.3), on(0, 0.48, 0)); for (const o of [-0.8, 0.8]) b.add(stone, box(0.45, 0.42, 0.3), on(0, 0.2, o));
   };
@@ -130,5 +133,21 @@ export function decorateParterre({ own, b, flat, std, track, clear, crowns }: To
       const o = x < 525 ? -8.75 : 8.75; flat.add(mesh, new THREE.PlaneGeometry(34.6, 3.2).rotateY(PI / 2), on(o, 1.6, 0)); b.add(iron, box(0.06, 0.06, 34.6), on(o, 3.2, 0)); for (let k = 0; k < 9; k++) b.add(iron, box(0.08, 3.2, 0.08), on(o, 1.6, -17.3 + k * 4.325));
       for (let k = 0; k < 5; k++) b.add(felt, new THREE.SphereGeometry(0.07, 8, 6), on(-5 + k * 2.3, 0.1, 9 - floor(k * 3.7)));
     } }
-  return trees;
 }
+
+/** In piazza c'è l'asfalto; dal monumento in poi il viale è di ghiaia. */
+const { LAP, LINE } = TRACKS.parterre.track, GATE = (LINE.findLastIndex(([x]) => x > -343) * LAP) / LINE.length;
+export const PARTERRE: Place = {
+  town, far, name: "Parterre", title: "SU E GIÙ PER IL PARTERRE", scenery, trees: rows, gravel: GATE,
+  // Un disegno più largo di 4096 punti i telefoni non lo reggono.
+  map: { x: -580, z: -400, w: 1180, h: 780, px: 3, cells: 236, cellsZ: 156 }, walk: { wide: 1.7, high: 0.13 }, lane: "#68676b",
+  draw(c) { c.fillStyle = "#c8b995"; c.beginPath(); RONDO.forEach(([x, z]) => c.lineTo(x, z)); c.fill(); },
+  zebra: [], flags: [34, 60, 540, 566, 860, 2240, 2262], lamp: () => "globi", cars: () => false,
+  tree(x, z, i, off, k) {
+    if (i >= town.TREES.length) return k > 2 ? "cedro" : "viale";
+    return occupied(x, z) ? null : i % 9 === 0 ? "cipresso" : i % 7 === 0 ? "pino" : off < 24 ? "frondoso" : "macchia";
+  },
+  size: (kind, k, dice) => (kind === "cedro" ? 1.15 : kind === "viale" ? (k > 1 ? 1.28 : 0.98) * (0.94 + dice * 0.14) : (k / 2) * (0.85 + dice * 0.45) * 1.6),
+  // Il traguardo è 235 metri più su di quello di Camucia: i campi stanno laggiù, e fin qui arrivano gli olivi.
+  bands: [-221, 65],
+};

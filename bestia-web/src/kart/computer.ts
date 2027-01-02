@@ -1,6 +1,6 @@
 /** Chi guida gli altri kart: segue la linea buona, derapa in curva, prende casse e strisce, usa gli oggetti quando servono. */
 import type { Intent, Kart, World } from "./mondo";
-import { clamp, turnOf, type Track } from "./pista";
+import { clamp, turnOf } from "./pista";
 
 export type Skill = "domenica" | "sveglio" | "bestiale";
 export const SKILLS: Record<Skill, { label: string; about: string; /** Quanto vanno, rispetto al massimo. */ pace: number; /** Quanto spesso sfruttano derapate e partenza. */ craft: number }> = {
@@ -22,7 +22,7 @@ export class Brain {
   private sly = true;
   private stuck = 0;
   private back = 0;
-  constructor(private readonly k: Kart, private readonly skill: Skill, private readonly random: () => number, private readonly track: Track) {
+  constructor(private readonly k: Kart, private readonly skill: Skill, private readonly random: () => number) {
     const { craft } = SKILLS[skill];
     this.launch = random() < craft * 0.6 ? 0.4 + random() * 0.6 : 0.05;
     this.lane = (random() - 0.5) * 2.4;
@@ -35,7 +35,7 @@ export class Brain {
     return w.me.done !== null ? 0.95 : SKILLS[this.skill].pace + this.mood - clamp(ahead / 90, -1, 1) * 0.07;
   }
   think(w: World, dt: number): Intent {
-    const { k, random } = this, { s, d } = k.spot, { craft } = SKILLS[this.skill], { bend, gap, PADS, raceLine, ROUNDS, spotAt, twoWay } = this.track;
+    const { bend, gap, PADS, raceLine, ROUNDS, spotAt, twoWay } = w.track, { k, random } = this, { s, d } = k.spot, { craft } = SKILLS[this.skill];
     this.clock += dt;
     // Incastrato contro qualcosa: un po' di retromarcia.
     this.stuck = k.v < 2 && k.spin <= 0 && w.time > 2 ? this.stuck + dt : 0;
@@ -90,10 +90,10 @@ export class Brain {
   }
   /** Conviene usare adesso quello che ha? */
   private fire(w: World, dt: number, turn: number): boolean {
-    const { k, random } = this;
+    const { bend, gap, twoWay } = w.track, { k, random } = this;
     if (!k.item || k.spin > 0) { this.wait = 0.6 + random() * 2.4; return false; }
     if ((this.wait -= dt) > 0) return false;
-    const straight = abs(turn) < 0.16 && abs(this.track.bend(k.spot.s, 30)) < 0.35, { gap, twoWay } = this.track, gapTo = (o: Kart) => (twoWay ? gap(k.spot.s, o.spot.s) : o.run - k.run);
+    const straight = abs(turn) < 0.16 && abs(bend(k.spot.s, 30)) < 0.35, gapTo = (o: Kart) => (twoWay ? gap(k.spot.s, o.spot.s) : o.run - k.run);
     // Uno che arriva contro, sulla stessa linea: una boccia in faccia.
     const facing = (o: Kart) => { const ox = o.x - k.x, oz = o.z - k.z, far = ox * k.spot.tx + oz * k.spot.tz; return twoWay && o !== k && far > 8 && far < 40 && abs(oz * k.spot.tx - ox * k.spot.tz) < 1.6; };
     const go = k.item === "caffe" || k.item === "moka" ? straight && k.boost <= 0

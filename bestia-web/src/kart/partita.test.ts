@@ -2,7 +2,7 @@
 import { beforeEach, expect, it } from "vitest";
 import { Controls } from "./comandi";
 import { World } from "./mondo";
-import { DEFAULT, lineup, loadChoice, loadTally, saveChoice, saveResult, setupOf } from "./partita";
+import { DEFAULT, lapKey, lineup, loadChoice, loadTally, saveChoice, saveResult, setupOf } from "./partita";
 
 beforeEach(() => window.localStorage.clear());
 const people = [{ name: "Anna" }, { name: "Gino" }];
@@ -16,10 +16,10 @@ it("i posti vuoti li riempiono quelli del bar, senza doppioni; a tempo si corre 
 });
 
 it("la scelta si ritrova, e quella rovinata torna com'era all'inizio", () => {
-  saveChoice({ ...DEFAULT, people, laps: 5, engine: "150" });
-  expect(loadChoice()).toMatchObject({ laps: 5, engine: "150", people: [{ name: "Anna" }, { name: "Gino" }] });
-  window.localStorage.setItem("kart:partita", '{"laps":99,"engine":"razzo","size":4}');
-  expect(loadChoice()).toMatchObject({ laps: DEFAULT.laps, engine: DEFAULT.engine, size: 4, people: [] });
+  saveChoice({ ...DEFAULT, track: "cortona", people, laps: 5, engine: "150" });
+  expect(loadChoice()).toMatchObject({ track: "cortona", laps: 5, engine: "150", people: [{ name: "Anna" }, { name: "Gino" }] });
+  window.localStorage.setItem("kart:partita", '{"track":"monza","laps":99,"engine":"razzo","size":4}');
+  expect(loadChoice()).toMatchObject({ track: "camucia", laps: DEFAULT.laps, engine: DEFAULT.engine, size: 4, people: [] });
 });
 
 it("vittorie e record: il tempo peggiore non cancella il migliore", () => {
@@ -29,6 +29,25 @@ it("vittorie e record: il tempo peggiore non cancella il migliore", () => {
   Object.assign(w.me, { laps: [52, 47], done: 99, place: 4 });
   expect(saveResult(w)).toEqual({ lap: true, total: false });
   expect(loadTally()).toEqual({ races: 2, wins: 1, podiums: 1, laps: { "100": 47 }, total: { "100-2": 98 } });
+});
+
+it("al Parterre, che è lungo, si fanno meno giri", () => {
+  saveChoice({ ...DEFAULT, track: "parterre", laps: 5 });
+  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 2 });
+  saveChoice({ ...DEFAULT, track: "parterre", laps: 1 });
+  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 1 });
+});
+
+it("ogni pista ha i suoi record, e quelli di prima restano di Camucia", () => {
+  for (const [track, time] of [["camucia", 50], ["cortona", 41]] as const) {
+    const w = new World(setupOf({ ...DEFAULT, track, people, size: 1, laps: 2 }));
+    Object.assign(w.me, { laps: [time, time], done: time * 2, place: 1 });
+    expect(saveResult(w)).toEqual({ lap: true, total: true });
+  }
+  const { laps, total } = loadTally();
+  expect([laps[lapKey("camucia", "100")], laps[lapKey("cortona", "100")]]).toEqual([50, 41]);
+  expect(laps["100"]).toBe(50);
+  expect(total).toEqual({ "100-2": 100, "cortona-100-2": 82 });
 });
 
 it("con le dita il gas è sempre giù, e durante il conto alla rovescia lo dà il tasto grande", () => {
@@ -45,17 +64,4 @@ it("con le dita il gas è sempre giù, e durante il conto alla rovescia lo dà i
   c.release();
   c.use();
   expect([c.intent().use, c.intent().use]).toEqual([true, false]);
-});
-
-it("ogni pista ha i suoi giri e i suoi record", () => {
-  saveChoice({ ...DEFAULT, track: "parterre", laps: 5 });
-  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 2 });
-  window.localStorage.setItem("kart:partita", '{"laps":5}');
-  expect(loadChoice()).toMatchObject({ track: "camucia", laps: 5 });
-  for (const [track, time] of [["camucia", 50], ["parterre", 110]] as const) {
-    const w = new World(setupOf({ ...DEFAULT, track, laps: 2, size: 1 }));
-    Object.assign(w.me, { laps: [time, time], done: time * 2, place: 1 });
-    expect(saveResult(w)).toEqual({ lap: true, total: true });
-  }
-  expect(loadTally()).toMatchObject({ laps: { "100": 50, "parterre:100": 110 }, total: { "100-2": 100, "parterre:100-2": 220 } });
 });

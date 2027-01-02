@@ -1,12 +1,13 @@
 /** La gara, senza disegno: come si guida, come si sbatte, cosa fanno gli oggetti, chi è davanti. Secondi, metri, radianti. */
 import { Brain, type Skill } from "./computer";
 import { draw, ITEMS, type ItemId } from "./oggetti";
-import { clamp, PAD, trackOf, turnOf, type Mark, type Spot, type Track, type TrackId } from "./pista";
+import { clamp, PAD, turnOf, type Mark, type Spot, type Track } from "./pista";
+import { TRACKS, type TrackId } from "./piste";
 
 export type Engine = "50" | "100" | "150";
 /** Le cilindrate: quanto si va forte (metri al secondo). */
 export const ENGINES: Record<Engine, { label: string; top: number }> = { "50": { label: "50cc", top: 18.5 }, "100": { label: "100cc", top: 22 }, "150": { label: "150cc", top: 25.5 } };
-export interface Setup { /** Dove si corre. */ track: TrackId; /** Il primo è chi gioca. */ racers: readonly { name: string }[]; laps: number; engine: Engine; skill: Skill }
+export interface Setup { track: TrackId; /** Il primo è chi gioca. */ racers: readonly { name: string }[]; laps: number; engine: Engine; skill: Skill }
 /** Quello che chi guida sta facendo. `steer` va da -1 (sinistra) a 1. */
 export interface Intent { steer: number; gas: boolean; brake: boolean; drift: boolean; use: boolean }
 export const IDLE: Intent = { steer: 0, gas: false, brake: false, drift: false, use: false };
@@ -70,15 +71,15 @@ export class World {
   readonly karts: Kart[];
   readonly mine = 0;
   readonly track: Track;
-  readonly crates: (Mark & { x: number; y: number; z: number; /** Tra quanto ricompare. */ back: number })[];
-  readonly pads: readonly (Mark & { x: number; z: number; tx: number; tz: number })[];
+  readonly crates: (Mark & { x: number; y: number; z: number; /** Tra quanto torna. */ back: number })[];
+  readonly pads: (Mark & { x: number; z: number; tx: number; tz: number })[];
   balls: Ball[] = [];
   slicks: Slick[] = [];
   private readonly brains: Brain[];
   private events: WorldEvent[] = [];
   private next = 1;
   constructor(readonly setup: Setup, readonly random: () => number = Math.random) {
-    const n = setup.racers.length, { CRATES, PADS, gap, gridAt, locate, spotAt, surface } = (this.track = trackOf(setup.track));
+    const { CRATES, gap, gridAt, locate, PADS, spotAt, surface } = (this.track = TRACKS[setup.track].track), n = setup.racers.length;
     this.crates = CRATES.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, y: surface(p.x, p.z, c), back: 0 }; });
     this.pads = PADS.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, tx: p.tx, tz: p.tz }; });
     this.karts = setup.racers.map(({ name }, id): Kart => {
@@ -89,7 +90,7 @@ export class World {
         item: null, uses: 0, rolling: 0, trick: false, jumped: false, airtime: 0, spot, start: p.start, run: gap(p.start, spot.s), lap: 1, place: slot + 1, lapAt: 0, laps: [], done: null, wrong: 0, revs: null, pad: 0,
       };
     });
-    this.brains = this.karts.map((k) => new Brain(k, setup.skill, random, this.track));
+    this.brains = this.karts.map((k) => new Brain(k, setup.skill, random));
   }
   get me() { return this.karts[this.mine]; }
   get top() { return ENGINES[this.setup.engine].top; }
@@ -127,7 +128,7 @@ export class World {
     this.events.push({ type: "turbo", who: k.id, why, level });
   }
   private drive(k: Kart, want: Intent, dt: number) {
-    const spinning = k.spin > 0, { LAP, bend, fence, gap, locate, surface } = this.track;
+    const { bend, fence, gap, LAP, locate, surface } = this.track, spinning = k.spin > 0;
     k.spin = max(0, k.spin - dt); k.safe = max(0, k.safe - dt); k.star = max(0, k.star - dt); k.fined = max(0, k.fined - dt); k.boost = max(0, k.boost - dt); k.pad = max(0, k.pad - dt);
     if (k.rolling > 0 && (k.rolling -= dt) <= 0) {
       k.rolling = 0;
@@ -168,7 +169,7 @@ export class World {
     // --- Gas ---
     const fx = sin(k.yaw), fz = cos(k.yaw), hill = (surface(k.x + fx * 2, k.z + fz * 2, { s: -99, d: 99 }) - surface(k.x - fx * 2, k.z - fz * 2, { s: -99, d: 99 })) / 4;
     const pace = k === this.me && k.done === null ? 1 : this.brains[k.id].pace(this);
-    const top = this.top * pace * (1 - clamp(hill, -0.12, 0.12) * 0.9) * (k.boost > 0 ? 1.36 : k.star > 0 ? 1.18 : 1) * (k.fined > 0 && k.star <= 0 ? 0.58 : 1) * (k.done === null ? 1 : 0.75);
+    const top = this.top * pace * (1 - clamp(hill, -0.24, 0.24) * 0.9) * (k.boost > 0 ? 1.36 : k.star > 0 ? 1.18 : 1) * (k.fined > 0 && k.star <= 0 ? 0.58 : 1) * (k.done === null ? 1 : 0.75);
     if (spinning) k.v *= exp(-dt * 2.6);
     else if (k.boost > 0 && !want.brake) k.v += min(max(0, top - k.v), 46 * dt) - max(0, k.v - top) * dt;
     else if (want.brake) k.v = k.v > 0 ? max(0, k.v - 30 * dt) : max(-5.5, k.v - 9 * dt);

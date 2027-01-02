@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Brain } from "./computer";
 import { IDLE, sparkOf, SPARKS, World, type Intent, type Setup, type WorldEvent } from "./mondo";
 import { ALL, draw } from "./oggetti";
-import { trackOf } from "./pista";
+import { TRACK_IDS, TRACKS } from "./piste";
 
-const { bend, LAP, PADS, RAMPS } = trackOf("camucia");
-
+const { LAP, PADS } = TRACKS.camucia.track;
 const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
 const GO: Intent = { ...IDLE, gas: true }, DT = 1 / 60;
 const make = (o: Partial<Setup> = {}, names = ["Anna"]) => new World({ track: "camucia", racers: names.map((name) => ({ name })), laps: 1, engine: "100", skill: "sveglio", ...o }, dice(5));
@@ -69,11 +68,14 @@ describe("guida", () => {
     expect(full).toBeGreaterThan(none);
     expect(full).toBeLessThan(0.75);
   });
-  it("nelle curve vere si derapa col pollice a metà senza finire nel muro interno", () => {
-    const bends = Array.from({ length: LAP / 2 }, (_, i) => i * 2).filter((s) => Math.abs(bend(s, 30)) > 0.7).filter((s, i, all) => !i || s - all[i - 1] > 2);
-    expect(bends.length).toBeGreaterThan(3);
-    for (const s of bends) for (const d of [-2, 0, 2]) {
-      const w = make(), k = drop(w, s, d, 20), way = Math.sign(bend(s, 30));
+  it.each(TRACK_IDS)("nelle curve vere di %s si derapa col pollice a metà senza finire nel muro interno", (track) => {
+    const { bend, LAP } = TRACKS[track].track, bends = Array.from({ length: LAP / 2 }, (_, i) => i * 2).filter((s) => Math.abs(bend(s, 30)) > 0.7).filter((s, i, all) => !i || s - all[i - 1] > 2);
+    expect(bends.length).toBeGreaterThanOrEqual(3);
+    for (const b of bends) for (const d of [-2, 0, 2]) {
+      // Nei vicoli, e alla boa, non c'è posto per entrare di traverso prima della curva: si comincia dove la strada gira davvero.
+      let s = b;
+      if (track !== "camucia") while (bend(s, 8) * Math.sign(bend(s, 30)) < 0.3) s += 1;
+      const w = make({ track }), k = drop(w, s, d, 20), way = Math.sign(bend(s, 30));
       let inside = 0;
       for (let t = 0; t < 1.3; t += DT) { w.step(DT, { ...GO, steer: way * 0.6, drift: true }); for (const e of w.take()) if (e.type === "botto" && k.spot.d * way > 0) inside = Math.max(inside, e.hard); }
       expect(inside, `curva a ${s} m, partendo da ${d}`).toBeLessThan(0.2);
@@ -84,9 +86,21 @@ describe("guida", () => {
     expect(run(w, 0.8)).toContainEqual(expect.objectContaining({ type: "turbo", why: "striscia" }));
     expect(k.v).toBeGreaterThan(w.top * 1.1);
   });
-  it("dalla rampa si vola, e con l'acrobazia si atterra scattando", () => {
-    for (const r of RAMPS) {
-      const w = make(), k = drop(w, r.s - 6, r.d, 21), out: WorldEvent[] = [];
+  it("in salita si rallenta, in discesa si va di più: a Cortona si sente", () => {
+    // Via Guelfa scende, l'ultimo tratto di via Gioco del Pallone è il più ripido.
+    const pace = (s: number) => { const w = make({ track: "cortona" }), k = drop(w, s, 0, w.top); run(w, 1); return k.v / w.top; };
+    expect(pace(282)).toBeGreaterThan(1.08);
+    expect(pace(695)).toBeLessThan(0.86);
+  });
+  it("le salite e le discese vere non fanno decollare: si vola solo dalle rampe", () => {
+    const { RAMPS, LAP, gap } = TRACKS.cortona.track, w = make({ track: "cortona", engine: "150" }), brain = new Brain(w.me, "sveglio", dice(3)), from: number[] = [];
+    for (let t = 0; t < 70 && w.me.done === null; t += DT) { w.step(DT, { ...brain.think(w, DT), use: false }); for (const e of w.take()) if (e.type === "volo") from.push(w.me.spot.s); }
+    expect(w.me.run).toBeGreaterThan(LAP - 1);
+    for (const s of from) expect(RAMPS.some((r) => gap(r.s, s) > 0 && gap(r.s, s) < r.long + 6), `volo a ${s.toFixed(0)} m`).toBe(true);
+  });
+  it.each(TRACK_IDS)("dalle rampe di %s si vola, e con l'acrobazia si atterra scattando", (track) => {
+    for (const r of TRACKS[track].track.RAMPS) {
+      const w = make({ track }), k = drop(w, r.s - 6, r.d, 21), out: WorldEvent[] = [];
       for (let i = 0; i < 150; i++) { w.step(DT, { ...GO, drift: k.jumped && k.air && !k.trick }); out.push(...w.take()); }
       expect(kinds(out)).toEqual(expect.arrayContaining(["volo", "acrobazia", "atterra"]));
       expect(out).toContainEqual(expect.objectContaining({ type: "turbo", why: "salto" }));
@@ -141,12 +155,14 @@ describe("gara", () => {
     drop(w, LAP - 5);
     expect(run(w, 0.6)).toContainEqual(expect.objectContaining({ type: "giro", who: 0, lap: 1 }));
   });
-  it("il computer finisce il giro in tutte le cilindrate, e a gara finita la classifica torna", () => {
+  it.each(TRACK_IDS)("a %s il computer finisce il giro in tutte le cilindrate, e a gara finita la classifica torna", (track) => {
+    // Su un giro più lungo ci vuole di più.
+    const long = Math.max(1, TRACKS[track].track.LAP / 1200);
     for (const engine of ["50", "150"] as const) {
-      const w = make({ engine }, ["Anna", "Bruno", "Carla", "Dino"]), me = new Brain(w.me, "sveglio", dice(3), w.track);
-      for (let i = 0; i < 130 * 30 && w.karts.some((k) => k.done === null); i++) w.step(1 / 30, me.think(w, 1 / 30));
+      const w = make({ track, engine }, ["Anna", "Bruno", "Carla", "Dino"]), me = new Brain(w.me, "sveglio", dice(3));
+      for (let i = 0; i < 130 * 30 * long && w.karts.some((k) => k.done === null); i++) w.step(1 / 30, me.think(w, 1 / 30));
       expect(w.phase).toBe("fine");
-      expect(w.karts.every((k) => k.done !== null && k.done > 35 && k.done < 110)).toBe(true);
+      expect(w.karts.every((k) => k.done !== null && k.done > 35 && k.done < 110 * long)).toBe(true);
       const times = w.order().map((k) => k.done!);
       expect(times).toEqual([...times].sort((a, b) => a - b));
     }
@@ -189,7 +205,7 @@ describe("Parterre: avanti e indietro sulla stessa strada", () => {
     expect(a.v).toBeGreaterThan(15);
   });
   it("il dosso si salta da tutte e due le parti", () => {
-    const { RAMPS } = trackOf("parterre");
+    const { RAMPS } = TRACKS.parterre.track;
     expect(RAMPS).toHaveLength(6);
     for (const engine of ["50", "150"] as const) for (const r of RAMPS) { const w = race(["Anna"], { engine }); drop(w, r.s - 10, r.d, w.top); expect(kinds(run(w, 1.5))).toContain("volo"); }
   });
@@ -206,7 +222,7 @@ describe("Parterre: avanti e indietro sulla stessa strada", () => {
     expect(k.wrong).toBeGreaterThan(1);
   });
   it.each(["50", "100", "150"] as const)("il computer gira le due boe e finisce la gara, con qualche frontale: %s", (engine) => {
-    const w = race(["Anna", "Bruno", "Carla", "Dino", "Elio", "Franca", "Gino", "Ida"], { engine, laps: 2 }), me = new Brain(w.me, "sveglio", dice(3), w.track);
+    const w = race(["Anna", "Bruno", "Carla", "Dino", "Elio", "Franca", "Gino", "Ida"], { engine, laps: 2 }), me = new Brain(w.me, "sveglio", dice(3));
     let crashes = 0;
     for (let i = 0; i < 420 * 60 && w.karts.some((k) => k.done === null); i++) { w.step(DT, me.think(w, DT)); crashes += w.take().filter((e) => e.type === "frontale").length; }
     expect(w.karts.every((k) => k.done !== null)).toBe(true);

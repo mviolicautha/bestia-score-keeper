@@ -1,42 +1,38 @@
 /**
- * I negozi veri di Camucia: la vetrina secondo quello che vendono, l'insegna sopra la porta, quella a bandiera che si legge
+ * I negozi veri attorno alla pista: la vetrina secondo quello che vendono, l'insegna sopra la porta, quella a bandiera che si legge
  * arrivando, la tenda. Nomi e posti da OpenStreetMap e da elenchi pubblici; i disegni sono nostri, senza marchi.
  */
 import { dice, grain, painted, type Own } from "@/sparatutto/scena3d/batch";
 
 type C = CanvasRenderingContext2D;
 type UV = readonly [number, number, number, number];
-const GENRES = ["bar", "gelato", "tavola", "forno", "moda", "banca", "farmacia", "edicola", "ferramenta", "bellezza", "casa", "agenzia", "telefoni", "automatico", "alimentari", "bazar"] as const;
+const GENRES = ["bar", "gelato", "tavola", "forno", "moda", "banca", "farmacia", "edicola", "ferramenta", "bellezza", "casa", "agenzia", "telefoni", "automatico", "alimentari", "bazar", "albergo", "galleria"] as const;
 type Genre = (typeof GENRES)[number];
 const OF: Record<string, Genre> = {
   bar: "bar", cafe: "bar", ice_cream: "gelato", restaurant: "tavola", bakery: "forno", pastry: "forno", confectionery: "forno", deli: "alimentari", clothes: "moda", shoes: "moda", sewing: "moda", bank: "banca", pharmacy: "farmacia", chemist: "farmacia",
   newsagent: "edicola", tobacco: "edicola", stationery: "edicola", hardware: "ferramenta", hairdresser: "bellezza", beauty: "bellezza", massage: "bellezza", cosmetics: "bellezza", furniture: "casa", houseware: "casa", estate_agent: "agenzia", travel_agency: "agenzia", telecommunication: "telefoni", vending_machine: "automatico",
+  hotel: "albergo", conference_centre: "albergo", gallery: "galleria", convenience: "alimentari",
 };
 export const genreOf = (kind: string): Genre => OF[kind] ?? "bazar";
 /** Fondo e scritta dell'insegna. */
 const INK: Record<Genre, readonly [string, string]> = {
   bar: ["#4a2418", "#ffe3b0"], gelato: ["#f4bfd0", "#7a2a4a"], tavola: ["#8d2f2b", "#fff3da"], forno: ["#c07f26", "#fffaf0"], moda: ["#26262f", "#f6ecd4"], banca: ["#1f4a8a", "#ffffff"], farmacia: ["#1d7d44", "#ffffff"], edicola: ["#1b2a5a", "#ffffff"],
   ferramenta: ["#e09a2c", "#2a1a0c"], bellezza: ["#6d3a63", "#ffeaf4"], casa: ["#2f5d50", "#fff3da"], agenzia: ["#2b6ca3", "#ffffff"], telefoni: ["#123f9c", "#ffffff"], automatico: ["#c8362c", "#ffffff"], alimentari: ["#6b7a2a", "#fffbe8"], bazar: ["#3e7a4a", "#fffbe8"],
+  albergo: ["#22385e", "#f6e7c0"], galleria: ["#e9e2d3", "#4a2a20"],
 };
 /** Dove il colore si sa: dalle foto, o perché è quello di sempre. */
 const KNOWN: Record<string, readonly [string, string]> = {
   "Banca Popolare di Cortona": ["#0f5f3a", "#dff7e6"], "Intesa Sanpaolo": ["#f6f4ee", "#1f7a3f"], "Acqua & Sapone": ["#1e86c4", "#ffffff"], "Original Marines": ["#14306b", "#ffffff"], "Pizzeria San Lazzaro": ["#1d1e22", "#f4f2ec"], "Simone Del Principe": ["#17171b", "#f4f2ec"],
 };
-/** Nome e mestiere, come stanno nei dati del paese. */
-type Shop = readonly [string, string, number, number];
+/** Nome, cos'è, x, z. */
+export type Shop = readonly [string, string, number, number];
 const colorsOf = ([name, kind]: Shop) => KNOWN[name] ?? INK[genreOf(kind)];
-const EMBLEM: Record<Genre, string> = { bar: "BAR", gelato: "GELATI", tavola: "CUCINA", forno: "FORNO", moda: "MODA", banca: "BANCA", farmacia: "✚", edicola: "T", ferramenta: "UTENSILI", bellezza: "✂", casa: "CASA", agenzia: "i", telefoni: "TEL", automatico: "24h", alimentari: "TIPICO", bazar: "★" };
-const emblemOf = ([name, kind]: Shop) => kind === "newsagent" ? "EDICOLA" : kind === "stationery" ? "UFFICIO" : kind === "hairdresser" ? "✂" : genreOf(kind) === "bellezza" ? "✿" : kind === "sewing" ? "SARTORIA" : name === "Acqua & Sapone" ? "●" : EMBLEM[genreOf(kind)];
+const EMBLEM: Record<Genre, string> = { bar: "BAR", gelato: "GELATI", tavola: "CUCINA", forno: "FORNO", moda: "MODA", banca: "BANCA", farmacia: "✚", edicola: "T", ferramenta: "UTENSILI", bellezza: "✂", casa: "CASA", agenzia: "i", telefoni: "TEL", automatico: "24h", alimentari: "TIPICO", bazar: "★", albergo: "HOTEL", galleria: "ARTE" };
+const emblemOf = ([name, kind]: Shop) => kind === "newsagent" ? "EDICOLA" : kind === "stationery" ? "UFFICIO" : kind === "hairdresser" ? "✂" : genreOf(kind) === "bellezza" ? "✿" : kind === "conference_centre" ? "CONVEGNI" : kind === "sewing" ? "SARTORIA" : name === "Acqua & Sapone" ? "●" : EMBLEM[genreOf(kind)];
 
-const cell = (i: number, cols: number, rows: number): UV => { const x = i % cols, y = Math.floor(i / cols), e = 0.002; return [x / cols + e, 1 - (y + 1) / rows + e, (x + 1) / cols - e, 1 - y / rows - e]; };
-/** Dove stanno, nei loro disegni, la vetrina, l'insegna e la bandiera del negozio. */
-export const frontOf = ([, kind]: Shop) => cell(GENRES.indexOf(genreOf(kind)), 4, 4);
-export const plateOf = (i: number) => cell(i, 4, 16);
-export const bladeOf = (i: number) => cell(i, 8, 8);
-/** La tenda: solo dove di solito c'è. */
+const ROWS = Math.ceil(GENRES.length / 4), cell = (i: number, cols: number, rows: number): UV => { const x = i % cols, y = Math.floor(i / cols), e = 0.002; return [x / cols + e, 1 - (y + 1) / rows + e, (x + 1) / cols - e, 1 - y / rows - e]; };
 const CLOTH: Partial<Record<Genre, string>> = { bar: "#7a2f22", gelato: "#d9668c", tavola: "#8d2f2b", forno: "#c07f26", edicola: "#1f3a7a", alimentari: "#5f7a2a", casa: "#2f5d50", ferramenta: "#b8501f" };
 const CLOTHS = Object.keys(CLOTH) as Genre[];
-export const clothOf = ([, kind]: Shop, i: number): UV | null => { const k = CLOTHS.indexOf(genreOf(kind)); return k < 0 || i % 4 === 3 ? null : [0, 1 - (k + 0.96) / CLOTHS.length, 1, 1 - (k + 0.04) / CLOTHS.length]; };
 
 /** Scrive un nome su una o più righe, il più grande che ci sta. */
 function fit(c: C, text: string, x: number, y: number, w: number, h: number, lines: number, most: number) {
@@ -51,6 +47,7 @@ function fit(c: C, text: string, x: number, y: number, w: number, h: number, lin
   }
 }
 
+/** I disegni dei negozi di un paese, e dove stanno dentro la vetrina, l'insegna, la bandiera e la tenda di ognuno. */
 export function shopArt(own: Own, shops: readonly Shop[]) {
   const plates = painted(2048, 2048, (c) => shops.forEach((shop, i) => {
     const [name] = shop, [back, ink] = colorsOf(shop), x = (i % 4) * 512, y = Math.floor(i / 4) * 128;
@@ -65,9 +62,16 @@ export function shopArt(own: Own, shops: readonly Shop[]) {
     c.fillStyle = ink; fit(c, name.toLocaleUpperCase("it"), x + 128, y + 174, 232, 150, 3, 62);
     c.strokeStyle = ink; c.lineWidth = 5; c.strokeRect(x + 6, y + 6, 244, 244);
   }), own);
-  const windows = painted(2048, 1280, (c) => GENRES.forEach((g, i) => { c.save(); c.beginPath(); c.rect((i % 4) * 512, Math.floor(i / 4) * 320, 512, 320); c.clip(); c.translate((i % 4) * 512, Math.floor(i / 4) * 320); front(c, g, i); c.restore(); }), own);
+  const windows = painted(2048, ROWS * 320, (c) => GENRES.forEach((g, i) => { c.save(); c.beginPath(); c.rect((i % 4) * 512, Math.floor(i / 4) * 320, 512, 320); c.clip(); c.translate((i % 4) * 512, Math.floor(i / 4) * 320); front(c, g, i); c.restore(); }), own);
   const cloth = painted(256, CLOTHS.length * 64, (c) => CLOTHS.forEach((g, k) => { for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? "#f6ecd4" : CLOTH[g]!; c.fillRect(i * 16, k * 64, 16, 64); } c.fillStyle = "rgba(0,0,0,.14)"; c.fillRect(0, k * 64 + 48, 256, 16); }), own);
-  return { plates, blades, windows, cloth };
+  return {
+    plates, blades, windows, cloth,
+    frontOf: (i: number) => cell(GENRES.indexOf(genreOf(shops[i][1])), 4, ROWS),
+    plateOf: (i: number) => cell(i, 4, 16),
+    bladeOf: (i: number) => cell(i, 8, 8),
+    /** La tenda: solo dove di solito c'è. */
+    clothOf: (i: number): UV | null => { const k = CLOTHS.indexOf(genreOf(shops[i][1])); return k < 0 || i % 4 === 3 ? null : [0, 1 - (k + 0.96) / CLOTHS.length, 1, 1 - (k + 0.04) / CLOTHS.length]; },
+  };
 }
 
 /** Una vetrina intera, 512 × 320: la porta a destra, la merce dietro al vetro. */
@@ -123,6 +127,13 @@ function front(c: C, g: Genre, seed: number) {
   } else if (g === "alimentari") {
     for (let i = 0; i < 8; i++) { const x = 46 + i * 38; rect("#3a2414", x, 16, 2, 22); if (i % 2) { c.fillStyle = "#8a3a2a"; c.beginPath(); c.ellipse(x, 66, 15, 30, 0.1, 0, 7); c.fill(); rect("#e9d3b0", x - 4, 92, 8, 12); } else for (let k = 0; k < 4; k++) disc("#7a2f22", x, 46 + k * 16, 9); }
     for (const y of [174, 226]) shelf(y, 34, (x) => { if (r() < 0.5) { disc("#e9c46a", x + 12, y - 14, 15); rect("#d9a53c", x - 2, y - 6, 29, 6); } else { rect("#3d5a2a", x + 4, y - 34, 11, 34); rect("#e9dcc0", x + 4, y - 20, 11, 10); } }); for (let i = 0; i < 12; i++) disc(pick(["#cf3a2e", "#e0792a", "#7c9a3c"]), 40 + i * 26, 268, 11);
+  } else if (g === "albergo") {
+    // L'ingresso con il bancone, le chiavi appese e una lampada.
+    rect("#7a3d30", 24, 16, 316, 150); rect("#5b3419", 60, 196, 244, 90); rect("#3a2414", 52, 186, 260, 12); for (let i = 0; i < 12; i++) { const x = 92 + (i % 6) * 32, y = 52 + Math.floor(i / 6) * 44; rect("#3a2414", x - 11, y - 12, 24, 34); disc("#e8c15a", x, y - 2, 5); rect("#e8c15a", x - 1, y, 3, 16); }
+    rect("#d9a53c", 250, 152, 5, 34); c.fillStyle = "#fff3da"; c.beginPath(); c.moveTo(230, 156); c.lineTo(276, 156); c.lineTo(266, 128); c.lineTo(240, 128); c.fill(); disc("#d9a53c", 110, 180, 9); write("RECEPTION", 182, 242, 220, 30, "#f6e7c0");
+  } else if (g === "galleria") {
+    rect("#f4efe4", 24, 16, 316, 270); for (const [x, y, w, h] of [[44, 44, 84, 108], [150, 34, 74, 74], [246, 52, 76, 96], [150, 130, 74, 60]] as const) { rect("#b8862f", x - 6, y - 6, w + 12, h + 12); rect(pick(["#9fc4e0", "#e8c98a", "#d9a08a"]), x, y, w, h); rect(pick(["#7c9a3c", "#c98a2e", "#8a3b2f"]), x, y + h * 0.6, w, h * 0.4); disc(pick(["#fff3da", "#cf3a2e", "#f2c13a"]), x + w * (0.3 + r() * 0.4), y + h * 0.35, 9); }
+    rect("#d8cfbe", 250, 200, 62, 86); c.fillStyle = "#8a7a66"; c.beginPath(); c.ellipse(281, 178, 15, 24, 0.2, 0, 7); c.fill();
   } else {
     for (const y of [84, 148, 212, 272]) shelf(y, 30, (x) => { const k = 20 + r() * 26; rect(pick(["#7c9a3c", "#f2e08a", "#2f8a5a", "#e9dcc0", "#c98a2e", "#8fb8cf"]), x, y - k, 22, k); rect("rgba(255,255,255,.5)", x + 4, y - k * 0.65, 14, 7); });
   }

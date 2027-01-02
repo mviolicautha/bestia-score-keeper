@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import { coatOf } from "./colori";
 import type { World } from "./mondo";
-import type { Track } from "./pista";
 import { ALL, ITEMS, type ItemId } from "./oggetti";
+import type { Track } from "./pista";
 
 export interface Row { id: number; name: string; place: number; time: number; done: boolean; best: number | null; me: boolean }
 /** Una fotografia della gara, per lo schermo. */
@@ -42,7 +42,7 @@ export function ItemSlot({ hud }: { hud: Hud }) {
 /** La pista vista dall'alto: il riquadro, con un margine attorno, e il disegno della strada. */
 export function planOf({ OUTLINE }: Pick<Track, "OUTLINE">, edge = 16) {
   const xs = OUTLINE.map((p) => p[0]), zs = OUTLINE.map((p) => p[1]), x = Math.min(...xs) - edge, z = Math.min(...zs) - edge, w = Math.max(...xs) - x + edge, h = Math.max(...zs) - z + edge;
-  return { w, h, view: `${x} ${z} ${w} ${h}`, path: `M${OUTLINE.map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join("L")}Z` };
+  return { w, h, box: `${x} ${z} ${w} ${h}`, path: `M${OUTLINE.map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join("L")}Z` };
 }
 /** La piantina del giro: un puntino per ognuno, il proprio più grosso. Si muove da sola, senza passare dallo schermo. */
 export function MiniMap({ world }: { world: World }) {
@@ -56,11 +56,11 @@ export function MiniMap({ world }: { world: World }) {
     move();
     return () => cancelAnimationFrame(id);
   }, [world]);
-  const { OUTLINE, STARTS, LAP } = world.track, { view, path, w } = planOf(world.track, world.track.twoWay ? 34 : 16);
+  const { OUTLINE, STARTS, LAP } = world.track, { box, path, w } = planOf(world.track, world.track.twoWay ? 34 : 16);
   // Una pista più lunga sta nello stesso posto: linee e puntini si ingrossano, se no non si vedono.
-  const k = w / 440;
+  const k = Math.max(1, w / 440);
   return (
-    <svg aria-hidden viewBox={view} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+    <svg aria-hidden viewBox={box} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
       <path d={path} fill="none" stroke="rgba(10,12,20,.65)" strokeWidth={22 * k} strokeLinejoin="round" />
       <path d={path} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={10 * k} strokeLinejoin="round" />
       {STARTS.map((s) => { const i = Math.round((s / LAP) * OUTLINE.length), [a, b] = [OUTLINE[i], OUTLINE[i + 1]]; return <path key={s} d={`M${a[0] + (b[1] - a[1]) * 2 * k} ${a[1] - (b[0] - a[0]) * 2 * k}L${a[0] - (b[1] - a[1]) * 2 * k} ${a[1] + (b[0] - a[0]) * 2 * k}`} stroke="#e0392b" strokeWidth={9 * k} />; })}

@@ -11,8 +11,8 @@ import { coatOf } from "@/kart/colori";
 import { SKILLS, type Skill } from "@/kart/computer";
 import { ENGINES, type Engine } from "@/kart/mondo";
 import { ALL, ITEMS } from "@/kart/oggetti";
-import { lineup, loadChoice, loadTally, MAX, recordOf, sameName, saveChoice, SIZES, type Choice, type Tally } from "@/kart/partita";
-import { trackOf, TRACKS, type TrackId } from "@/kart/pista";
+import { lapKey, lineup, loadChoice, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Tally } from "@/kart/partita";
+import { TRACK_IDS, TRACKS, type TrackId } from "@/kart/piste";
 import { clockOf, planOf } from "@/kart/Schermo";
 import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
@@ -20,11 +20,8 @@ import { characterKey } from "@/lib/avatar/store";
 import { getGroups, type GroupMember } from "@/lib/groups";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
 
-/** La pista vista dall'alto. */
-function Plan({ id, className }: { id: TrackId; className: string }) {
-  const { view, path, w, h } = planOf(trackOf(id), id === "camucia" ? 14 : 34), k = Math.max(w / 436, h / 327);
-  return <svg aria-hidden viewBox={view} className={className}><path d={path} fill="none" stroke="#fff" strokeOpacity=".15" strokeWidth={26 * k} strokeLinejoin="round" /><path d={path} fill="none" stroke="#ffc21a" strokeWidth={11 * k} strokeLinejoin="round" /></svg>;
-}
+const PLANS = Object.fromEntries(TRACK_IDS.map((id) => [id, planOf(TRACKS[id].track, TRACKS[id].track.twoWay ? 34 : 14)])) as Record<TrackId, ReturnType<typeof planOf>>;
+const kmOf = (id: TrackId) => `${(TRACKS[id].track.LAP / 1000).toLocaleString("it", { maximumFractionDigits: 1 })} km`;
 const pick = (on: boolean) => `rounded-xl py-2.5 text-sm font-bold transition disabled:opacity-30 ${on ? "bg-gold-400 text-night-950" : "bg-night-800 ring-1 ring-white/10 hover:bg-night-700"}`;
 const TITLE = "mb-2 text-xs font-semibold uppercase tracking-widest text-white/40";
 
@@ -66,7 +63,7 @@ export default function KartHome() {
   }, [registered]);
 
   if (!choice) return <main className="mx-auto min-h-dvh max-w-lg px-4 pt-[max(1.5rem,env(safe-area-inset-top))]"><GameSwitch current="kart" page="partite" /><Loading className="mt-8" /></main>;
-  const { people, size, track } = choice, where = TRACKS[track], field = lineup(choice), alone = size === 1, set = (o: Partial<Choice>) => setChoice({ ...choice, ...o });
+  const { people, size } = choice, field = lineup(choice), alone = size === 1, set = (o: Partial<Choice>) => setChoice({ ...choice, ...o });
   const looks = Object.fromEntries(field.flatMap((p) => (isEmpty(p.character) ? [] : [[characterKey(p.name), p.character!]])));
   const missing = friends.filter((m) => !people.some((p) => sameName(p.name, m.name))), full = people.length >= MAX;
   const add = (who: string, character?: CharacterConfig | null) => {
@@ -91,22 +88,17 @@ export default function KartHome() {
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <GameSwitch current="kart" page="partite" className="mb-5" />
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Kartmucia</p>
-          <h1 className="text-2xl font-black leading-tight">{where.title}</h1>
-          <p className="mt-1 text-sm text-white/60">{(trackOf(track).LAP / 1000).toLocaleString("it", { maximumFractionDigits: 1 })} km {where.about}. In verticale o in orizzontale.</p>
-        </div>
-        <Plan id={track} className="h-24 w-28 shrink-0" />
-      </div>
-
-      <div role="group" aria-label="Pista" className="mt-5 grid grid-cols-2 gap-2">
-        {(Object.keys(TRACKS) as TrackId[]).map((id) => (
-          <button key={id} type="button" aria-pressed={track === id} onClick={() => set({ track: id, laps: TRACKS[id].laps.includes(choice.laps) ? choice.laps : TRACKS[id].laps[1] })} className={`flex items-center gap-2 rounded-2xl p-3 text-left font-black transition ${track === id ? "bg-gold-400/15 ring-2 ring-gold-400" : "bg-night-800 ring-1 ring-white/10 hover:bg-night-700"}`}>
-            <Plan id={id} className="h-10 w-14 shrink-0" />
-            <span className="min-w-0">{TRACKS[id].label}<span className="block text-xs font-semibold text-white/55">{TRACKS[id].kind}</span></span>
+      <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Kartmucia</p>
+      <h1 className="text-2xl font-black leading-tight">{TRACKS[choice.track].title}</h1>
+      <p className="mt-1 text-sm text-white/60">Per le strade vere, con le vostre facce al volante. In verticale o in orizzontale.</p>
+      <div role="radiogroup" aria-label="Su che pista" className="mt-4 grid grid-cols-2 gap-3">
+        {TRACK_IDS.map((id) => { const { box, path, w, h } = PLANS[id], { laps } = TRACKS[id], k = Math.max(1, w / 436, h / 327); return (
+          <button key={id} type="button" role="radio" aria-checked={choice.track === id} onClick={() => set({ track: id, laps: laps.some((n) => n === choice.laps) ? choice.laps : laps[1] })} className={`flex flex-col rounded-2xl bg-night-800 p-4 text-left transition last:odd:col-span-2 ${choice.track === id ? "ring-2 ring-gold-400" : "ring-1 ring-white/10 hover:bg-night-700"}`}>
+            <svg aria-hidden viewBox={box} className="h-20 w-full"><path d={path} fill="none" stroke="#fff" strokeOpacity=".15" strokeWidth={26 * k} strokeLinejoin="round" /><path d={path} fill="none" stroke={choice.track === id ? "#ffc21a" : "#a9adb8"} strokeWidth={11 * k} strokeLinejoin="round" /></svg>
+            <span className="mt-2 flex items-baseline justify-between gap-2 font-bold leading-tight">{TRACKS[id].name}<span className={`text-xs font-semibold ${choice.track === id ? "text-gold-400" : "text-white/50"}`}>{kmOf(id)}</span></span>
+            <span className="mt-0.5 block text-xs text-white/55">{TRACKS[id].about}</span>
           </button>
-        ))}
+        ); })}
       </div>
 
       <Button className="mt-5 flex w-full items-center justify-center gap-2 py-4 text-lg" disabled={!people.length} onClick={() => { saveChoice(choice); router.push("/kart/gioca"); }}>
@@ -144,7 +136,7 @@ export default function KartHome() {
 
       {options("Quanti kart", SIZES, size, (n) => set({ size: n }), (n) => (n === 1 ? "A tempo" : String(n)), (n) => n > 1 && n < people.length)}
       {options("Cilindrata", Object.keys(ENGINES) as Engine[], choice.engine, (engine) => set({ engine }), (e) => ENGINES[e].label)}
-      {options("Giri", where.laps, choice.laps, (laps) => set({ laps }))}
+      {options("Giri", TRACKS[choice.track].laps, choice.laps, (laps) => set({ laps }))}
       {!alone && <>{options("Quanto vanno forte gli altri", Object.keys(SKILLS) as Skill[], choice.skill, (skill) => set({ skill }), (s) => SKILLS[s].label)}<p className="mt-1 text-xs text-white/45">{SKILLS[choice.skill].about}.</p></>}
 
       <section aria-label="Cosa c'è nelle casse" className="mt-7">
@@ -158,7 +150,7 @@ export default function KartHome() {
         <section aria-label="I tuoi tempi" className="mt-7">
           <h2 className={TITLE}>I tuoi tempi, su questo dispositivo</h2>
           <dl className="grid grid-cols-3 gap-2 text-center">
-            {([...(tally.races ? [["Vinte", `${tally.wins}/${tally.races}`], ["Podi", tally.podiums]] : []), ...(Object.keys(ENGINES) as Engine[]).flatMap((e) => { const best = tally.laps[recordOf(track, e)]; return best ? [[`Giro, ${ENGINES[e].label}`, clockOf(best, 2)]] : []; })] as [string, string | number][]).map(([k, v]) => (
+            {([...(tally.races ? [["Vinte", `${tally.wins}/${tally.races}`], ["Podi", tally.podiums]] : []), ...(Object.keys(ENGINES) as Engine[]).flatMap((e) => { const best = tally.laps[lapKey(choice.track, e)]; return best ? [[`${TRACKS[choice.track].name}, ${ENGINES[e].label}`, clockOf(best, 2)]] : []; })] as [string, string | number][]).map(([k, v]) => (
               <div key={k} className="flex flex-col-reverse rounded-2xl bg-night-800 py-3 ring-1 ring-white/5"><dt className="text-xs text-white/50">{k}</dt><dd className="tabular text-xl font-black">{v}</dd></div>
             ))}
           </dl>

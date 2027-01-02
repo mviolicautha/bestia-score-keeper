@@ -7,11 +7,10 @@ import { SPARK_INK } from "../colori";
 import { framing } from "../inquadratura";
 import { sparkOf, type World, type WorldEvent } from "../mondo";
 import { clamp, turnOf } from "../pista";
-import { createTown } from "./citta";
+import { createTown, type Place } from "./citta";
 import { createThings } from "./cose3d";
 import { createEffects } from "./effetti";
 import { createGarage } from "./kart3d";
-import type { Place } from "./paesi";
 import { Driver } from "./pilota";
 
 /** `giro`: la camera gira attorno alla griglia, prima di cominciare. */
@@ -93,8 +92,8 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), lookTo = new THREE.Vector3();
   let clock = 0, shake = 0, yaw = world.me.yaw, height = world.me.y, swoop = 0, ended = 0, side = 0;
   /** Tiene la camera dentro alla strada: le case non si attraversano. */
-  const keepIn = (p: THREE.Vector3, near: number) => {
-    const s = locate(p.x, p.z, near), by = max(0, s.d - s.right - 0.5) - max(0, -s.d - s.left - 0.5);
+  const wall = Math.min(0.5, where.walk.wide - 0.3), keepIn = (p: THREE.Vector3, near: number) => {
+    const s = locate(p.x, p.z, near), by = max(0, s.d - s.right - wall) - max(0, -s.d - s.left - wall);
     p.x += s.tz * by; p.z -= s.tx * by;
     p.y = max(p.y, ground(p.x, p.z) + 0.7);
   };

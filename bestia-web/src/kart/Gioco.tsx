@@ -11,7 +11,7 @@ import { Controls } from "./comandi";
 import { ENGINES, sparkOf, World, type Setup, type WorldEvent } from "./mondo";
 import { ITEMS } from "./oggetti";
 import { saveResult } from "./partita";
-import { TRACKS } from "./pista";
+import { TRACKS } from "./piste";
 import { clockOf, hudOf, ItemSlot, MiniMap, Results, type Hud } from "./Schermo";
 import { Track3D } from "./scena3d";
 import type { Scene } from "./scena3d/scena";
