@@ -45,7 +45,7 @@ if STICK:
     START = (-345, -243.7)
     WIDE, TIGHT = 5.6, 5.0
     MAP = (-580, -400, 1180, 780); GX, GZ, SOFT = (-700, 720), (-520, 520), 16
-    WOODS, TRIES, SPACED = ((-570, 590), (-390, 370)), 160000, 8.5
+    WOODS, TRIES, SPACED = ((-570, 590), (-390, 370)), 160000, 6.5
     FX, FZ = (-7000, 4500), (-4500, 7000)
     TITLE, ABOUT = "Il Parterre di Cortona, avanti e indietro: dove passa la pista e quanto è larga.", "Cortona attorno al Parterre: serve solo a chi disegna."
 STEP = 2.0
@@ -286,6 +286,7 @@ wood = (G >= R * 0.99) & (G > Bl * 1.05) & (lum < 78) & (lum > 14) & ~built
 def share(m, x, z, r):
     u, v = pix(x, z); k = int(r / 0.435); u, v = int(u), int(v)
     s = m[max(0, v - k):v + k + 1, max(0, u - k):u + k + 1]; return s.mean() if s.size else 0
+if STICK: wood = green & (lum < 118) & (lum > 14)   # qui il bosco è di foglia chiara, e chiude quasi tutto
 rng = np.random.default_rng(7); trees = []
 for _ in range(TRIES):
     x, z = rng.uniform(*WOODS[0]), rng.uniform(*WOODS[1]); d = near((x, z))
@@ -296,6 +297,14 @@ for _ in range(TRIES):
     if share(wood, x, z, r) < 0.72 or share(built, x, z, 1.2) > 0: continue
     if any(math.hypot(x - a, z - b) < (4.6 if d < 30 else SPACED) for a, b, _ in trees): continue
     trees.append((x, z, r))
+# Le chiome sul viale: una ogni 6 metri per parte dove la foto le mostra; 2 se coprono anche la strada, che lì è una galleria.
+crowns, SLIP = [], -4                     # al Parterre la foto è spostata di quattro metri verso monte
+if STICK:
+    for i in range(6, next(k for k in range(len(C)) if half[k, 0] > 6.6 and k > 300) - 4, 3):
+        cover = lambda d: share(wood, *(C[i] + N[i] * (d + SLIP)), 2.2)
+        for side in (-1, 1):
+            if cover(side * 7.5) > 0.45: crowns.append([*rel(C[i] + N[i] * side * 8.9), 2 if (cover(side * 2.5) + cover(0)) / 2 > 0.5 else 1])
+    print("chiome sul viale", len(crowns), "che chiudono", sum(k[2] == 2 for k in crowns))
 lawn = [[1 if share(green, x + SHIFT[0], z + SHIFT[1], 2) > 0.5 else 0 for x in range(MAP[0], MAP[0] + MAP[2] + 1, 4)] for z in range(MAP[1], MAP[1] + MAP[3] + 1, 4)]
 print("alberi", len(trees), "negozi", len(NAMES), "strade", len(roads))
 
@@ -341,6 +350,7 @@ with open(f"{OUT}/paese.ts", "w") as f:
     f.write("/** Larghezza e percorso, x e z di fila. */\nexport const ROADS: readonly Row[] = " + many([[w, *[v for q in p for v in q]] for w, p in roads], 4) + ";\n")
     f.write("/** Nome, cos'è, x, z. */\nexport const SHOPS: readonly (readonly [string, string, number, number])[] = " + many(list(NAMES.values()), 3) + ";\n")
     f.write("/** x, z, quanto è grande. */\nexport const TREES: readonly Row[] = " + many([[*rel(t), t[2]] for t in trees]) + ";\n")
+    if STICK: f.write("/** Le chiome lungo il viale: x, z, e 2 se arrivano a coprire la strada, 1 se no. */\nexport const CROWNS: readonly Row[] = " + many(crowns) + ";\n")
     f.write("/** Dove c'è verde: una casella ogni 4 metri da x " + f"{MAP[0]}, z {MAP[1]}" + ". */\nexport const LAWN: readonly string[] = " + rows(["".join(map(str, r)) for r in lawn]) + ";\n")
     f.write(f"/** Le colline, in metri sopra il traguardo. */\nexport const HILLS: {{ readonly x: number; readonly z: number; readonly step: number; readonly rows: readonly Row[] }} = {{ x: {FX[0]}, z: {FZ[0]}, step: {FAR}, rows: {rows(hills)} }};\n")
     f.write("/** Le case di Cortona: x, z, quota, lunga, larga, alta, girata. */\nexport const CORTONA: readonly Row[] = " + many(old, 10) + ";\n")

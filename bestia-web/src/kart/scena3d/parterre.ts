@@ -1,68 +1,97 @@
 /**
- * Quello che c'è solo al Parterre di Cortona: i filari con le panchine di pietra, il muretto verso la valle, la fontana con i
- * delfini, l'obelisco di piazza Carbonaia in mezzo al primo giro di boa, e davanti ai campi da tennis il secondo.
+ * Quello che c'è solo al Parterre di Cortona. Com'è fatto viene dalle foto e dagli articoli su ValdichianaOggi e Arezzo24:
+ * il monumento ai Caduti di Delfo Paoletti (1925), la fontana dei delfini di Ignazio Lucibello (1954), la colomba della pace
+ * di John Kehoe (1994), l'Alberone, l'obelisco di Garibaldi in piazza Carbonaia (1894). Chiome, muro dello spiazzo e campi da
+ * tennis stanno dove li danno la foto aerea e OpenStreetMap. Di inventato c'è il secondo giro di boa.
  */
 import * as THREE from "three";
 import { at, box, lathe, painted, type Batch, type Own } from "@/sparatutto/scena3d/batch";
 import type { Track } from "../pista";
 
 const { PI, atan2, cos, floor, hypot, sin } = Math;
-interface Tools { own: Own; b: Batch; flat: Batch; std: (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial; track: Track; /** Se a tanti metri da lì non ci sono case. */ clear: (x: number, z: number, m: number) => boolean }
-/** Il monumento, la fontana e i due campi da tennis, dove stanno su OpenStreetMap. */
-const MONUMENT = [-325.4, -231.5] as const, FOUNTAIN = [-285.8, -223.6] as const, COURTS = [[516.6, 253.6], [534.3, 254.2]] as const;
+interface Tools { own: Own; b: Batch; flat: Batch; std: (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial; track: Track; /** Se a tanti metri da lì non ci sono case. */ clear: (x: number, z: number, m: number) => boolean; /** Le chiome del viale: x, z, 2 se coprono la strada. */ crowns: readonly (readonly number[])[] }
+/** Il monumento, la fontana e i due campi da tennis, dove stanno su OpenStreetMap; la colomba e l'Alberone, all'incirca. */
+const MONUMENT = [-325.4, -231.5] as const, FOUNTAIN = [-285.8, -223.6] as const, COURTS = [[516.6, 253.6], [534.3, 254.2]] as const, DOVE = 92, CEDAR = 664;
+/** Dove un albero della foto finirebbe nella vasca o sul monumento. */
+export const occupied = (x: number, z: number) => hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) < 7.5 || hypot(x - MONUMENT[0], z - MONUMENT[1]) < 4.5;
+/** Il muro di sostegno attorno allo spiazzo della fontana. */
+const WALL = [[-339.9, -238.3], [-312.5, -207.4], [-304.7, -201.2], [-296.6, -196.8], [-289.3, -194.4], [-282.1, -193.2], [-272.9, -193.7], [-265.5, -196.6], [-259, -201.8], [-253.3, -202.5], [-248.1, -204.6], [-244.2, -207.3], [-240.9, -211.2], [-239, -215.2]] as const;
+/** Lo spiazzo: il muro, chiuso dal viale. */
+export const RONDO: readonly (readonly [number, number])[] = [...WALL, [-242, -224.5], [-263.4, -239.4], [-284.5, -246.9], [-302.6, -247.3], [-333, -244.3]];
 
-/** Mette tutto e dà gli alberi dei filari: x, z, quanto sono grandi. */
-export function decorateParterre({ own, b, flat, std, track, clear }: Tools): (readonly number[])[] {
+/** Mette tutto e dà gli alberi del viale: x, z, quanto sono grandi (3 è l'Alberone). */
+export function decorateParterre({ own, b, flat, std, track, clear, crowns }: Tools): (readonly number[])[] {
   const { LAP, ROUNDS, ground, spotAt } = track;
   const stone = std({ color: "#cfc3ab", roughness: 0.85 }), pale = std({ color: "#e9e1cf", roughness: 0.7 }), bronze = std({ color: "#4d5f4c", metalness: 0.5, roughness: 0.5 }), iron = std({ color: "#3a3d40", metalness: 0.6, roughness: 0.45 });
   const text = (c: CanvasRenderingContext2D, t: string, x: number, y: number, font: string, wide: number) => { c.font = font; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(t, x, y, wide); };
 
-  // --- Filari, panchine e muretto, lungo il viale ---
-  const trees: number[][] = [], stem = (s: number) => spotAt(s).left < 6.6, open = (x: number, z: number, m: number) => clear(x, z, m) && hypot(x - MONUMENT[0], z - MONUMENT[1]) > 7 && hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) > 10;
-  for (let s = 6, k = 0; s < LAP; s += 9, k++) {
-    if (!stem(s)) continue;
-    const p = spotAt(s, 10.4);
-    if (open(p.x, p.z, 2.6)) trees.push([p.x, p.z, 2.3 + (k % 3) * 0.15]);
-    const q = spotAt(s + 4.5, 9.2);
-    if (k % 3 || !open(q.x, q.z, 1.4)) continue;
+  // --- Le chiome del viale, le panchine di pietra e il muro dello spiazzo ---
+  const open = (x: number, z: number, m: number) => clear(x, z, m) && hypot(x - MONUMENT[0], z - MONUMENT[1]) > 7 && hypot(x - FOUNTAIN[0], z - FOUNTAIN[1]) > 10, big = spotAt(CEDAR, -10.6);
+  const trees: number[][] = [...crowns.filter(([x, z]) => open(x, z, 1.6) && hypot(x - big.x, z - big.z) > 8).map((k) => [...k]), [big.x, big.z, 3]];
+  const bench = (s: number, d: number) => {
+    const q = spotAt(s, d); if (!open(q.x, q.z, 1.4) || trees.some(([x, z]) => hypot(x - q.x, z - q.z) < 1.9)) return;
     const m = at(q.x, ground(q.x, q.z), q.z, q.yaw), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v));
-    b.add(stone, box(0.55, 0.16, 2.3), on(0, 0.48, 0));
-    for (const o of [-0.8, 0.8]) b.add(stone, box(0.45, 0.42, 0.3), on(0, 0.2, o));
-  }
-  // La valle sta a destra di chi va verso i campi da tennis.
-  for (let s = 110; s < 930; s += 3) {
-    const p = spotAt(s, 12.6), q = spotAt(s + 3, 12.6), long = hypot(q.x - p.x, q.z - p.z), c = [(p.x + q.x) / 2, (p.z + q.z) / 2] as const;
-    if (!clear(c[0], c[1], 1)) continue;
-    const y = ground(c[0], c[1]), yaw = atan2(q.x - p.x, q.z - p.z);
-    b.add(stone, box(0.45, 1.5, long + 0.05), at(c[0], y - 0.1, c[1], yaw)); b.add(pale, box(0.6, 0.1, long + 0.05), at(c[0], y + 0.7, c[1], yaw));
-  }
+    b.add(stone, box(0.55, 0.16, 2.3), on(0, 0.48, 0)); for (const o of [-0.8, 0.8]) b.add(stone, box(0.45, 0.42, 0.3), on(0, 0.2, o));
+  };
+  for (let s = 9; s < LAP; s += 27) if (spotAt(s).left < 6.6) bench(s, 8.6);
+  bench(CEDAR, -8.2);
+  WALL.forEach(([x0, z0], i) => {
+    const e = WALL[i + 1]; if (!e) return;
+    const l = hypot(e[0] - x0, e[1] - z0), m = Math.ceil(l / 3);
+    for (let k = 0; k < m; k++) { const u = (k + 0.5) / m, x = x0 + (e[0] - x0) * u, z = z0 + (e[1] - z0) * u, y = ground(x, z), yaw = atan2(e[0] - x0, e[1] - z0); b.add(stone, box(0.45, 2.6, l / m + 0.05), at(x, y - 0.6, z, yaw)); b.add(pale, box(0.6, 0.1, l / m + 0.05), at(x, y + 0.75, z, yaw)); }
+  });
 
-  // --- La fontana: una vasca tonda, l'acqua e i delfini intrecciati ---
-  { const [x, z] = FOUNTAIN, y = ground(x, z), water = std({ color: "#5fa9b5", roughness: 0.12, metalness: 0.2 });
-    b.add(stone, new THREE.CylinderGeometry(6.4, 6.6, 3, 40), at(x, y - 1.35, z));
-    b.add(pale, lathe([[3.9, 0], [4.5, 0], [4.5, 0.75], [4.7, 0.85], [4.2, 0.95], [3.9, 0.85], [3.9, 0]], 40), at(x, y + 0.1, z));
-    flat.add(water, new THREE.CylinderGeometry(3.95, 3.95, 0.05, 40), at(x, y + 0.72, z));
-    b.add(stone, lathe([[0, 0], [1.1, 0], [0.7, 0.9], [0.5, 1.5], [0.9, 1.8], [0, 1.85]], 20), at(x, y + 0.2, z));
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * PI * 2, curve = new THREE.CatmullRomCurve3([[0.75, 1.9], [1.15, 2.3], [0.9, 3], [0.35, 3.4], [0.3, 4.1]].map(([r, h], i) => new THREE.Vector3(sin(a + i * 0.5) * r, h, cos(a + i * 0.5) * r)));
-      b.add(bronze, new THREE.TubeGeometry(curve, 18, 0.24, 9), at(x, y + 0.1, z));
-      b.add(bronze, new THREE.SphereGeometry(0.34, 12, 9), at(x + sin(a) * 0.75, y + 2, z + cos(a) * 0.75, a, 0.5, 0, 0.9, 0.9, 1.5));
-      b.add(bronze, new THREE.ConeGeometry(0.4, 0.5, 4), at(x + sin(a + 2) * 0.3, y + 4.4, z + cos(a + 2) * 0.3, a, PI, 0, 1, 1, 0.3));
-      flat.add(water, new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(sin(a) * 1.2, 2, cos(a) * 1.2), new THREE.Vector3(sin(a) * 2.3, 2.5, cos(a) * 2.3), new THREE.Vector3(sin(a) * 3.1, 0.6, cos(a) * 3.1)), 12, 0.05, 6), at(x, y + 0.1, z));
-    } }
+  // --- La fontana dei delfini: vasca, basamento di travertino, due putti a testa in giù avvolti dai delfini e in mezzo la conchiglia ---
+  const verdigris = std({ color: "#5b6f62", metalness: 0.35, roughness: 0.55 }), travertine = std({ color: "#cdb083", roughness: 0.75 }), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  const pipe = (r: number, ...p: THREE.Vector3[]) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 16, r, 8);
+  { const [x, z] = FOUNTAIN, y = ground(x, z), e = spotAt(track.locate(x, z).s), water = std({ color: "#7f9a4e", roughness: 0.1, metalness: 0.15 }), spray = std({ color: "#f2fbff", transparent: true, opacity: 0.6 }), m = at(x, y, z, atan2(e.x - x, e.z - z)), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v));
+    b.add(pale, lathe([[4.7, -1], [5.3, -1], [5.3, 0.55], [5.5, 0.62], [5.5, 0.75], [4.7, 0.75], [4.7, 0]], 44), on(0, 0, 0));
+    flat.add(water, new THREE.CylinderGeometry(4.75, 4.75, 0.05, 44), on(0, 0.52, 0));
+    b.add(travertine, box(3.3, 1.5, 1.5), on(0, 1, 0)); b.add(travertine, box(3.7, 0.2, 1.9), on(0, 1.72, 0)); b.add(travertine, box(4, 0.24, 2.2), on(0, 1.92, 0)); b.add(travertine, box(3.5, 0.18, 1.7), on(0, 2.12, 0));
+    for (const k of [-1, 1]) {
+      const g = (v: THREE.BufferGeometry) => b.add(verdigris, v, on(k * 1.08, 2.2, 0, k > 0 ? 0 : PI));
+      // Il delfino: la testa in basso, il corpo che sale girando.
+      g(pipe(0.3, V(0.5, 0.28, 0.5), V(0.1, 0.42, 0.55), V(-0.38, 0.75, 0.2), V(-0.2, 1.1, -0.38), V(0.3, 1.4, -0.2), V(0.25, 1.7, 0.25), V(-0.15, 1.9, 0.2)));
+      g(new THREE.SphereGeometry(0.42, 14, 10).scale(1.25, 0.85, 1).translate(0.42, 0.34, 0.45)); g(new THREE.ConeGeometry(0.34, 0.75, 4).scale(1, 1, 0.25).rotateZ(-1).translate(-0.35, 2, 0.2)); g(new THREE.CylinderGeometry(0.75, 0.85, 0.25, 9).translate(0, 0.1, 0));
+      // Il putto: testa e braccia giù, le gambe per aria.
+      g(new THREE.SphereGeometry(0.24, 12, 10).translate(-0.1, 0.85, 0.5)); g(new THREE.SphereGeometry(0.34, 12, 10).scale(0.9, 1.5, 0.85).translate(0.02, 1.5, 0.08));
+      g(pipe(0.15, V(-0.1, 1.85, 0), V(-0.3, 2.3, 0.05), V(-0.12, 2.7, 0.1), V(-0.2, 3.1, 0.15))); g(pipe(0.15, V(0.12, 1.85, 0.05), V(0.3, 2.35, -0.05), V(0.38, 2.8, -0.1), V(0.3, 3.2, -0.02)));
+      for (const q of [0, 1]) g(pipe(0.09, V(q * 0.4 - 0.2, 1.2, 0.3), V(q * 0.7 - 0.35, 0.85, 0.6), V(q * 0.5 - 0.1, 0.5, 0.72)));
+    }
+    // La conchiglia, a spicchi.
+    for (const o of [1, -1]) for (let i = -4; i <= 4; i++) { const a = i * 0.27; b.add(verdigris, new THREE.ConeGeometry(0.15, 1.05, 6).rotateX(PI).translate(0, 0.55, 0), on(0, 2.35, o * 0.15, o > 0 ? 0 : PI, 0.3, -a)); }
+    b.add(verdigris, new THREE.SphereGeometry(0.75, 16, 8, 0, PI * 2, PI / 2, PI / 2).scale(1, 0.35, 0.9), on(0, 2.45, 0));
+    for (let i = 0; i < 22; i++) { const a = (i / 22) * PI * 2, c0 = [sin(a) * 1.9, cos(a) * 1] as const; flat.add(spray, pipe(0.022, V(c0[0], 1.75, c0[1]), V(c0[0] + sin(a) * 1, 1.6, c0[1] + cos(a) * 1.2), V(c0[0] + sin(a) * 2, 0.55, c0[1] + cos(a) * 2.6)), on(0, 0, 0)); }
+    flat.add(spray, new THREE.CylinderGeometry(0.02, 0.05, 2.6, 6), on(0, 4, 0)); }
 
-  // --- Il monumento all'ingresso del viale ---
-  { const [x, z] = MONUMENT, y = ground(x, z), turn = PI;
-    for (const [w, h, up] of [[4.4, 0.4, 0.1], [3.4, 0.4, 0.5], [2.2, 2.2, 1.8]]) b.add(w > 3 ? stone : pale, box(w, h, w * 0.8), at(x, y + up, z, turn));
-    b.add(bronze, lathe([[0, 0], [0.55, 0], [0.4, 0.9], [0.5, 1.5], [0.2, 1.8], [0, 1.85]], 14), at(x, y + 2.9, z)); b.add(bronze, new THREE.SphereGeometry(0.24, 12, 9), at(x, y + 4.95, z)); b.add(bronze, box(0.16, 1.2, 0.16), at(x + 0.5, y + 4.9, z, 0, 0, -0.5)); }
+  // --- Il monumento ai Caduti: granito rosa di Baveno, e sopra l'angelo che sostiene il soldato che muore ---
+  { const [x, z] = MONUMENT, y = ground(x, z), e = spotAt(track.locate(x, z).s), m = at(x, y, z, atan2(e.x - x, e.z - z)), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v)), granite = std({ color: "#c2a79b", roughness: 0.7, flatShading: true }), bronze3 = std({ color: "#4b4a3a", metalness: 0.5, roughness: 0.5 }), g = (v: THREE.BufferGeometry) => b.add(bronze3, v, on(0, 5.25, 0));
+    for (const [w, h, up] of [[4.6, 0.7, 0], [3.9, 0.35, 0.5], [3, 0.5, 0.9]]) b.add(granite, box(w, h, w * 0.9), on(0, up, 0));
+    b.add(granite, new THREE.CylinderGeometry(1.62, 1.8, 2.8, 4).rotateY(PI / 4), on(0, 2.5, 0)); b.add(granite, box(2.7, 0.22, 2.7), on(0, 3.98, 0)); b.add(granite, box(3, 0.28, 3), on(0, 4.22, 0)); b.add(granite, new THREE.IcosahedronGeometry(1.25, 1).scale(1, 0.55, 1), on(0, 4.55, 0));
+    const words = std({ transparent: true, map: painted(512, 512, (c) => { c.clearRect(0, 0, 512, 512); c.fillStyle = "#4a332a"; ["AI", "SEICENTO CORTONESI", "CADUTI", "NELLA GUERRA", "MCMXV · MCMXVIII"].forEach((t, i) => text(c, t, 256, 70 + i * 86, `700 ${i === 4 ? 36 : 46}px Georgia, serif`, 480)); }, own) });
+    flat.add(words, new THREE.PlaneGeometry(2, 2), on(0, 2.55, 1.245, 0, -0.045));
+    // L'angelo, in piedi, con le ali alte.
+    g(new THREE.CylinderGeometry(0.3, 0.52, 1.7, 9).translate(0, 0.75, -0.15)); g(new THREE.SphereGeometry(0.4, 12, 10).scale(1, 1.25, 0.75).translate(0, 1.85, -0.12)); g(new THREE.SphereGeometry(0.22, 12, 10).translate(0.05, 2.55, -0.05));
+    for (const k of [-1, 1]) { for (let i = 0; i < 5; i++) g(new THREE.SphereGeometry(0.2, 8, 6).scale(0.8, 4.2 - i * 0.45, 0.35).rotateZ(-k * (0.28 + i * 0.2)).translate(k * (0.55 + i * 0.13), 2.35 - i * 0.18, -0.42)); g(pipe(0.11, V(k * 0.38, 2.15, 0), V(k * 0.5, 1.75, 0.3), V(k * 0.18, 1.5, 0.5))); }
+    // Il soldato, che gli si abbandona addosso.
+    g(pipe(0.27, V(0.05, 1.75, 0.35), V(-0.1, 1.35, 0.42), V(-0.12, 0.95, 0.38))); g(new THREE.SphereGeometry(0.21, 12, 10).translate(0.28, 2.05, 0.38));
+    g(pipe(0.15, V(-0.2, 0.95, 0.38), V(-0.38, 0.5, 0.6), V(-0.3, 0, 0.5))); g(pipe(0.15, V(0, 0.95, 0.38), V(0.22, 0.5, 0.62), V(0.3, 0, 0.45))); g(pipe(0.09, V(0.3, 1.75, 0.4), V(0.62, 1.3, 0.5), V(0.66, 0.85, 0.45))); }
 
-  // --- Prima boa: l'obelisco di Garibaldi ---
-  { const { x, z, r } = ROUNDS[0], y = ground(x, z) + 0.4, door = spotAt(LAP - 90), turn = atan2(door.x - x, door.z - z);
-    for (const [w, h, up] of [[r * 1.05, 0.5, 0.4], [r * 0.8, 0.4, 0.8], [2.2, 2, 2]]) b.add(pale, box(w, h, w), at(x, y + up, z, turn));
-    b.add(pale, box(2.6, 0.25, 2.6), at(x, y + 3.1, z, turn));
-    b.add(stone, new THREE.CylinderGeometry(0.62, 1.05, 7.6, 4).rotateY(PI / 4), at(x, y + 7, z, turn)); b.add(stone, new THREE.ConeGeometry(0.62, 0.9, 4).rotateY(PI / 4), at(x, y + 11.25, z, turn));
+  // --- La colomba della pace, poco oltre la fontana sulla destra ---
+  { const p = spotAt(DOVE, 12), m = at(p.x, ground(p.x, p.z), p.z, p.yaw - PI / 2), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v)), white = std({ color: "#f1ece0", roughness: 0.6 });
+    b.add(stone, box(1.3, 1.5, 1.3), on(0, 0.6, 0)); b.add(white, new THREE.SphereGeometry(0.42, 14, 10).scale(1.5, 0.85, 0.8), on(0, 1.85, 0, 0, 0, 0.35)); b.add(white, new THREE.SphereGeometry(0.23, 12, 10), on(0.58, 2.2, 0)); b.add(white, new THREE.ConeGeometry(0.08, 0.25, 6).rotateZ(-PI / 2), on(0.84, 2.18, 0));
+    for (const k of [-1, 1]) b.add(white, new THREE.SphereGeometry(0.5, 10, 8).scale(0.75, 1.5, 0.16), on(-0.1, 2.45, k * 0.38, 0, k * 0.4, 0.3)); b.add(white, new THREE.ConeGeometry(0.34, 0.8, 5).scale(1, 1, 0.3).rotateZ(-PI / 2), on(-0.8, 1.6, 0, 0, 0, 0.2)); }
+
+  // --- Prima boa: l'obelisco di Garibaldi, su una base di roccia, con il medaglione di bronzo e in cima la stella d'Italia ---
+  { const { x, z, r } = ROUNDS[0], y = ground(x, z) + 0.4, door = spotAt(LAP - 90), turn = atan2(door.x - x, door.z - z), m = at(x, y, z, turn), on = (...v: Parameters<typeof at>) => m.clone().multiply(at(...v)), rocky = std({ color: "#a79b86", roughness: 1, flatShading: true }), marble = std({ color: "#d8cfbd", roughness: 0.8, flatShading: true });
+    for (let k = 0; k < 9; k++) { const a = k * 0.698, q = r * 0.34; b.add(rocky, new THREE.IcosahedronGeometry(1.15 + (k % 3) * 0.2, 0).scale(1, 0.8, 1), on(sin(a) * q, 0.35 + (k % 2) * 0.25, cos(a) * q, k, k * 0.7)); }
+    b.add(rocky, new THREE.IcosahedronGeometry(1.9, 1).scale(1, 0.95, 1), on(0, 1, 0)); b.add(pale, box(2, 0.3, 2), on(0, 2.75, 0)); b.add(pale, box(1.7, 1.5, 1.7), on(0, 3.6, 0)); b.add(pale, box(2, 0.22, 2), on(0, 4.45, 0));
+    b.add(marble, new THREE.CylinderGeometry(0.6, 1.02, 7.2, 4).rotateY(PI / 4), on(0, 8.1, 0)); b.add(marble, new THREE.ConeGeometry(0.6, 0.8, 4).rotateY(PI / 4), on(0, 12.1, 0));
+    const star = new THREE.Shape(); for (let k = 0; k < 10; k++) { const q = k % 2 ? 0.22 : 0.55, a = k * 0.6283; star.lineTo(sin(a) * q, cos(a) * q); }
+    b.add(bronze, new THREE.ExtrudeGeometry(star, { depth: 0.12, bevelEnabled: false }).translate(0, 0, -0.06), on(0, 12.95, 0));
+    for (const k of [0, PI]) { b.add(bronze, new THREE.CylinderGeometry(0.5, 0.5, 0.1, 24).rotateX(PI / 2), on(0, 5.6, 0, k).multiply(at(0, 0, 0.72))); b.add(bronze, new THREE.SphereGeometry(0.3, 12, 10).scale(0.85, 1.1, 0.5), on(0, 5.62, 0, k).multiply(at(0, 0, 0.78))); }
     const plaque = std({ map: painted(512, 256, (c) => { c.fillStyle = "#e9e1cf"; c.fillRect(0, 0, 512, 256); c.fillStyle = "#5b4a35"; text(c, "A GIUSEPPE", 256, 86, "700 64px Georgia, serif", 480); text(c, "GARIBALDI", 256, 168, "700 78px Georgia, serif", 480); }, own) });
-    for (const k of [0, PI]) flat.add(plaque, new THREE.PlaneGeometry(1.9, 0.95), at(x, y + 2.1, z, turn + k).multiply(at(0, 0, 1.12))); }
+    for (const k of [0, PI]) flat.add(plaque, new THREE.PlaneGeometry(1.5, 0.75), on(0, 3.65, 0, k).multiply(at(0, 0, 0.87))); }
 
   // --- Seconda boa: una palla da tennis grande come un kart ---
   const felt = std({ roughness: 1, map: painted(512, 256, (c) => {

@@ -11,7 +11,7 @@ import { createOutskirts, sunk } from "./dintorni";
 import { bayOf, facades, PAINTS, type Bay, type Paint } from "./facciate";
 import { bladeOf, clothOf, frontOf, plateOf, shopArt } from "./negozi";
 import type { Place } from "./paesi";
-import { decorateParterre } from "./parterre";
+import { decorateParterre, occupied, RONDO } from "./parterre";
 
 const { PI, sin, cos, min, max, abs, hypot, atan2, round, floor } = Math;
 type P = readonly [number, number];
@@ -43,7 +43,7 @@ const mound = (x: number, z: number) => { const k = hypot(x - MOUND.x, z - MOUND
 /** Piazza Sergardi, oggi pedonale. */
 const SQUARE: readonly P[] = [[-36, -113], [5, -138], [37, -98], [-4, -66]], HEART: P = [1, -102];
 
-export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOUSES, LAWN, ROADS, ROOFS, SHOPS, TREES }, outskirts }: Place) {
+export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOUSES, LAWN, ROADS, ROOFS, SHOPS, TREES, CROWNS = [] }, outskirts }: Place) {
   const { LINE, STREETS, bend, ground, LAP, locate, PADS, RAMPS, ROUNDS, STARTS, gridAt, spotAt, surface, twoWay } = track, MAP = MAPS[track.id], camucia = track.id === "camucia", rise = camucia ? mound : () => 0;
   const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }));
@@ -61,6 +61,15 @@ export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOU
     c.strokeStyle = "rgba(35,32,36,.5)"; c.lineWidth = 2;
     for (let i = 0; i < 9; i++) { let x = d() * 1024, y = d() * 1024; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 9; k++) c.lineTo((x += d() * 44 - 16), (y += d() * 44 - 16)); c.stroke(); }
   }, own, [1, 1]) });
+  // Il viale del Parterre non è asfaltato: ghiaino chiaro, più scuro e con qualche foglia sui bordi.
+  const grit = (base: string, leaves: number, seed: number) => std({ roughness: 1, map: painted(1024, 1024, (c) => {
+    const d = dice(seed);
+    c.fillStyle = base; c.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 26; i++) { c.fillStyle = `rgba(${d() < 0.5 ? "120,98,66" : "238,226,196"},.09)`; c.beginPath(); c.ellipse(d() * 1024, d() * 1024, 60 + d() * 130, 30 + d() * 70, d() * 3, 0, 7); c.fill(); }
+    for (let i = 0; i < 30000; i++) { c.fillStyle = d() < 0.5 ? `rgba(92,76,54,${d() * 0.4})` : `rgba(250,242,222,${d() * 0.45})`; c.fillRect(d() * 1024, d() * 1024, 1.5 + d() * 2.5, 1.5 + d() * 2.5); }
+    for (let i = 0; i < leaves; i++) { c.fillStyle = `hsla(${30 + d() * 50},${40 + d() * 20}%,${30 + d() * 18}%,.8)`; c.beginPath(); c.ellipse(d() * 1024, d() * 1024, 7, 4, d() * 3, 0, 7); c.fill(); }
+  }, own, [1, 1]) });
+  const gravel = grit("#b3a586", 40, 5), verge = grit("#94866a", 420, 6);
   const slab = std({ map: painted(512, 512, (c) => {
     const d = dice(8);
     c.fillStyle = "#8f8578"; c.fillRect(0, 0, 512, 512);
@@ -94,7 +103,7 @@ export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOU
     for (const road of ROADS) line(road, road[0] + 2.6, "#c4b9a6");
     for (const road of ROADS) line(road, road[0], "#68676b");
     for (const road of ROADS) if (road[0] > 7) { c.setLineDash([3, 4]); line(road, 0.15, "#e9e4d8"); c.setLineDash([]); }
-    if (!camucia) return;
+    if (!camucia) { c.fillStyle = "#c8b995"; c.beginPath(); RONDO.forEach(([x, z]) => c.lineTo(x, z)); c.fill(); return; }
     // Piazza Sergardi com'è oggi: grandi lastre chiare tra fasce scure, e in mezzo il quadrato scuro con l'aiuola.
     c.save(); c.beginPath(); SQUARE.forEach(([x, z]) => c.lineTo(x, z)); c.clip();
     c.fillStyle = "#6f665c"; c.fillRect(-60, -160, 120, 120);
@@ -134,21 +143,24 @@ export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOU
   const L = (o = 0) => (s: number) => -spotAt(s).left - o, D = (o = 0) => (s: number) => spotAt(s).right + o;
   // Avanti e indietro la strada è una sola: ognuno disegna la metà alla sua destra (appena di più, che in mezzo non resti una fessura), e agli slarghi anche quello che ha a sinistra.
   const wide = (s: number) => spotAt(s).left > 6.6, every = (fn: (s: number) => void) => { for (let s = 0; s < LAP; s += 2) if (wide(s) || wide(s + 2)) fn(s); };
-  flat.add(asphalt, strip(0, LAP, twoWay ? () => -0.4 : L(0.05), D(0.05), { across: twoWay ? 3 : 5, tile: 9 }));
-  if (twoWay) every((s) => flat.add(asphalt, strip(s, min(LAP, s + 2), L(0.05), () => 0.4, { across: 6, tile: 9 })));
-  for (const side of twoWay ? [D] : [L, D]) {
-    const out = side === D;
-    const [p, q] = [side(), side(WALK)];
-    flat.add(slab, out ? strip(0, LAP, p, q, { up: KERB, tile: 4 }) : strip(0, LAP, q, p, { up: KERB, tile: 4 }));
-    flat.add(kerb, out ? strip(0, LAP, p, p, { up: -0.05, up2: KERB }) : strip(0, LAP, p, p, { up: KERB, up2: -0.05 }));
-    flat.add(kerb, out ? strip(0, LAP, q, q, { up: KERB, up2: -0.5 }) : strip(0, LAP, q, q, { up: -0.5, up2: KERB }));
+  // In piazza c'è l'asfalto; dal monumento in poi il viale è di ghiaia.
+  const gate = twoWay ? LINE.findLastIndex(([x]) => x > -343) * (LAP / n) : LAP, lanes = (twoWay ? [[0, gate, gravel, verge], [gate, LAP, asphalt, slab]] : [[0, LAP, asphalt, slab]]) as readonly (readonly [number, number, THREE.Material, THREE.Material])[];
+  for (const [s0, s1, top, side] of lanes) {
+    flat.add(top, strip(s0, s1, twoWay ? () => -0.4 : L(0.05), D(0.05), { across: twoWay ? 3 : 5, tile: 9 }));
+    if (twoWay) every((s) => { if (s >= s0 - 1 && s < s1 - 1) flat.add(top, strip(s, min(LAP, s + 2), L(0.05), () => 0.4, { across: 6, tile: 9 })); });
+    for (const edge of twoWay ? [D] : [L, D]) {
+      const out = edge === D, [p, q] = [edge(), edge(WALK)], [a, z] = out ? [p, q] : [q, p];
+      flat.add(side, strip(s0, s1, a, z, { up: KERB, tile: 4 }));
+      flat.add(kerb, out ? strip(s0, s1, p, p, { up: -0.05, up2: KERB }) : strip(s0, s1, p, p, { up: KERB, up2: -0.05 }));
+      flat.add(kerb, out ? strip(s0, s1, q, q, { up: KERB, up2: -0.5 }) : strip(s0, s1, q, q, { up: -0.5, up2: KERB }));
+    }
   }
   const road = (s: number) => spotAt(s).road;
   const at2 = (d: number) => () => d, lines = (s0: number, s1: number, d: (s: number) => number, w = 0.14) => flat.add(white, strip(s0, s1, (s) => d(s) - w / 2, (s) => d(s) + w / 2, { up: 0.012 }));
   if (!twoWay) lines(0, LAP, (s) => -spotAt(s).left + 0.35);
   /** La mezzeria va disegnata una volta sola, e non negli slarghi. */
   const middle = (s: number) => !twoWay || (!wide(s) && spotAt(s).tx > 0);
-  for (let s = 0; s < LAP; s += 2) if (spotAt(s).right - road(s) < 0.3 && spotAt(s + 2).right - road(s + 2) < 0.3) lines(s, s + 2, (t) => road(t) - 0.35);
+  for (let s = twoWay ? 2 * Math.ceil(gate / 2) : 0; s < LAP; s += 2) if (spotAt(s).right - road(s) < 0.3 && spotAt(s + 2).right - road(s + 2) < 0.3) lines(s, s + 2, (t) => road(t) - 0.35);
   for (let s = 8; s < LAP - 6; s += 9) if (middle(s) && middle(s + 4) && !RAMPS.some((p) => s > p.s - 6 && s < p.s + p.long + 2)) lines(s, s + 4, at2(0));
   // Strisce pedonali, dove sono davvero.
   if (camucia) for (const s of [172, 300, 428, 548, 800, 962, 1142]) for (let d = -spotAt(s).left + 0.8; d < road(s) - 0.9; d += 1) flat.add(white, strip(s, s + 2.6, at2(d), at2(d + 0.5), { up: 0.014 }));
@@ -428,7 +440,7 @@ export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOU
     flat.add(iron, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), m, 0.015, 4));
     pts.slice(1, -1).forEach((v, i) => flat.add(flags[i % 4], new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(-0.24, 0), new THREE.Vector2(0.24, 0), new THREE.Vector2(0, -0.5)])), at(v.x, v.y, v.z, turn)));
   }
-  const rows = camucia ? [] : decorateParterre({ own, b, flat, std, track, clear });
+  const rows = camucia ? [] : decorateParterre({ own, b, flat, std, track, clear, crowns: CROWNS });
   group.add(b.build(own), flat.build(own, { cast: false }), ...[...zones.values()].map((x) => x.build(own)));
 
   // --- Alberi: uno stampo per tipo, ripetuto; a zone, così quelli fuori vista non si disegnano ---
@@ -441,6 +453,12 @@ export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOU
   const KINDS = {
     frondoso: painted3([[new THREE.CylinderGeometry(0.13, 0.22, 2.4, 7), at(0, 1.2, 0), bark], [ball(1.5), at(0, 3.5, 0, 0, 0, 0, 1, 0.9, 1), leaf(88, 30)], [ball(1.1), at(1, 2.9, 0.4), leaf(80, 34)], [ball(1.15), at(-0.8, 3, -0.7), leaf(95, 27)], [ball(0.95), at(0.1, 4.5, 0.1), leaf(76, 38)]]),
     pino: painted3([[new THREE.CylinderGeometry(0.15, 0.26, 6.4, 7), at(0, 3.2, 0), bark], [ball(1.9), at(0, 6.8, 0, 0, 0, 0, 1.15, 0.42, 1.15), leaf(104, 24)], [ball(1.3), at(1.2, 6.4, 0.5, 0, 0, 0, 1.1, 0.42, 1.1), leaf(96, 28)], [ball(1.3), at(-1.1, 6.5, -0.7, 0, 0, 0, 1.1, 0.42, 1.1), leaf(110, 22)], [ball(1.2), at(0.1, 7.3, 0, 0, 0, 0, 1, 0.4, 1), leaf(90, 32)]]),
+    // Quelli alti del viale: il tronco nudo, e la chioma larga che passa sopra la strada.
+    viale: painted3([[new THREE.CylinderGeometry(0.15, 0.3, 7.2, 8), at(0, 3.6, 0), new THREE.Color("#6f6354")], [ball(3.1), at(0, 10.2, 0, 0, 0, 0, 1.1, 0.72, 1.1), leaf(92, 27)], ...[0, 1, 2, 3, 4, 5].map((k) => { const a = k * 1.047; return [ball(2.25 + (k % 3) * 0.2), at(sin(a) * 2.9, 8.5 + (k % 2) * 0.7, cos(a) * 2.9, a, 0, 0, 1.05, 0.68, 1.05), leaf(80 + (k % 4) * 7, 25 + (k % 3) * 4)] as const; })]),
+    // Il cedro del Libano, l'Alberone: piani larghi e piatti di verde azzurro.
+    cedro: painted3([[new THREE.CylinderGeometry(0.5, 1.05, 13, 10), at(0, 6.5, 0), new THREE.Color("#5f554a")], ...[[0, 8, 0, 5.4], [4.6, 8.6, 1.4, 4.6], [-4.4, 8.2, 2, 4.8], [0.6, 8.9, -5, 4.5], [-1.4, 9.4, 5.2, 4], [2.6, 11, -1.6, 4.6], [-2.8, 11.5, -0.8, 4.2], [0.4, 13.4, 0.8, 3.9], [0, 15.2, 0, 2.4]].map(([x, y, z, q], k) => [ball(q), at(x, y, z, k, 0, 0, 1, 0.2, 1), leaf(146 + (k % 3) * 6, 21 + (k % 4) * 2)] as const)]),
+    // Il bosco più in là: bastano due palle.
+    macchia: painted3([[new THREE.CylinderGeometry(0.12, 0.2, 2.4, 5), at(0, 1.2, 0), bark], [new THREE.IcosahedronGeometry(1.9, 1), at(0, 3.4, 0, 0, 0, 0, 1, 0.9, 1), leaf(90, 27)], [new THREE.IcosahedronGeometry(1.3, 0), at(0.7, 4.3, 0.5), leaf(80, 33)]]),
     cipresso: painted3([[new THREE.CylinderGeometry(0.1, 0.16, 1, 6), at(0, 0.5, 0), bark], [new THREE.SphereGeometry(0.85, 10, 9), at(0, 4, 0, 0, 0, 0, 1, 4.1, 1), leaf(112, 21)]]),
   };
   const bush = std({ vertexColors: true, flatShading: true }), groves = new Map<string, THREE.Matrix4[]>();
@@ -448,8 +466,10 @@ export function createTown(own: Own, track: Track, { town: { CORTONA, HILLS, HOU
   const limes = !camucia ? [] : [[1, 2], [2, 3], [3, 0]].flatMap(([i, j]) => Array.from({ length: 7 }, (_, k): readonly number[] => { const [x, z] = mixed(SQUARE[i], SQUARE[j], (k + 0.5) / 7), l = hypot(x - HEART[0], z - HEART[1]), o = i === 1 ? 1.2 : 3; return [x + ((HEART[0] - x) / l) * o, z + ((HEART[1] - z) / l) * o, 1.9]; }))
     .filter(([x, z], k) => (k > 6 || k % 3 === 0) && clear(x, z, 2) && TREES.every(([a, c]) => hypot(a - x, c - z) > 3.5));
   [...TREES, ...limes, ...rows].forEach(([x, z, k], i) => {
+    if (!camucia && occupied(x, z)) return;
     const e = locate(x, z), off = hypot(x - spotAt(e.s).x, z - spotAt(e.s).z), row = i >= TREES.length + limes.length, pinetina = camucia && x > 0 && x < 60 && z > 105, villa = camucia && x > 5 && x < 105 && z > -80 && z < 30;
-    const kind = row || (camucia && hypot(x - HEART[0], z - HEART[1]) < 40) ? "frondoso" : pinetina ? "pino" : villa && i % 3 === 0 ? "cipresso" : i % 9 === 0 ? "cipresso" : i % 7 === 0 ? "pino" : "frondoso", size = (k / 2) * (0.85 + r() * 0.45) * (off < 11 && camucia ? 0.72 : 1), key = `${kind}|${floor(x / 90)}|${floor(z / 90)}`;
+    const common = camucia || off < 24 ? "frondoso" : "macchia", kind = row ? (k > 2 ? "cedro" : "viale") : camucia && hypot(x - HEART[0], z - HEART[1]) < 40 ? "frondoso" : pinetina ? "pino" : villa && i % 3 === 0 ? "cipresso" : i % 9 === 0 ? "cipresso" : i % 7 === 0 ? "pino" : common;
+    const size = kind === "cedro" ? 1.15 : kind === "viale" ? (k > 1 ? 1.28 : 0.98) * (0.94 + r() * 0.14) : (k / 2) * (0.85 + r() * 0.45) * (camucia ? (off < 11 ? 0.72 : 1) : 1.6), key = `${kind}|${floor(x / 90)}|${floor(z / 90)}`;
     groves.set(key, [...(groves.get(key) ?? []), at(x, ground(x, z) + rise(x, z) - 0.15, z, r() * 6, 0, 0, size, size * (0.9 + r() * 0.25), size)]);
   });
   // Un olivo in mezzo alla rotatoria grande, e cipressi attorno.
