@@ -3,7 +3,7 @@
  * Roma, la loggetta rialzata. Muri e ripari stanno dove li mette arena.ts; qui si vestono, con lo stesso tratto del resto.
  */
 import * as THREE from "three";
-import { FOOT, ground, RING, SOLIDS, STAIR, type Solid } from "../arena";
+import { climbed, floor, FOOT, ground, LOGGIA, RAMP, RING, slope, SOLIDS, STAIR, type Solid } from "../arena";
 import { REACH, STEP } from "../quote";
 import { Batch, dice, painted, type Own } from "./batch";
 import { ATLAS, atlas, CELLS, HOUSES, type Cell, type Wall } from "./case";
@@ -118,7 +118,7 @@ export function createSquare(own: Own) {
   const rim = 76, lines = [-rim, ...Array.from({ length: (REACH * 2) / STEP + 1 }, (_, i) => i * STEP - REACH), rim], land = keep(new THREE.PlaneGeometry(1, 1, lines.length - 1, lines.length - 1)), spot = land.attributes.position, span = land.attributes.uv;
   for (let j = 0, k = 0; j < lines.length; j++) for (let i = 0; i < lines.length; i++, k++) { const x = lines[i], z = lines[j]; spot.setXYZ(k, x, ground(x, z), z); span.setXY(k, x / 130 + 0.5, 0.5 - z / 130); }
   land.computeVertexNormals();
-  const soil = new THREE.Mesh(land, std({ map: paving, roughness: 0.95 }));
+  const slabs = std({ map: paving, roughness: 0.95 }), soil = new THREE.Mesh(land, slabs);
   soil.receiveShadow = true;
   group.add(soil);
 
@@ -216,8 +216,10 @@ export function createSquare(own: Own) {
       if (h === HOUSES[0] && [p, q].every(([x]) => x === A[0] || x === B[0])) return;
       if (!near || long < 2) flat.add(face, rooted(q, p, top, cellOf(h.wall, "cieca")));
       else for (let y = 0; y < floors; y++) for (let k = 0; k < n; k++) {
-        const roll = d(), what: Cell = y === 0 ? (h.shops ? (roll < 0.4 ? "bottega" : roll < 0.75 ? "vetrina" : "portone") : roll < 0.3 ? "portone" : roll < 0.45 ? "nicchia" : "cieca") : roll < 0.4 ? "accesa" : roll < 0.72 ? "spenta" : roll < 0.9 ? "chiusa" : h.wall === "pietra" ? "cieca" : "spenta";
-        const [a, c] = [mixed(q, p, k / n), mixed(q, p, (k + 1) / n)];
+        const roll = d(), [a, c] = [mixed(q, p, k / n), mixed(q, p, (k + 1) / n)], m = mixed(a, c, 0.5), out = away(p, q, 0.5);
+        // Dove sale la strada della Pescheria porte e finestre resterebbero mezze sotto terra: lì c'è solo muro.
+        const buried = Math.max(...[1, -1].map((e) => floor(m[0] + out[0] * e, m[1] + out[1] * e))) > Math.max(root + y * tall, ground(...m)) + 0.5;
+        const what: Cell = buried ? "cieca" : y === 0 ? (h.shops ? (roll < 0.4 ? "bottega" : roll < 0.75 ? "vetrina" : "portone") : roll < 0.3 ? "portone" : roll < 0.45 ? "nicchia" : "cieca") : roll < 0.4 ? "accesa" : roll < 0.72 ? "spenta" : roll < 0.9 ? "chiusa" : h.wall === "pietra" ? "cieca" : "spenta";
         flat.add(face, y ? quad(a, c, root + y * tall, root + (y + 1) * tall, cellOf(h.wall, what)) : rooted(a, c, root + tall, cellOf(h.wall, what)));
       }
       if (!near) return;
@@ -272,7 +274,7 @@ export function createSquare(own: Own) {
   b.add(wood, box(2.6, 0.16, 0.16), at(heart[0], SHAFT + 3.1, heart[1], look));
 
   // --- La loggetta: arcate con le botteghe, sopra la terrazza coperta ---
-  const SHOPS = ground(17, -6), DECK = SHOPS + 4.9, loggia: P[] = [[20.1, -13.8], [19.4, -14.7], [17.7, -15.4], [15.5, -15.3], [12.1, -14.2], [13.4, -10], [15.9, -10.5], [18.2, -1.4], [20, 5.4]], spine: P[] = [[22.7, -2.7], [25.4, 4.1]];
+  const { shops: SHOPS, deck: DECK, ridge: RIDGE } = LOGGIA, loggia: P[] = [[20.1, -13.8], [19.4, -14.7], [17.7, -15.4], [15.5, -15.3], [12.1, -14.2], [13.4, -10], [15.9, -10.5], [18.2, -1.4], [20, 5.4]], spine = LOGGIA.side.slice(1);
   for (let i = 0; i < loggia.length - 1; i++) {
     const p = loggia[i], q = loggia[i + 1], long = Math.hypot(q[0] - p[0], q[1] - p[1]), n = long > 6 ? Math.round(long / 3.1) : long > 3 ? 1 : 0;
     if (n) arched(p, q, SHOPS, DECK, n, Math.min(2.5, long / n - 0.7), 3.9, 0.55);
@@ -287,7 +289,7 @@ export function createSquare(own: Own) {
   const deck = new THREE.Shape([...loggia, spine[1], spine[0]].map(([x, z]) => new THREE.Vector2(x, -z)));
   b.add(stone, new THREE.ShapeGeometry(deck).rotateX(-PI / 2), at(0, DECK + 0.1, 0));
   // Colonne e tetto lungo la terrazza; dietro, il muro con le finestre del ristorante.
-  const fronts: P[] = [[14.9, -12.9], [17.1, -10.2], [19.3, -1.4], [21, 4.9]], backs: P[] = [[19.6, -14], [21.3, -8.5], [22.6, -2.6], [25.2, 4]], EAVE = DECK + 3.1, RIDGE = DECK + 4.1;
+  const fronts: P[] = [[14.9, -12.9], [17.1, -10.2], [19.3, -1.4], [21, 4.9]], backs: P[] = [[19.6, -14], [21.3, -8.5], [22.6, -2.6], [25.2, 4]], EAVE = DECK + 3.1;
   for (let i = 0; i < 3; i++) {
     const [p, q, s, t] = [fronts[i], fronts[i + 1], backs[i + 1], backs[i]], long = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(long / 2.7));
     for (let k = 0; k < n + (i === 2 ? 1 : 0); k++) {
@@ -299,14 +301,49 @@ export function createSquare(own: Own) {
     const o = away(p, q, 0.6), [a, z] = [plus(p, o), plus(q, o)], w = Math.hypot(s[0] - q[0], s[1] - q[1]);
     b.add(tiles, mesh([a[0], EAVE + 0.1, a[1], z[0], EAVE + 0.1, z[1], s[0], RIDGE, s[1], a[0], EAVE + 0.1, a[1], s[0], RIDGE, s[1], t[0], RIDGE, t[1]], [0, 0, long, 0, long, w, 0, 0, long, w, 0, w]));
     const m = Math.max(1, Math.round(long / 3.2));
-    for (let k = 0; k < m; k++) flat.add(face, quad(mixed(t, s, k / m), mixed(t, s, (k + 1) / m), DECK, RIDGE, cellOf("crema", k % 2 ? "vetrina" : "accesa")));
+    for (let k = 0; k < m; k++) if (i < 2 || k < m - 1) flat.add(face, quad(mixed(t, s, k / m), mixed(t, s, (k + 1) / m), DECK, RIDGE, cellOf("crema", k % 2 ? "vetrina" : "accesa")));
+    // Dietro, verso la Pescheria, altre finestre; in cima alla salita si entra in terrazza da un arco.
+    const rear = Math.hypot(s[0] - t[0], s[1] - t[1]), e = Math.round(rear / 3.2);
+    for (let k = 0; k < e; k++) {
+      const [a, z] = [mixed(s, t, k / e), mixed(s, t, (k + 1) / e)];
+      if (i === 2 && !k) arched(a, z, DECK + 0.1, RIDGE, 1, 1.7, 2.9, 0.3);
+      else flat.add(face, quad(a, z, DECK, RIDGE, cellOf("crema", (["spenta", "accesa", "chiusa"] as const)[(i * 2 + k) % 3])));
+    }
+    beam(stone, t, s, RIDGE - 0.06, 0.2, 0.5, 0.2);
   }
 
   // --- Le strade oltre le transenne ---
-  // Via Santucci passa sotto un arco, la Pescheria sale a gradini.
-  const [lane, rise] = [ground(24.8, -21.4), ground(22.8, -14.6)];
+  // Via Santucci passa sotto un arco.
+  const lane = ground(24.8, -21.4);
   arched([24.6, -23.7], [25, -19.1], lane, lane + 8, 1, 3, 4.2, 0.8);
-  for (let i = 0; i < 12; i++) { const p: P = [20.1 + i * 0.05, -13.6 + i * 0.42], q: P = [25.6, -15.2 + i * 0.42]; beam(stone, p, q, rise + (i + 0.5) * 0.3 - 0.1, 0.3 + i * 0.02, 0.5); beam(stone, p, q, rise + i * 0.15 - 0.3, i * 0.3 + 0.6, 0.44); }
+  // La Pescheria sale lastricata tra la loggetta e palazzo Passerini: una striscia per volta, da un muro all'altro.
+  const reach = (line: readonly P[], s: number): P => { const i = Math.max(0, Math.min(line.length - 2, line.findLastIndex((p) => climbed(...p) <= s + 1e-6))), [a, z] = [climbed(...line[i]), climbed(...line[i + 1])]; return mixed(line[i], line[i + 1], (s - a) / (z - a)); };
+  const marks = [...Array.from({ length: 27 }, (_, i) => i), RAMP.run, ...[...RAMP.left, ...RAMP.right].map((p) => climbed(...p))].filter((s) => s >= 0 && s <= 26).sort((a, z) => a - z);
+  const lay: number[] = [];
+  marks.slice(1).forEach((s, i) => { const [p, q, t, u] = [reach(RAMP.left, marks[i]), reach(RAMP.right, marks[i]), reach(RAMP.right, s), reach(RAMP.left, s)]; for (const c of [p, u, t, p, t, q]) lay.push(c[0], slope(...c), c[1]); });
+  b.add(slabs, mesh(lay, lay.flatMap((_, i) => (i % 3 ? [] : [lay[i] / 130 + 0.5, 0.5 - lay[i + 2] / 130]))));
+  /** Una sbarra che segue la salita, da `p` a `q`, alta `up` da terra. */
+  const along = (m: THREE.Material, p: P, q: P, up: number, h: number, d: number) => {
+    const [y0, y1] = [slope(...p), slope(...q)], long = Math.hypot(q[0] - p[0], q[1] - p[1]), c = mixed(p, q, 0.5);
+    b.add(m, box(Math.hypot(long, y1 - y0), h, d), at(c[0], (y0 + y1) / 2 + up, c[1], Math.atan2(-(q[1] - p[1]), q[0] - p[0])).multiply(at(0, 0, 0, 0, 0, Math.atan2(y1 - y0, long))));
+  };
+  // Il fianco della loggetta: muro di pietra con lo zoccolo, il corrimano e due finestrelle con le sbarre.
+  LOGGIA.side.slice(1).forEach((q, i) => {
+    const p = LOGGIA.side[i], long = Math.hypot(q[0] - p[0], q[1] - p[1]), off = away(q, p, 0.1), n = Math.round(long / 2);
+    b.add(rock, quad(q, p, SHOPS - 1.5, DECK + 0.12, [0, 0, long, 6.5]));
+    beam(stone, p, q, DECK, 0.28, 0.5);
+    for (let k = 0; k < n; k++) { const [a, z] = [plus(mixed(p, q, k / n), off), plus(mixed(p, q, (k + 1) / n), off)]; if (climbed(...z) < RAMP.run) { along(iron, a, z, 0.95, 0.05, 0.05); beam(iron, a, mixed(a, z, 0.02), slope(...a) + 0.95, 0.05, 0.2); along(stone, a, z, 0.08, 0.26, 0.2); } }
+    if (!i) for (const k of [0.2, 0.46]) {
+      const c = mixed(p, q, k), y = slope(...c) + 1.95, turn = Math.atan2(off[0], off[1]);
+      b.add(stone, box(0.95, 0.85, 0.16), at(c[0], y, c[1], turn));
+      b.add(dark, box(0.65, 0.55, 0.18), at(c[0], y, c[1], turn));
+      for (const x of [-0.16, 0, 0.16]) b.add(iron, box(0.03, 0.55, 0.22), at(c[0], y, c[1], turn).multiply(at(x, 0, 0)));
+    }
+  });
+  // Tra i due palazzi di fronte, un muro di cinta.
+  const [yard, yardEnd] = [RAMP.right[1], RAMP.right[2]], coping = slope(...yardEnd) + 3.2;
+  b.add(rock, quad(yard, yardEnd, ground(...yard) - 1, coping, [0, 0, 1.9, 6.5]));
+  beam(stone, yard, yardEnd, coping + 0.06, 0.14, 0.5);
   RING.forEach(({ at: p, h }, i) => {
     if (h) return;
     const q = RING[(i + 1) % RING.length].at, long = Math.hypot(q[0] - p[0], q[1] - p[1]), n = Math.max(1, Math.round(long / 2.1));
@@ -315,12 +352,15 @@ export function createSquare(own: Own) {
     for (let k = 0; k <= n; k++) { const c = mixed(p, q, 0.02 + (0.96 * k) / n); b.add(wood, box(0.1, 1.12, 0.1), at(c[0], ground(...c) + 0.56, c[1])); b.add(wood, box(0.08, 0.08, 0.9), at(c[0], ground(...c) + 0.05, c[1], turn)); }
   });
   // Lampioni a muro.
-  for (const [i, k] of [[6, 0.5], [7, 0.45], [23, 0.5], [32, 0.2], [32, 0.75], [37, 0.2], [37, 0.7], [41, 0.9], [26, 0.4]] as const) {
-    const p = RING[i].at, q = RING[(i + 1) % RING.length].at, c = mixed(p, q, k), o = away(p, q, 1), turn = Math.atan2(o[0], o[1]), y = ground(...c);
+  const lamp = (p: P, q: P, k: number) => {
+    const c = mixed(p, q, k), o = away(p, q, 1), turn = Math.atan2(o[0], o[1]), y = floor(c[0] + o[0] * 0.3, c[1] + o[1] * 0.3);
     b.add(iron, box(0.05, 0.05, 0.7), at(c[0], y + 3.9, c[1], turn).multiply(at(0, 0, 0.35)));
     b.add(iron, lathe([[0, 0.24], [0.16, 0.1], [0.16, 0.08], [0, 0.08]], 6), at(c[0], y + 3.66, c[1], turn).multiply(at(0, 0, 0.66)));
     flat.add(glowing, lathe([[0, -0.16], [0.08, -0.14], [0.12, 0.08], [0, 0.08]], 6), at(c[0], y + 3.66, c[1], turn).multiply(at(0, 0, 0.66)));
-  }
+  };
+  for (const [i, k] of [[6, 0.5], [7, 0.45], [23, 0.5], [32, 0.2], [32, 0.75], [37, 0.2], [37, 0.7], [41, 0.9], [26, 0.4]] as const) lamp(RING[i].at, RING[(i + 1) % RING.length].at, k);
+  lamp(RAMP.right[0], RAMP.right[1], 0.6);
+  lamp(RAMP.right[2], RAMP.right[3], 0.6);
 
   // --- Ripari ---
   let stall = 0;
