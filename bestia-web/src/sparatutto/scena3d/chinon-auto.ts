@@ -48,8 +48,8 @@ function make(b: Body): Part[] {
     add("nero", box(0.03, 0.12, b.axles[1] - b.axles[0] - 2 * b.wheel - 0.14).translate(k * (W / 2 - 0.02), 0.28, (b.axles[0] + b.axles[1]) / 2), true);
     // Specchietti, fari e luci di coda.
     add("vernice", new THREE.SphereGeometry(1, 10, 8).scale(0.1, 0.075, 0.06).translate(k * (W / 2 + 0.06), b.hood + 0.08, b.windows[0][1][0] - 0.02));
-    add("nero", new THREE.SphereGeometry(1, 16, 10).scale(0.27, 0.088, 0.12).rotateZ(-k * 0.16).rotateY(k * 0.62).translate(k * (W / 2 - 0.27), min(b.hood - 0.25, 0.73), b.long / 2 - 0.155));
-    add("faro", new THREE.SphereGeometry(1, 16, 10).scale(0.24, 0.068, 0.12).rotateZ(-k * 0.16).rotateY(k * 0.62).translate(k * (W / 2 - 0.27), min(b.hood - 0.25, 0.73), b.long / 2 - 0.147));
+    add("nero", new THREE.SphereGeometry(1, 16, 10).scale(0.25, 0.085, 0.11).rotateZ(-k * 0.16).rotateY(k * 0.36).translate(k * (W / 2 - 0.27), min(b.hood - 0.25, 0.73), b.long / 2 - 0.2));
+    add("faro", new THREE.SphereGeometry(1, 16, 10).scale(0.225, 0.07, 0.113).rotateZ(-k * 0.16).rotateY(k * 0.36).translate(k * (W / 2 - 0.27), min(b.hood - 0.25, 0.73), b.long / 2 - 0.19));
     add("stop", box(0.13, 0.3, 0.1).translate(k * (W / 2 - 0.13), b.hood - 0.13, -b.long / 2 + 0.085), true);
     for (const z of b.axles) {
       add("gomma", new THREE.CylinderGeometry(b.wheel, b.wheel, 0.21, 24).rotateZ(PI / 2).translate(k * (W / 2 - 0.14), b.wheel, z));
