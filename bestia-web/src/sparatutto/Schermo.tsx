@@ -46,7 +46,7 @@ export function Score({ hud, mode, goal }: { hud: Hud; mode: Mode; goal: number 
     </span>
   );
   return (
-    <div className="flex max-w-[calc(100vw-7.5rem)] items-center gap-1 rounded-2xl bg-night-950/70 p-1 ring-1 ring-white/10" aria-label={`Punti, si vince a ${goal}`}>
+    <div className="flex max-w-[calc(100cqw-7.5rem)] items-center gap-1 rounded-2xl bg-night-950/70 p-1 ring-1 ring-white/10" aria-label={`Punti, si vince a ${goal}`}>
       {mode === "squadre" ? cell(TEAMS[0].name, hud.score[0], TEAMS[0].color, me.team === 0) : cell("Tu", me.kills, "#ffd54a", true)}
       {clock}
       {mode === "squadre" ? cell(TEAMS[1].name, hud.score[1], TEAMS[1].color, me.team === 1) : best && cell(best.name, best.kills, "#ff6b6b", false)}
@@ -54,11 +54,11 @@ export function Score({ hud, mode, goal }: { hud: Hud; mode: Mode; goal: number 
   );
 }
 
-export function Life({ hp }: { hp: number }) {
+export function Life({ hp, slim = false }: { hp: number; slim?: boolean }) {
   return (
     <div className="flex items-center gap-2 rounded-2xl bg-night-950/70 px-3 py-2 ring-1 ring-white/10" role="meter" aria-label="Vita" aria-valuenow={hp} aria-valuemin={0} aria-valuemax={100}>
       <Heart size={18} className={hp < 35 ? "animate-pulse fill-loss text-loss motion-reduce:animate-none" : "fill-gain text-gain"} aria-hidden />
-      <span className="h-2.5 w-24 overflow-hidden rounded-full bg-white/15 sm:w-36"><span className={`block h-full rounded-full transition-[width] duration-150 ${hp < 35 ? "bg-loss" : "bg-gain"}`} style={{ width: `${hp}%` }} /></span>
+      <span className={`h-2.5 w-24 overflow-hidden rounded-full bg-white/15 ${slim ? "wide:w-16" : "sm:w-36"}`}><span className={`block h-full rounded-full transition-[width] duration-150 ${hp < 35 ? "bg-loss" : "bg-gain"}`} style={{ width: `${hp}%` }} /></span>
       <span className="tabular w-7 text-right text-sm font-black">{hp}</span>
     </div>
   );
@@ -67,7 +67,7 @@ export function Life({ hp }: { hp: number }) {
 /** Le armi che si hanno, e i colpi di quella in mano. */
 export function Ammo({ hud, onPick }: { hud: Hud; onPick: (id: WeaponId) => void }) {
   return (
-    <div className="flex items-center gap-1.5 rounded-2xl bg-night-950/70 p-1.5 ring-1 ring-white/10">
+    <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-night-950/70 p-1.5 ring-1 ring-white/10">
       {hud.bag.map((id) => (
         <button key={id} type="button" aria-pressed={id === hud.weapon} onPointerDown={() => onPick(id)} className={`pointer-events-auto min-h-9 rounded-xl px-2 text-xs font-bold transition ${id === hud.weapon ? "bg-gold-400 text-night-950" : "text-white/65 hover:bg-white/10"}`}>
           {id === "bombarda" && <Bomb size={12} className="mr-1 inline" aria-hidden />}{WEAPONS[id].label}
@@ -100,7 +100,7 @@ export function Feed({ notes }: { notes: readonly Note[] }) {
   return (
     <ul aria-hidden className="space-y-1 text-xs font-bold">
       {notes.map((n) => (
-        <li key={n.id} className={`ml-auto flex w-fit max-w-[60vw] animate-fade-in items-center gap-1.5 rounded-lg bg-night-950/70 px-2 py-1 ${n.mine ? "ring-1 ring-gold-400/60" : ""}`}>
+        <li key={n.id} className={`ml-auto flex w-fit max-w-[60cqw] wide:max-w-[28cqw] animate-fade-in items-center gap-1.5 rounded-lg bg-night-950/70 px-2 py-1 ${n.mine ? "ring-1 ring-gold-400/60" : ""}`}>
           <span className="truncate">{n.by ?? "Da solo"}</span>
           {n.weapon === "bombarda" ? <Bomb size={13} className="shrink-0 text-orange-300" /> : n.head ? <Target size={13} className="shrink-0 text-gold-400" /> : <Crosshair size={13} className="shrink-0 text-white/60" />}
           <span className="truncate text-white/70">{n.who}</span>
