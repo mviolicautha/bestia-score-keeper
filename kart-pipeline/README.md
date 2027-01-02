@@ -1,4 +1,4 @@
-# Da una mappa vera a una pista di Cartmucia
+# Da una mappa vera a una pista di Kartmucia
 
 `pista.py` prende la mappa di un paese e ne fa i due file che il gioco legge, `bestia-web/src/kart/camucia/pista.ts` (dove
 passa la pista, quanto è larga, le quote, le vie) e `paese.ts` (case, tetti, negozi, alberi, strade, colline). Non si

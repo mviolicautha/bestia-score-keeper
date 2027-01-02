@@ -1,5 +1,5 @@
 """
-Da una mappa vera a una pista di Cartmucia.
+Da una mappa vera a una pista di Kartmucia.
 
     python pista.py <cartella dei dati> [anteprima.png]
 

@@ -11,7 +11,7 @@ const BESTIA = { id: "bestia", label: "Bestia", icon: <Spade size={17} aria-hidd
 const MERCANTE = { id: "mercante", label: "Mercante", full: "Mercante in Fiera", icon: <ShoppingBasket size={17} aria-hidden /> };
 const BILIARDO = { id: "biliardo", label: "Biliardo", icon: <EightBall size={17} /> };
 const SPARATUTTO = { id: "sparatutto", label: "Sparatutto", icon: <Crosshair size={17} aria-hidden />, href: "/sparatutto" };
-const KART = { id: "kart", label: "Cartmucia", icon: <Flag size={17} aria-hidden />, href: "/kart" };
+const KART = { id: "kart", label: "Kartmucia", icon: <Flag size={17} aria-hidden />, href: "/kart" };
 
 function Switch({ choices, current, className, home = false }: { choices: Choice[]; current: string; className: string; /** Con la casetta per tornare alla home. */ home?: boolean }) {
   return (
