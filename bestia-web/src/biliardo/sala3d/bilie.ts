@@ -37,6 +37,18 @@ function skin(n: number, own: Own) {
   }, own);
 }
 
+/**
+ * Quanto sono sfumati i puntini della bianca, se tra un fotogramma e l'altro gira di `turn` radianti. Ce n'è uno ogni quarto
+ * di giro: da un ottavo in su l'occhio li abbina a quello sbagliato, e la bianca sembra frenare o girare al contrario mentre
+ * corre (come le ruote dei carri nei film). Veloce, quindi, resta una striscia; i puntini tornano quando rallenta.
+ */
+export function blurOf(turn: number): number {
+  const k = Math.min(1, Math.max(0, (turn - 0.35) / 0.35));
+  return k * k * (3 - 2 * k);
+}
+/** Il colore della bianca con i puntini sfumati. */
+const SMEAR = "#f0ddcb";
+
 /** Quanto scende una bilia prima di sparire, e quanto si sposta dal centro della buca. */
 const DEPTH = 0.2, ROOM = 0.028;
 
@@ -53,9 +65,17 @@ export function createBalls(own: Own) {
   }, own);
   const under = new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   own.push(sphere, blot, under);
+  const blur = { value: 0 };
   const list = Array.from({ length: 16 }, (_, n) => {
     const m = new THREE.MeshPhysicalMaterial({ map: skin(n, own), roughness: 0.16, clearcoat: 0.8, clearcoatRoughness: 0.06, envMapIntensity: 1.6 });
     own.push(m);
+    if (n === 0) {
+      const { r, g, b } = new THREE.Color(SMEAR);
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.blur = blur;
+        shader.fragmentShader = `uniform float blur;\n${shader.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>\n\tdiffuseColor.rgb = mix(diffuseColor.rgb, vec3(${[r, g, b].map((c) => c.toFixed(4)).join(", ")}), blur);`)}`;
+      };
+    }
     const ball = new THREE.Mesh(sphere, m), shadow = new THREE.Mesh(blot, under);
     ball.castShadow = true;
     ball.quaternion.setFromEuler(new THREE.Euler(n * 1.7, n * 2.3, n * 0.9));
@@ -64,10 +84,13 @@ export function createBalls(own: Own) {
     return { ball, shadow };
   });
   const axis = new THREE.Vector3(), q = new THREE.Quaternion();
+  /** Quanto dura di solito un fotogramma: uno più lungo degli altri non deve far lampeggiare i puntini. */
+  let usual = 1 / 60;
   return {
     group,
     /** Dove sono adesso; `dt` serve a farle rotolare. */
     update(balls: ReadonlyMap<number, BallView>, dt: number) {
+      usual += (Math.min(dt, 0.1) - usual) * 0.1;
       list.forEach(({ ball, shadow }, n) => {
         const b = balls.get(n);
         const since = b?.drop?.since ?? 0, down = (9.81 / 2) * since * since;
@@ -84,7 +107,8 @@ export function createBalls(own: Own) {
         shadow.position.set(b.x, BED + 0.0012, -b.y);
         axis.set(b.wx, b.wz, -b.wy);
         const w = axis.length();
-        if (w > 0.01) ball.quaternion.premultiply(q.setFromAxisAngle(axis.divideScalar(w), Math.min(2.5, w * dt))).normalize();
+        if (n === 0) blur.value = blurOf(w * usual);
+        if (w > 0.01) ball.quaternion.premultiply(q.setFromAxisAngle(axis.divideScalar(w), w * dt)).normalize();
       });
     },
   };

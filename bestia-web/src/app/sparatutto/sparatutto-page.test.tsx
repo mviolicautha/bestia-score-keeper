@@ -60,3 +60,12 @@ it("si sceglie la piazza, e la volta dopo si ritrova", async () => {
   await user.click(screen.getByRole("button", { name: "In piazza!" }));
   expect(loadChoice().map).toBe("chinon");
 });
+
+it("si sceglie come tenere il telefono: orizzontale se non si dice niente, e la scelta resta", async () => {
+  render(<ShooterHome />);
+  const hold = within(await screen.findByRole("group", { name: "Come tieni il telefono" }));
+  expect(hold.getByRole("button", { name: "orizzontale" })).toHaveAttribute("aria-pressed", "true");
+  await user.click(hold.getByRole("button", { name: "verticale" }));
+  expect(hold.getByRole("button", { name: "verticale" })).toHaveAttribute("aria-pressed", "true");
+  expect(window.localStorage.getItem("bestia:pref:sparatutto-verso")).toBe("verticale");
+});

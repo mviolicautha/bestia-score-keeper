@@ -103,8 +103,8 @@ export class World {
   phase: "via" | "gioco" | "fine" = "via";
   /** Secondi al via, poi secondi alla fine. */
   clock = COUNTDOWN;
-  /** Camera di chi gioca: di lato, sopra e dietro la testa (la scena la cambia con la forma dello schermo). */
-  view = { side: 0.52, up: 0.12, back: 2.5 };
+  /** Camera di chi gioca: di lato, sopra e dietro la testa. Uguale per ogni schermo: da qui dipende cosa si vede oltre gli angoli. */
+  view = { side: 0.44, up: 0.2, back: 2.8 };
   /** Quanto la mira di chi gioca si aggancia da sola (radianti): di più con il dito. */
   assist = 0.012;
   private shellId = 0;

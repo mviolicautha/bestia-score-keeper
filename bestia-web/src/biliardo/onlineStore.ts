@@ -5,7 +5,7 @@ import { normalizeCode } from "@/lib/online";
 import { onWake } from "@/lib/resilience";
 import { ensureUser } from "@/lib/supabase";
 import type { BiliardoEvent, StartedEvent } from "./engine";
-import { ConflictError, SeatTakenError, type BiliardoStore, type FinishedGame, type GameInfo, type GroupTable, type Snapshot } from "./store";
+import { ConflictError, SeatTakenError, type BiliardoStore, type ChatMessage, type FinishedGame, type GameInfo, type GroupTable, type Snapshot } from "./store";
 
 type DbError = { message: string; code?: string };
 interface Row {
@@ -24,7 +24,9 @@ interface Row {
 export const isMissingTable = (e: DbError) => ["PGRST205", "42P01"].includes(e.code ?? "") || /could not find the table|relation .* does not exist/i.test(e.message);
 
 /** Se il tempo reale non arriva, ogni quanto si controlla: qui si aspetta il tiro dell'altro. */
-const POLL_MS = 5_000;
+const POLL_MS = 5_000, CHAT_POLL_MS = 10_000;
+/** I messaggi che si leggono: i più vecchi non servono più. */
+const CHAT_LAST = 60;
 const PAGE = 1000; // il massimo di righe che Supabase restituisce in una volta
 const CHUNK = 40; // partite per richiesta: gli id finiscono nell'indirizzo
 
@@ -33,6 +35,8 @@ const MESSAGES: Record<string, string> = {
   not_seated: "Prima scegli chi sei",
   ended: "La partita è finita",
   not_member: "Non fai parte di questa compagnia",
+  no_name: "Per scrivere serve un posto al tavolo o un account",
+  too_fast: "Un attimo: troppi messaggi di fila",
   not_in_group: "Uno dei giocatori non è più nella compagnia: riapri «Nuova partita»",
 };
 
@@ -196,24 +200,44 @@ export class OnlineStore implements BiliardoStore {
     return [...out.values()].map((g) => ({ ...g, mySeat: Object.keys(g.profiles).find((p) => g.profiles[p] === me) ?? null }));
   }
 
+  async chat(id: string): Promise<ChatMessage[] | null> {
+    const me = await this.user();
+    const res = await this.sb.from("biliardo_chat").select("id, profile_id, name, body, at").eq("game_id", id).order("id", { ascending: false }).limit(CHAT_LAST);
+    // 0028_biliardo_chat.sql non eseguito: si gioca senza
+    if (res.error && isMissingTable(res.error)) return null;
+    const rows = check(res) as { id: number; profile_id: string; name: string; body: string; at: string }[];
+    return rows.reverse().map((r) => ({ id: r.id, name: r.name, text: r.body, at: r.at, mine: r.profile_id === me }));
+  }
+
+  async say(id: string, text: string) {
+    await this.user();
+    check(await this.sb.rpc("biliardo_say", { p_game: id, p_text: text }));
+  }
+
   subscribe(id: string | null, onChange: () => void) {
     if (!id) return onWake(onChange);
-    let closed = false;
-    const channels: RealtimeChannel[] = [];
+    return this.follow(`biliardo:${id}`, [["biliardo_games", `id=eq.${id}`], ["biliardo_seats", `game_id=eq.${id}`]], POLL_MS, onChange);
+  }
+
+  /** Su un canale suo: se la tabella non c'è ancora, la partita non ci rimette. */
+  subscribeChat(id: string, onChange: () => void) {
+    return this.follow(`biliardo-chat:${id}`, [["biliardo_chat", `game_id=eq.${id}`]], CHAT_POLL_MS, onChange);
+  }
+
+  /** Avvisa quando cambiano quelle righe: in tempo reale, al risveglio del telefono e comunque ogni `every` ms. */
+  private follow(name: string, tables: (readonly [table: string, filter: string])[], every: number, onChange: () => void) {
+    let closed = false, channel: RealtimeChannel | null = null;
     const stopWake = onWake(onChange);
-    // se il tempo reale cade (Wi-Fi, standby) la partita si aggiorna comunque
-    const poll = setInterval(() => document.visibilityState === "visible" && onChange(), POLL_MS);
+    // se il tempo reale cade (Wi-Fi, standby) si aggiorna comunque
+    const poll = setInterval(() => document.visibilityState === "visible" && onChange(), every);
     void (async () => {
       await this.user();
       const { data } = await this.sb.auth.getSession();
       if (data.session) await this.sb.realtime.setAuth(data.session.access_token);
       if (closed) return;
-      const game = this.sb
-        .channel(`biliardo:${id}:${Math.random().toString(36).slice(2)}`)
-        .on("postgres_changes", { event: "*", schema: "public", table: "biliardo_games", filter: `id=eq.${id}` }, onChange)
-        .on("postgres_changes", { event: "*", schema: "public", table: "biliardo_seats", filter: `game_id=eq.${id}` }, onChange)
-        .subscribe((status) => status === "SUBSCRIBED" && onChange());
-      channels.push(game);
+      channel = this.sb.channel(`${name}:${Math.random().toString(36).slice(2)}`);
+      for (const [table, filter] of tables) channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, onChange);
+      channel.subscribe((status) => status === "SUBSCRIBED" && onChange());
     })().catch(() => {
       /* offline: ci pensa il controllo periodico */
     });
@@ -221,7 +245,7 @@ export class OnlineStore implements BiliardoStore {
       closed = true;
       clearInterval(poll);
       stopWake();
-      for (const c of channels) void this.sb.removeChannel(c);
+      if (channel) void this.sb.removeChannel(channel);
     };
   }
 }

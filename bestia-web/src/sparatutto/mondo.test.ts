@@ -3,10 +3,10 @@ import { place, type Vec } from "./arena";
 import { WEAPONS } from "./armi";
 import type { Skill } from "./computer";
 import { MAP_IDS, MAPS, type MapId } from "./mappe";
-import { FOOT, REPUBBLICA, STAIR } from "./mappe/repubblica";
+import { FOOT, LOGGIA, RAMP, REPUBBLICA, STAIR } from "./mappe/repubblica";
 import { HP, RESPAWN, SAFE, still, World, type Intent, type Mode, type WorldEvent } from "./mondo";
 
-const { blocked, cast, clear, floor, ground, push } = REPUBBLICA;
+const { blocked, cast, clear, floor, ground, inside, push } = REPUBBLICA;
 /** Numeri a caso sempre uguali. */
 function dice(seed: number) {
   let s = seed;
@@ -75,6 +75,16 @@ describe("piazza", () => {
     expect(floor(me.x, me.z)).toBeCloseTo(FOOT + STAIR.high, 1);
     run(w, 3, { yaw: STAIR.turn + Math.PI / 2, ahead: 1 });
     expect(floor(me.x, me.z)).toBeGreaterThan(FOOT + STAIR.high - 0.5);
+  });
+  it("la Pescheria sale in rampa dalle transenne alla terrazza della loggetta, con il muro di lato", () => {
+    expect(floor(22.8, -14.4) - ground(22.8, -14.4)).toBeLessThan(0.15);
+    for (const [x, z, px, pz] of [[22.8, -14, 23.8, -10], [23.8, -10, 24.6, -5], [24.6, -5, 26, 1]]) expect(floor(px, pz)).toBeGreaterThan(floor(x, z) + 0.5);
+    expect(floor(27, 3)).toBeCloseTo(RAMP.top);
+    // Da dietro le transenne un colpo verso la piazza si ferma sul fianco della loggetta, e uno verso terra sulla rampa.
+    const from: Vec = [22.5, ground(22.5, -15.5) + 1.5, -15.5], to: Vec = [20, from[1], -8], long = Math.hypot(to[0] - from[0], to[2] - from[2]);
+    expect(cast(from, [(to[0] - from[0]) / long, 0.1, (to[2] - from[2]) / long], 50)).toBeLessThan(long);
+    expect(cast([24.6, LOGGIA.ridge, -5], [0, -1, 0], 50)).toBeCloseTo(LOGGIA.ridge - floor(24.6, -5), 2);
+    for (const [x, z] of [[23, -13], [25, -4]]) expect(inside(x, z)).toBe(false);
   });
   it("nessuno passa attraverso le cose, né attraverso i muri", () => {
     const p = { x: -9.8, z: 8.6 }, q = { x: -10, z: 13 };

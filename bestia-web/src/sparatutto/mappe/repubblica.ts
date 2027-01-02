@@ -6,7 +6,7 @@
 import { builder, clamp, createArena, place, type Flat, type Plan, type Solid } from "../arena";
 import { HEIGHTS, REACH, STEP } from "./repubblica-quote";
 
-const { abs, cos, max, min, sin } = Math;
+const { abs, cos, hypot, max, min, sin } = Math;
 
 /**
  * Il giro della piazza, spigolo per spigolo. `h`: quanto è alta la facciata che parte da lì; 0 è una strada chiusa dalle
@@ -44,8 +44,29 @@ export function ground(x: number, z: number): number {
 const SIN = sin(STAIR.turn), COS = cos(STAIR.turn);
 /** Da che quota parte la scalinata: il punto più basso ai suoi piedi. Dove il selciato è più alto si mangia i primi gradini. */
 export const FOOT = min(...Array.from({ length: 13 }, (_, i) => ground(...place(STAIR, (i / 6 - 1) * STAIR.half, 0))));
-/** Quanto è alto il suolo, scalinata e sagrato compresi. */
+/** La loggetta: a che quota stanno le botteghe, la terrazza coperta e il colmo del suo tetto; da dietro si vede il fianco `side`. */
+const SHOPS = ground(17, -6);
+export const LOGGIA = { shops: SHOPS, deck: SHOPS + 4.9, ridge: SHOPS + 9, side: [[20.1, -13.8], [22.7, -2.7], [25.4, 4.1]] as readonly Flat[] } as const;
+/**
+ * Piazza della Pescheria, oltre le transenne: una salita lastricata, contro la pendenza della piazza, che costeggia la
+ * loggetta e arriva in piano alla sua terrazza. `left` e `right` sono i muri tra cui passa, `run` quanto è lunga la salita.
+ */
+export const RAMP = { left: [...LOGGIA.side, [32, 11.5]] as readonly Flat[], right: [[25.4, -15.5], [26.1, -8.8], [26.4, -6.9], [29.6, 4.3], [34, 9.13]] as readonly Flat[], run: 15.5, top: LOGGIA.deck + 0.1 } as const;
+const [RX, RZ] = RAMP.left[0], RL = hypot(RAMP.right[0][0] - RX, RAMP.right[0][1] - RZ), UX = (RZ - RAMP.right[0][1]) / RL, UZ = (RAMP.right[0][0] - RX) / RL;
+/** Quanti metri si sono fatti sulla salita, dalle transenne in su. */
+export const climbed = (x: number, z: number) => (x - RX) * UX + (z - RZ) * UZ;
+/** La quota della salita in quel punto, che ci sia o no. */
+export const slope = (x: number, z: number) => { const g = ground(x, z); return max(g, g + (RAMP.top - g) * clamp(climbed(x, z) / RAMP.run, 0, 1)); };
+const LANE = [...RAMP.left, ...[...RAMP.right].reverse()];
+function onRamp(x: number, z: number): boolean {
+  if (x < 20 || x > 34 || z < -15.5 || z > 11.5) return false;
+  let odd = false;
+  LANE.forEach(([ax, az], i) => { const [bx, bz] = LANE[(i + 1) % LANE.length]; if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) odd = !odd; });
+  return odd;
+}
+/** Quanto è alto il suolo, scalinata, sagrato e salita della Pescheria compresi. */
 export function floor(x: number, z: number): number {
+  if (onRamp(x, z)) return slope(x, z);
   const g = ground(x, z), dx = x - STAIR.x, dz = z - STAIR.z, up = -(dx * SIN + dz * COS);
   return up <= 0 || up > STAIR.run + STAIR.landing + 0.5 || abs(dx * COS - dz * SIN) > STAIR.half + 0.1 ? g : max(g, FOOT + min(STAIR.high, (up / STAIR.run) * STAIR.high));
 }
@@ -85,5 +106,7 @@ const PADS: Plan["pads"] = [
 
 export const REPUBBLICA = createArena({
   ring: RING, solids: SOLIDS, spawns: SPAWNS, bases: BASES, pads: PADS, ground, floor, edge: 30,
-  peak: max(FOOT + STAIR.high, ...HEIGHTS.flat().map((h) => h / 100)),
+  // I muri oltre le transenne della Pescheria: lì non ci va nessuno, ma i colpi e la camera sì.
+  behind: [LOGGIA.side, RAMP.right].flatMap((line, k) => line.slice(1).map((q, i) => [...line[i], ...q, k ? 15 : 7.5] as const)),
+  peak: max(FOOT + STAIR.high, RAMP.top, ...HEIGHTS.flat().map((h) => h / 100)),
 });

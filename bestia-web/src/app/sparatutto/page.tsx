@@ -16,7 +16,7 @@ import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { TEAMS, type Team } from "@/sparatutto/mondo";
 import { lineup, loadChoice, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Person, type Tally } from "@/sparatutto/partita";
-import { MapPick, ModePick, RulesForm } from "@/sparatutto/Regole";
+import { HoldPick, MapPick, ModePick, RulesForm } from "@/sparatutto/Regole";
 import { canPlayOnline } from "@/sparatutto/rete/radio";
 import { newRoom } from "@/sparatutto/rete/useStanza";
 
@@ -113,6 +113,8 @@ export default function ShooterHome() {
 
       <MapPick className="mt-5" map={choice.map} onPick={set} />
       <ModePick className="mt-3" mode={mode} onPick={set} />
+      {/* Un computer non si gira. */}
+      <HoldPick className="mt-4 hidden pointer-coarse:block" />
 
       <Button className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg" disabled={!people.length} onClick={() => { saveChoice(choice); router.push("/sparatutto/gioca"); }}>
         <Crosshair size={22} /> In piazza!

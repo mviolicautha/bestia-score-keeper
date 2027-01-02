@@ -91,6 +91,18 @@ export class LocalStore implements BiliardoStore {
     return this.read().filter((g) => g.ended).map((g) => ({ game: this.info(g), events: g.events, profiles: {}, members: {}, mySeat: null }));
   }
 
+  async chat() {
+    return null; // un dispositivo solo: si è già tutti lì
+  }
+
+  async say() {
+    /* come sopra */
+  }
+
+  subscribeChat() {
+    return () => {};
+  }
+
   subscribe(_id: string | null, onChange: () => void) {
     this.listeners.add(onChange);
     const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === null) && onChange();

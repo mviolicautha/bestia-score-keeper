@@ -1,12 +1,13 @@
 "use client";
 
 /** Come si gioca: gli stessi pulsanti da soli e nella stanza con gli altri. */
-import { MapPin, Users, UserRound } from "lucide-react";
+import { MapPin, Smartphone, Users, UserRound } from "lucide-react";
 import { SKILLS, type Skill } from "./computer";
 import { MAP_IDS, MAPS, type MapId } from "./mappe";
 import type { Mode } from "./mondo";
 import { GOALS, MINUTES, SIZES } from "./partita";
 import type { Rules } from "./rete/stanza";
+import { HOLDS, useHold } from "./verso";
 
 const MODES: { id: Mode; label: string; about: string; icon: React.ReactNode }[] = [
   { id: "squadre", label: "A squadre", about: "Spade contro Coppe", icon: <Users size={22} /> },
@@ -39,6 +40,19 @@ export function ModePick({ mode, onPick, className = "" }: { mode: Mode; onPick:
         </button>
       ))}
     </div>
+  );
+}
+
+/** Come si tiene il telefono. Vale su questo dispositivo, e si cambia anche dalla pausa. */
+export function HoldPick({ className = "" }: { className?: string }) {
+  const [hold, setHold] = useHold();
+  return (
+    <fieldset className={className}>
+      <legend className="mb-1.5 text-sm text-white/60">Come tieni il telefono</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {HOLDS.map((id) => <button key={id} type="button" aria-pressed={hold === id} onClick={() => setHold(id)} className={`flex items-center justify-center gap-2 capitalize ${pick(hold === id)}`}><Smartphone size={18} aria-hidden className={id === "orizzontale" ? "-rotate-90" : ""} /> {id}</button>)}
+      </div>
+    </fieldset>
   );
 }
 
