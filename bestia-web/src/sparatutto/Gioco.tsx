@@ -309,17 +309,22 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
       )}
 
       {over && (
-        <section aria-label="Fine della partita" className="absolute inset-x-3 bottom-[max(0.75rem,var(--sb))] mx-auto max-h-[62cqh] max-w-md animate-pop-in overflow-y-auto rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-gold-400/40 motion-reduce:animate-none wide:left-auto wide:right-[max(0.75rem,var(--sr))] wide:max-h-[94cqh] wide:w-[min(46cqw,26rem)] wide:flex-col wide:p-4 wide:flex">
+        <section aria-label="Fine della partita" className="absolute inset-x-3 bottom-[max(0.75rem,var(--sb))] mx-auto flex max-h-[62cqh] max-w-md animate-pop-in flex-col rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-gold-400/40 motion-reduce:animate-none wide:left-auto wide:right-[max(0.75rem,var(--sr))] wide:max-h-[94cqh] wide:w-[min(46cqw,26rem)] wide:p-4">
           <h1 className={`text-center text-3xl font-black ${result === "vinta" ? "text-gold-400" : ""}`}>{result === "vinta" ? "Hai vinto!" : result === "pari" ? "Pari!" : mode === "squadre" ? `Vincono le ${TEAMS[world.me.team === 0 ? 1 : 0].name}` : `Vince ${hud.rows[0].name}`}</h1>
-          {/* Largo, scorre solo il tabellone: i tasti restano sempre in vista. */}
-          <div className="mt-3 wide:min-h-0 wide:overflow-y-auto"><Board hud={hud} mode={mode} /></div>
-          <Button className="mt-4 w-full shrink-0 wide:mt-3" onClick={onAgain}>Rivincita</Button>
+          {/* Scorre solo il tabellone: i tasti restano sempre in vista. */}
+          <div className="mt-3 min-h-0 overflow-y-auto wide:mt-2"><Board hud={hud} mode={mode} /></div>
+          <Button className="mt-4 w-full shrink-0 wide:mt-3 wide:py-2.5" onClick={onAgain}>Rivincita</Button>
           {net ? (
             <div className="mt-2 grid shrink-0 grid-cols-2 gap-2">
               <Button variant="secondary" onClick={() => net.end()}>Alla stanza</Button>
               <Link href={exit} onClick={onExit} className="grid place-items-center rounded-2xl bg-night-600 px-4 text-center font-bold">Esci</Link>
             </div>
-          ) : <Link href={exit} className="mt-2 block shrink-0 rounded-2xl bg-night-600 px-4 py-3.5 text-center font-bold">Cambia giocatori</Link>}
+          ) : (
+            <div className="mt-2 grid shrink-0 grid-cols-[3fr_2fr] gap-2">
+              <Link href={exit} className="grid min-h-12 place-items-center rounded-2xl bg-night-600 px-2 text-center font-bold wide:min-h-11 wide:text-sm">Cambia giocatori</Link>
+              <Link href="/" className="grid min-h-12 place-items-center rounded-2xl bg-night-600 px-2 text-center font-bold wide:min-h-11 wide:text-sm">Esci</Link>
+            </div>
+          )}
         </section>
       )}
 
