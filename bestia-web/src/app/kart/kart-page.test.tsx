@@ -50,3 +50,14 @@ it("a tempo si corre da soli, e non si sceglie quanto sono forti gli altri", asy
   expect(within(screen.getByRole("region", { name: "Chi corre" })).getAllByRole("listitem")).toHaveLength(1);
   expect(screen.queryByRole("group", { name: "Quanto vanno forte gli altri" })).toBeNull();
 });
+
+it("si sceglie il Parterre, con i giri che ci si possono fare", async () => {
+  render(<KartHome />);
+  await user.click(await screen.findByRole("radio", { name: /^Parterre/ }));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Su e giù per il Parterre");
+  const laps = within(screen.getByRole("group", { name: "Giri" }));
+  expect(laps.getAllByRole("button").map((b) => b.textContent)).toEqual(["1", "2", "3"]);
+  await user.click(laps.getByRole("button", { name: "1" }));
+  await user.click(screen.getByRole("button", { name: "In pista!" }));
+  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 1 });
+});

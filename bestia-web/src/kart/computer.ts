@@ -35,7 +35,7 @@ export class Brain {
     return w.me.done !== null ? 0.95 : SKILLS[this.skill].pace + this.mood - clamp(ahead / 90, -1, 1) * 0.07;
   }
   think(w: World, dt: number): Intent {
-    const { bend, gap, PADS, raceLine, ROUNDS, spotAt } = w.track, { k, random } = this, { s, d } = k.spot, { craft } = SKILLS[this.skill];
+    const { bend, gap, PADS, raceLine, ROUNDS, spotAt, twoWay } = w.track, { k, random } = this, { s, d } = k.spot, { craft } = SKILLS[this.skill];
     this.clock += dt;
     // Incastrato contro qualcosa: un po' di retromarcia.
     this.stuck = k.v < 2 && k.spin <= 0 && w.time > 2 ? this.stuck + dt : 0;
@@ -44,6 +44,8 @@ export class Brain {
 
     const look = 6 + k.v * 0.36, line = raceLine(s + look);
     let want = this.lane * 0.7 + sin(this.clock * 0.37) * 0.7;
+    // A due sensi ogni tanto uno si allarga nella corsia di chi arriva.
+    if (twoWay && sin(this.clock * 0.53) > 0.82 && abs(bend(s, 40)) < 0.4) want -= 3.2;
     const road = spotAt(s + look), inside = (v: number) => clamp(v, -(road.left - 1.6), road.road - 1.6);
     let aim = inside(line + want);
     // Una cassa o una striscia a portata.
@@ -65,12 +67,17 @@ export class Brain {
       const g = gap(s, o.spot.s);
       if (o !== k && g > 0.5 && g < 7 && abs(o.spot.d - d) < 1.5 && o.v < k.v + 1) aim = inside(o.spot.d + (o.spot.d > (road.road - road.left) / 2 ? -2.3 : 2.3));
     }
+    // Uno che arriva contro: ci si butta a destra, ma chi è distratto se ne accorge tardi.
+    if (twoWay) for (const o of w.karts) {
+      const ox = o.x - k.x, oz = o.z - k.z, far = ox * k.spot.tx + oz * k.spot.tz, side = -ox * k.spot.tz + oz * k.spot.tx;
+      if (o !== k && far > 0 && far < 7 + 16 * craft && abs(side) < 2 && sin(o.yaw) * k.spot.tx + Math.cos(o.yaw) * k.spot.tz < -0.4) aim = inside(d + side + 2.5);
+    }
     this.off += (aim - this.off) * min(1, dt * 5);
     let p = spotAt(s + look, this.off);
     // Finito per sbaglio dall'altra parte di una rotatoria: la si gira e basta.
     for (const o of ROUNDS) {
       const c = hypot(k.x - o.x, k.z - o.z);
-      if (c < o.out && d > k.spot.left + 2) { const a = atan2(k.x - o.x, k.z - o.z) + 0.55, r = (o.r + o.out) / 2; p = { ...p, x: o.x + Math.sin(a) * r, z: o.z + Math.cos(a) * r }; }
+      if (c < o.out && (twoWay ? -d > k.spot.right + 2 : d > k.spot.left + 2)) { const a = atan2(k.x - o.x, k.z - o.z) + 0.55, r = (o.r + o.out) / 2; p = { ...p, x: o.x + Math.sin(a) * r, z: o.z + Math.cos(a) * r }; }
     }
     const turn = -turnOf(atan2(p.x - k.x, p.z - k.z) - k.yaw);
 
@@ -83,13 +90,15 @@ export class Brain {
   }
   /** Conviene usare adesso quello che ha? */
   private fire(w: World, dt: number, turn: number): boolean {
-    const { bend } = w.track, { k, random } = this;
+    const { bend, gap, twoWay } = w.track, { k, random } = this;
     if (!k.item || k.spin > 0) { this.wait = 0.6 + random() * 2.4; return false; }
     if ((this.wait -= dt) > 0) return false;
-    const straight = abs(turn) < 0.16 && abs(bend(k.spot.s, 30)) < 0.35, gapTo = (o: Kart) => o.run - k.run;
+    const straight = abs(turn) < 0.16 && abs(bend(k.spot.s, 30)) < 0.35, gapTo = (o: Kart) => (twoWay ? gap(k.spot.s, o.spot.s) : o.run - k.run);
+    // Uno che arriva contro, sulla stessa linea: una boccia in faccia.
+    const facing = (o: Kart) => { const ox = o.x - k.x, oz = o.z - k.z, far = ox * k.spot.tx + oz * k.spot.tz; return twoWay && o !== k && far > 8 && far < 40 && abs(oz * k.spot.tx - ox * k.spot.tz) < 1.6; };
     const go = k.item === "caffe" || k.item === "moka" ? straight && k.boost <= 0
       : k.item === "olio" ? w.karts.some((o) => o !== k && gapTo(o) < -2 && gapTo(o) > -14) || this.wait < -8
-      : k.item === "boccia" ? (straight && w.karts.some((o) => o !== k && gapTo(o) > 3 && gapTo(o) < 28 && abs(o.spot.d - k.spot.d) < 2.2)) || this.wait < -12
+      : k.item === "boccia" ? (straight && w.karts.some((o) => facing(o) || (o !== k && gapTo(o) > 3 && gapTo(o) < 28 && abs(o.spot.d - k.spot.d) < 2.2))) || this.wait < -12
       : k.item === "cinghiale" || k.item === "autovelox" ? k.place > 1 || this.wait < -10
       : true;
     if (go) this.wait = 0.8 + random() * 1.5;

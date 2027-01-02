@@ -1,6 +1,7 @@
 /** Le piste: tutte strade vere. Dove passano lo scrive kart-pipeline; qui ci sono rampe, turbo e casse. */
 import * as camucia from "./camucia/pista";
 import * as cortona from "./cortona/pista";
+import * as parterre from "./parterre/pista";
 import { createTrack, type Mark, type Plan, type Track } from "./pista";
 
 type Drawn = Pick<Plan, "ground" | "line" | "islands" | "streets">;
@@ -24,10 +25,19 @@ const CORTONA = createTrack({
   pads: [{ s: 26, d: 1.7 }, { s: 206, d: -1.6 }, { s: 338, d: 1.6 }, { s: 468, d: 1.7 }, { s: 612, d: 1.7 }, { s: 690, d: -1.6 }, { s: 868, d: 1.6 }],
   crates: rows([96, [-2.3, 0, 2.3]], [238, [-2.3, 0, 2.3]], [372, [-2.2, 0, 2.2]], [508, [-2.4, 0, 2.4]], [650, [-2.3, 0, 2.3]], [796, [-2.6, 0, 2.6]]),
 });
+const PARTERRE = createTrack({
+  ...drawn(parterre), profile: parterre.PROFILE, twoWay: true,
+  // Dossi in mezzo alla strada: ci salta chi va e chi torna.
+  ramps: [180, 470, 770].map((s) => ({ s, d: 0, half: 2.2, long: 6, high: 1.05, hump: true })),
+  // Le strisce nella propria corsia, e due in quella di chi arriva: si va più forte, ma contromano.
+  pads: [{ s: 66, d: 2.9 }, { s: 330, d: 2.9 }, { s: 610, d: -2.9 }, { s: 880, d: 2.9 }, { s: 1006, d: 1.5 }, { s: 1150, d: 2.9 }, { s: 1340, d: -2.9 }, { s: 1610, d: 2.9 }, { s: 1930, d: 2.9 }, { s: 2160, d: 1.5 }],
+  crates: rows([126, [-3.6, -1.2, 1.2, 3.6]], [400, [-3, 0, 3]], [700, [-3.6, -1.2, 1.2, 3.6]], [990, [-1.6, 1.4, 4]], [1210, [-3, 0, 3]], [1480, [-3.6, -1.2, 1.2, 3.6]], [1760, [-3, 0, 3]], [2145, [-1.6, 1.4, 4]]),
+});
 
 export const TRACKS = {
-  camucia: { name: "Camucia", about: "Larga e veloce, con due rotatorie", track: CAMUCIA },
-  cortona: { name: "Cortona", about: "Stretta: giù da via Guelfa, su sotto le mura", track: CORTONA },
-} satisfies Record<string, { name: string; about: string; track: Track }>;
+  camucia: { name: "Camucia", about: "Larga e veloce, con due rotatorie", track: CAMUCIA, title: "Gran Premio di Camucia", laps: [2, 3, 5] },
+  cortona: { name: "Cortona", about: "Stretta: giù da via Guelfa, su sotto le mura", track: CORTONA, title: "Gran Premio di Cortona", laps: [2, 3, 5] },
+  parterre: { name: "Parterre", about: "Avanti e indietro, con la boa ai due capi: occhio ai frontali", track: PARTERRE, title: "Su e giù per il Parterre", laps: [1, 2, 3] },
+} satisfies Record<string, { name: string; about: string; track: Track; /** Sull'arco della partenza. */ title: string; /** Quanti giri si possono fare. */ laps: readonly [number, number, number] }>;
 export type TrackId = keyof typeof TRACKS;
 export const TRACK_IDS = Object.keys(TRACKS) as TrackId[];

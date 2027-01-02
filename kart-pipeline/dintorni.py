@@ -1,7 +1,7 @@
 """
 Quello che si vede oltre le case della pista: il paese intorno, i campi e i monti veri all'orizzonte.
 
-    python dintorni.py <camucia|cortona> <cartella dei dati>
+    python dintorni.py <camucia|cortona|parterre> <cartella dei dati>
 
 Va lanciato dopo pista.py (ne riusa posizione e quote). Nella cartella servono (vedi README.md): dintorni/*.osm, larga/*.jpg,
 quote/*.webp, orizzonte/*.webp. Scrive ../bestia-web/src/kart/<pista>/dintorni.ts.

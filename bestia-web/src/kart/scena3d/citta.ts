@@ -20,7 +20,7 @@ const COAT: Record<Paint, number> = { ocra: 0, giallo: 1, crema: 2, rosa: 3, bia
 /** In centro storico quasi tutto è di pietra; ogni tanto un intonaco. */
 const OLD: readonly Stone[] = ["pietra", "ocra", "serena", "crema", "pietra", "giallo", "serena", "pietra", "rosa", "crema"];
 type Row = readonly number[];
-export type TreeKind = "frondoso" | "pino" | "cipresso";
+export type TreeKind = "frondoso" | "pino" | "cipresso" | "viale" | "cedro" | "macchia";
 /** Quello che scrive kart-pipeline/pista.py per ogni paese. */
 interface Town {
   readonly HOUSES: readonly Row[]; readonly ROOFS: string; readonly ROADS: readonly Row[]; readonly SHOPS: readonly Shop[]; readonly TREES: readonly Row[];
@@ -35,7 +35,7 @@ export interface Place {
   /** Per l'arco della partenza e gli striscioni. */
   readonly name: string;
   /** Quanto prende il disegno del terreno (metri), quanti punti al metro, e in quanti quadretti si piega. */
-  readonly map: { readonly x: number; readonly z: number; readonly w: number; readonly h: number; readonly px: number; readonly cells: number };
+  readonly map: { readonly x: number; readonly z: number; readonly w: number; readonly h: number; readonly px: number; readonly cells: number; /** Quadretti da nord a sud, se non è quadrato. */ readonly cellsZ?: number };
   /** Il marciapiede: quanto è largo e quanto è alto. */
   readonly walk: { readonly wide: number; readonly high: number };
   /** Di che colore sono le strade dove non si corre. */
@@ -44,13 +44,19 @@ export interface Place {
   readonly old?: { /** Dove al piano terra ci sono botteghe. */ trade: (s: number) => boolean };
   /** Dove la pista è lastricata, da che metro a che metro. */
   readonly paved?: readonly (readonly [number, number])[];
+  /** Fino a che metro il fondo è di ghiaia. */
+  readonly gravel?: number;
+  /** Cosa c'è scritto sull'arco della partenza. */
+  readonly title?: string;
   /** Dove ci sono le strisce pedonali, e dove le bandierine da una casa all'altra. */
   readonly zebra: readonly number[];
   readonly flags: readonly number[];
   readonly lamp: (s: number) => "strada" | "globi" | "lanterna";
   /** Dove si può parcheggiare fuori dalle barriere. */
   readonly cars: (s: number, side: number) => boolean;
-  readonly tree: (x: number, z: number, i: number) => TreeKind;
+  readonly tree: (x: number, z: number, i: number, off: number, k: number) => TreeKind | null;
+  /** Quanto si ingrandisce un albero: `k` viene dai dati, `dice` è un numero tra 0 e 1. */
+  readonly size?: (kind: TreeKind, k: number, dice: number) => number;
   /** Alberi che la foto aerea non mostra bene: x, z, quanto sono grandi. */
   readonly trees?: (clear: Kit["clear"]) => readonly Row[];
   /** Quanto si alza il terreno oltre alle quote della pista. */
@@ -77,7 +83,7 @@ export interface Kit {
 }
 
 export function createTown(own: Own, track: Track, place: Place) {
-  const { bend, ground, LAP, LINE, locate, PADS, RAMPS, ROUNDS, spotAt, STREETS, surface } = track, { town: { HILLS, HOUSES, LAWN, RAMPART = [], ROADS, ROOFS, SHOPS, SKYLINE, TREES }, map: MAP, walk: { wide: WALK, high: KERB }, old, rise = () => 0 } = place;
+  const { bend, ground, LAP, LINE, locate, PADS, RAMPS, ROUNDS, spotAt, STARTS, STREETS, surface, twoWay, gridAt } = track, title = place.title ?? `GRAN PREMIO DI ${place.name.toUpperCase()}`, { town: { HILLS, HOUSES, LAWN, RAMPART = [], ROADS, ROOFS, SHOPS, SKYLINE, TREES }, map: MAP, walk: { wide: WALK, high: KERB }, old, rise = () => 0 } = place;
   const paved = (s: number) => !!place.paved?.some(([a, z]) => s >= a && s < z);
   const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }));
@@ -101,6 +107,15 @@ export function createTown(own: Own, track: Track, place: Place) {
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { c.fillStyle = `hsl(${32 + d() * 10} ${10 + d() * 8}% ${62 + d() * 9}%)`; c.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); }
     grain(c, 512, 512, 4, 120, 0.08, 0.06);
   }, own, [1, 1]) });
+  // Il viale del Parterre non è asfaltato: ghiaino chiaro, più scuro e con qualche foglia sui bordi.
+  const grit0 = (base: string, leaves: number, seed: number) => std({ roughness: 1, map: painted(1024, 1024, (c) => {
+    const d = dice(seed);
+    c.fillStyle = base; c.fillRect(0, 0, 1024, 1024);
+    for (let i = 0; i < 26; i++) { c.fillStyle = `rgba(${d() < 0.5 ? "120,98,66" : "238,226,196"},.09)`; c.beginPath(); c.ellipse(d() * 1024, d() * 1024, 60 + d() * 130, 30 + d() * 70, d() * 3, 0, 7); c.fill(); }
+    for (let i = 0; i < 30000; i++) { c.fillStyle = d() < 0.5 ? `rgba(92,76,54,${d() * 0.4})` : `rgba(250,242,222,${d() * 0.45})`; c.fillRect(d() * 1024, d() * 1024, 1.5 + d() * 2.5, 1.5 + d() * 2.5); }
+    for (let i = 0; i < leaves; i++) { c.fillStyle = `hsla(${30 + d() * 50},${40 + d() * 20}%,${30 + d() * 18}%,.8)`; c.beginPath(); c.ellipse(d() * 1024, d() * 1024, 7, 4, d() * 3, 0, 7); c.fill(); }
+  }, own, [1, 1]) });
+  const [gravel, verge] = place.gravel ? [grit0("#b3a586", 40, 5), grit0("#94866a", 420, 6)] : [asphalt, slab];
   const kerb = std({ color: "#c9c0b0" }), white = std({ color: "#f4f1e8", roughness: 0.8, ...decal }), iron = std({ color: "#3a3d40", metalness: 0.6, roughness: 0.45 }), steel = std({ color: "#b9bec4", metalness: 0.7, roughness: 0.35 });
   const { day, night } = old ? atlas(own, { grain, stones }) : facades(own), face = std({ map: day, emissive: "#ffffff", emissiveMap: night, emissiveIntensity: 0.75 });
   const tiles = std({ side: THREE.DoubleSide, map: painted(256, 256, (c) => {
@@ -130,9 +145,9 @@ export function createTown(own: Own, track: Track, place: Place) {
     for (const road of ROADS) if (!old && road[0] > 7) { c.setLineDash([3, 4]); line(road, 0.15, "#e9e4d8"); c.setLineDash([]); }
     place.draw?.(c);
   }, own);
-  const cells = MAP.cells, land = keep(new THREE.PlaneGeometry(1, 1, cells, cells)), spot = land.attributes.position, span = land.attributes.uv;
-  for (let j = 0, k = 0; j <= cells; j++) for (let i = 0; i <= cells; i++, k++) {
-    const x = MAP.x + (i / cells) * MAP.w, z = MAP.z + (j / cells) * MAP.h;
+  const { cells, cellsZ = cells } = MAP, land = keep(new THREE.PlaneGeometry(1, 1, cells, cellsZ)), spot = land.attributes.position, span = land.attributes.uv;
+  for (let j = 0, k = 0; j <= cellsZ; j++) for (let i = 0; i <= cells; i++, k++) {
+    const x = MAP.x + (i / cells) * MAP.w, z = MAP.z + (j / cellsZ) * MAP.h;
     spot.setXYZ(k, x, ground(x, z) - 0.16 + rise(x, z), z);
     span.setXY(k, (x - MAP.x) / MAP.w, 1 - (z - MAP.z) / MAP.h);
   }
@@ -157,7 +172,13 @@ export function createTown(own: Own, track: Track, place: Place) {
     return mesh(pos, uv);
   };
   const L = (o = 0) => (s: number) => -spotAt(s).left - o, D = (o = 0) => (s: number) => spotAt(s).right + o;
-  if (!place.paved) flat.add(asphalt, strip(0, LAP, L(0.05), D(0.05), { across: 5, tile: 9 }));
+  // Avanti e indietro la strada è una sola: ognuno disegna la metà alla sua destra (appena di più, che in mezzo non resti una fessura), e agli slarghi anche quello che ha a sinistra.
+  const wide = (s: number) => spotAt(s).left > 6.6, every = (fn: (s: number) => void) => { for (let s = 0; s < LAP; s += 2) if (wide(s) || wide(s + 2)) fn(s); };
+  const grit = place.gravel ?? 0, beds = (twoWay ? [[0, grit, gravel, verge], [grit, LAP, asphalt, slab]] : [[0, LAP, null, slab]]) as readonly (readonly [number, number, THREE.Material | null, THREE.Material])[];
+  if (twoWay) for (const [s0, s1, top] of beds) {
+    flat.add(top!, strip(s0, s1, () => -0.4, D(0.05), { across: 3, tile: 9 }));
+    every((s) => { if (s >= s0 - 1 && s < s1 - 1) flat.add(top!, strip(s, min(LAP, s + 2), L(0.05), () => 0.4, { across: 6, tile: 9 })); });
+  } else if (!place.paved) flat.add(asphalt, strip(0, LAP, L(0.05), D(0.05), { across: 5, tile: 9 }));
   else {
     // Lastre di pietra serena messe di traverso, un po' consumate in mezzo.
     const flags = std({ roughness: 0.93, map: painted(1024, 1024, (c) => {
@@ -169,25 +190,27 @@ export function createTown(own: Own, track: Track, place: Place) {
     let last = 0;
     for (const [a, z] of [...place.paved.map(([a, z]) => [a, min(z, LAP)]), [LAP, LAP]]) { if (a > last) flat.add(asphalt, strip(last, a, L(0.05), D(0.05), { across: 5, tile: 9 })); if (z > a) flat.add(flags, strip(a, z, L(0.05), D(0.05), { across: 5, lay: 5 })); last = z; }
   }
-  for (const side of [L, D]) {
+  for (const [s0, s1, , top] of beds) for (const side of twoWay ? [D] : [L, D]) {
     const out = side === D;
     const [p, q] = [side(), side(WALK)];
-    flat.add(slab, out ? strip(0, LAP, p, q, { up: KERB, tile: 4 }) : strip(0, LAP, q, p, { up: KERB, tile: 4 }));
-    flat.add(kerb, out ? strip(0, LAP, p, p, { up: -0.05, up2: KERB }) : strip(0, LAP, p, p, { up: KERB, up2: -0.05 }));
-    flat.add(kerb, out ? strip(0, LAP, q, q, { up: KERB, up2: -0.5 }) : strip(0, LAP, q, q, { up: -0.5, up2: KERB }));
+    flat.add(top, out ? strip(s0, s1, p, q, { up: KERB, tile: 4 }) : strip(s0, s1, q, p, { up: KERB, tile: 4 }));
+    flat.add(kerb, out ? strip(s0, s1, p, p, { up: -0.05, up2: KERB }) : strip(s0, s1, p, p, { up: KERB, up2: -0.05 }));
+    flat.add(kerb, out ? strip(s0, s1, q, q, { up: KERB, up2: -0.5 }) : strip(s0, s1, q, q, { up: -0.5, up2: KERB }));
   }
   const road = (s: number) => spotAt(s).road;
   const at2 = (d: number) => () => d, lines = (s0: number, s1: number, d: (s: number) => number, w = 0.14) => flat.add(white, strip(s0, s1, (s) => d(s) - w / 2, (s) => d(s) + w / 2, { up: 0.012 }));
-  if (!place.paved) lines(0, LAP, (s) => -spotAt(s).left + 0.35);
-  else for (const [i, [, a]] of place.paved.entries()) if (a < LAP) lines(a, place.paved[i + 1]?.[0] ?? LAP, (s) => -spotAt(s).left + 0.35);
-  for (let s = 0; s < LAP; s += 2) if (!paved(s) && spotAt(s).right - road(s) < 0.3 && spotAt(s + 2).right - road(s + 2) < 0.3) lines(s, s + 2, (t) => road(t) - 0.35);
-  for (let s = 8; s < LAP - 6; s += 9) if (!paved(s) && !RAMPS.some((p) => s > p.s - 6 && s < p.s + p.long + 2)) lines(s, s + 4, at2(0));
+  if (!place.paved && !twoWay) lines(0, LAP, (s) => -spotAt(s).left + 0.35);
+  else for (const [i, [, a]] of (place.paved ?? []).entries()) if (a < LAP) lines(a, place.paved![i + 1]?.[0] ?? LAP, (s) => -spotAt(s).left + 0.35);
+  /** La mezzeria va disegnata una volta sola, e non negli slarghi. */
+  const middle = (s: number) => !twoWay || (!wide(s) && spotAt(s).tx > 0);
+  for (let s = 2 * Math.ceil(grit / 2); s < LAP; s += 2) if (!paved(s) && spotAt(s).right - road(s) < 0.3 && spotAt(s + 2).right - road(s + 2) < 0.3) lines(s, s + 2, (t) => road(t) - 0.35);
+  for (let s = 8; s < LAP - 6; s += 9) if (!paved(s) && middle(s) && middle(s + 4) && !RAMPS.some((p) => s > p.s - 6 && s < p.s + p.long + 2)) lines(s, s + 4, at2(0));
   // Strisce pedonali, dove sono davvero.
   for (const s of place.zebra) for (let d = -spotAt(s).left + 0.8; d < road(s) - 0.9; d += 1) flat.add(white, strip(s, s + 2.6, at2(d), at2(d + 0.5), { up: 0.014 }));
   // Il traguardo a scacchi.
   const checks = std({ map: painted(256, 64, (c) => { for (let i = 0; i < 16; i++) for (let j = 0; j < 4; j++) { c.fillStyle = (i + j) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, j * 16, 16, 16); } }, own), ...decal });
-  flat.add(checks, strip(-1.3, 1.3, L(-0.05), D(-0.05), { up: 0.02, across: 4, every: 1.3 }));
-  for (let i = 0; i < 8; i++) { const s = -5 - i * 3.6 + 1.1, d = i % 2 ? 2 : -2; lines(s, s + 0.16, at2(d), 1.7); for (const k of [-0.85, 0.85]) lines(s - 0.9, s + 0.1, at2(d + k), 0.12); }
+  for (const s of STARTS) flat.add(checks, strip(s - 1.3, s + 1.3, L(-0.05), D(-0.05), { up: 0.02, across: 4, every: 1.3 }));
+  for (let i = 0; i < 8; i++) { const row = floor(i / STARTS.length), s = gridAt(i, 8).start - 5 - row * 3.6 + 1.1, d = row % 2 ? 2 : -2; lines(s, s + 0.16, at2(d), 1.7); for (const k of [-0.85, 0.85]) lines(s - 0.9, s + 0.1, at2(d + k), 0.12); }
 
   // --- Turbo e rampe ---
   const arrows = painted(128, 256, (c) => {
@@ -201,11 +224,13 @@ export function createTown(own: Own, track: Track, place: Place) {
   for (const p of PADS) flat.add(turbo, strip(p.s - PAD.long / 2, p.s + PAD.long / 2, at2(p.d - PAD.half), at2(p.d + PAD.half), { up: 0.03, every: 1 }));
   const chevron = std({ map: painted(256, 256, (c) => { c.fillStyle = "#f3eee2"; c.fillRect(0, 0, 256, 256); c.strokeStyle = "#cf3a2e"; c.lineWidth = 34; for (const y of [90, 190, 290]) { c.beginPath(); c.moveTo(0, y); c.lineTo(128, y - 74); c.lineTo(256, y); c.stroke(); } grain(c, 256, 256, 3, 50, 0.1, 0.05); }, own) });
   for (const p of RAMPS) {
+    if (twoWay && spotAt(p.s).tx < 0) continue;
     const pos: number[] = [], uv: number[] = [], m = 8, sides: number[] = [], suv: number[] = [];
+    const up = (v: number) => (p.hump ? 1 - abs(2 * v - 1) : v);
     const top = (i: number, d: number) => { const q = spotAt(p.s + (p.long * i) / m, d); return [q.x, surface(q.x, q.z, { s: p.s + (p.long * i) / m - 1e-4, d: p.d }) + 0.02, q.z] as const; }, low = (i: number, d: number) => { const q = spotAt(p.s + (p.long * i) / m, d); return [q.x, ground(q.x, q.z) - 0.1, q.z] as const; };
     const [a, z] = [p.d - p.half, p.d + p.half];
     for (let i = 0; i < m; i++) {
-      for (const [q, u, v] of [[top(i, a), 0, i / m], [top(i, z), 1, i / m], [top(i + 1, a), 0, (i + 1) / m], [top(i, z), 1, i / m], [top(i + 1, z), 1, (i + 1) / m], [top(i + 1, a), 0, (i + 1) / m]] as const) { pos.push(...q); uv.push(u, v); }
+      for (const [q, u, v] of [[top(i, a), 0, up(i / m)], [top(i, z), 1, up(i / m)], [top(i + 1, a), 0, up((i + 1) / m)], [top(i, z), 1, up(i / m)], [top(i + 1, z), 1, up((i + 1) / m)], [top(i + 1, a), 0, up((i + 1) / m)]] as const) { pos.push(...q); uv.push(u, v); }
       for (const d of [a, z]) { const [A, B, E, F] = [low(i, d), low(i + 1, d), top(i, d), top(i + 1, d)]; for (const q of d === z ? [A, E, B, B, E, F] : [A, B, E, B, F, E]) { sides.push(...q); suv.push(i / m, q[1]); } }
     }
     for (const q of [low(m, a), low(m, z), top(m, a), low(m, z), top(m, z), top(m, a)]) { sides.push(...q); suv.push(q[0], q[1]); }
@@ -224,14 +249,14 @@ export function createTown(own: Own, track: Track, place: Place) {
   }) && !RAMPART.some((w) => { for (let i = 0; i < w.length - 2; i += 2) if (abs(w[i] - x) < 6 + m && abs(w[i + 1] - z) < 6 + m && beside([w[i], w[i + 1]], [w[i + 2], w[i + 3]], x, z) < m + 0.6) return true; return false; });
 
   // --- Barriere: transenne con gli striscioni sui rettilinei, gomme e frecce in curva ---
-  const ADS: readonly (readonly [string, string, string])[] = [["BESTIA", "#1b2a4a", "#ffd54a"], [old ? "CORTONA" : "CAMUCIA", "#b8352c", "#fff3da"], ["MERCANTE IN FIERA", "#2f6b4f", "#fff3da"], [`GRAN PREMIO DI ${place.name.toUpperCase()}`, "#f4ead2", "#8d2f2b"], ["BILIARDO", "#14574a", "#ffe08a"], ["VALDICHIANA", "#d9912e", "#3a1d0c"], ["SPARATUTTO", "#3a2a4a", "#ff9d5c"], [old ? "TRASIMENO" : "CORTONA", "#f4ead2", "#31568f"]];
+  const ADS: readonly (readonly [string, string, string])[] = [["BESTIA", "#1b2a4a", "#ffd54a"], [old ? "CORTONA" : "CAMUCIA", "#b8352c", "#fff3da"], ["MERCANTE IN FIERA", "#2f6b4f", "#fff3da"], [title, "#f4ead2", "#8d2f2b"], ["BILIARDO", "#14574a", "#ffe08a"], ["VALDICHIANA", "#d9912e", "#3a1d0c"], ["SPARATUTTO", "#3a2a4a", "#ff9d5c"], [old ? "TRASIMENO" : "CORTONA", "#f4ead2", "#31568f"]];
   const ads = std({ side: THREE.DoubleSide, map: painted(1024, 1024, (c) => ADS.forEach(([t, back, ink], i) => { c.fillStyle = back; c.fillRect(0, i * 128, 1024, 128); c.fillStyle = ink; c.font = "900 84px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; for (const x of t.length > 14 ? [512] : [256, 768]) c.fillText(t, x, i * 128 + 68, t.length > 14 ? 940 : 440); c.fillStyle = ink; c.fillRect(0, i * 128, 1024, 6); c.fillRect(0, i * 128 + 122, 1024, 6); }), own) });
   const signs = std({ side: THREE.DoubleSide, map: painted(256, 128, (c) => { c.fillStyle = "#cf3a2e"; c.fillRect(0, 0, 256, 128); c.fillStyle = "#fff8ea"; for (const x of [0, 128]) { c.beginPath(); c.moveTo(x + 24, 12); c.lineTo(x + 64, 12); c.lineTo(x + 108, 64); c.lineTo(x + 64, 116); c.lineTo(x + 24, 116); c.lineTo(x + 68, 64); c.fill(); } }, own) });
   const edge = (i: number, side: 1 | -1, out = 0.14): readonly [number, number, number] => { const p = spotAt((i * LAP) / n, 0), d = side < 0 ? -p.left - out : p.right + out, q = spotAt((i * LAP) / n, d); return [q.x, ground(q.x, q.z), q.z]; };
   const panel = (m: THREE.Material, a: readonly [number, number, number], z: readonly [number, number, number], y0: number, y1: number, [u0, v0, u1, v1]: UV) =>
     b.add(m, mesh([a[0], a[1] + y0, a[2], z[0], z[1] + y0, z[2], z[0], z[1] + y1, z[2], a[0], a[1] + y0, a[2], z[0], z[1] + y1, z[2], a[0], a[1] + y1, a[2]], [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1]));
   const tyre = new THREE.TorusGeometry(0.27, 0.13, 7, 12).rotateX(PI / 2);
-  for (const side of [-1, 1] as const) for (let i = 0; i < n; i++) {
+  for (const side of twoWay ? ([1] as const) : ([-1, 1] as const)) for (let i = 0; i < n; i++) {
     const s = (i * LAP) / n, turn = bend(s - 9, 20), outer = turn * side < -0.5, inner = turn * side > 0.5, a = edge(i, side), z = edge(i + 1, side), yaw = atan2(z[0] - a[0], z[2] - a[2]), mid = [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2, (a[2] + z[2]) / 2] as const, long = hypot(z[0] - a[0], z[2] - a[2]);
     // Nei vicoli il muro di casa fa già da barriera.
     const e = old && edge(i, side, 0.5), tight = !!e && !clear(e[0], e[2], 0.8);
@@ -391,7 +416,7 @@ export function createTown(own: Own, track: Track, place: Place) {
 
   // --- Lampioni lungo la strada ---
   for (let s = 14, k = 0; s < LAP; s += 27, k++) {
-    const side = k % 2 ? 1 : -1, kind = place.lamp(s), e = spotAt(s), off = kind === "lanterna" ? 0.35 : 1.3, d = side < 0 ? -e.left - off : e.right + off, p = spotAt(s, d), y = ground(p.x, p.z), m = at(p.x, y, p.z, atan2(-side * -e.tz, -side * e.tx));
+    const side = k % 2 || twoWay ? 1 : -1, kind = place.lamp(s), e = spotAt(s), off = kind === "lanterna" ? 0.35 : 1.3, d = side < 0 ? -e.left - off : e.right + off, p = spotAt(s, d), y = ground(p.x, p.z), m = at(p.x, y, p.z, atan2(-side * -e.tz, -side * e.tx));
     if (kind === "lanterna") {
       // Lanterne di ferro: appese al muro dove c'è una casa, su un palo dove non c'è.
       const wall = Array.from({ length: 14 }, (_, k) => 0.2 * k).find((u) => { const q = spotAt(s, d + side * u); return !clear(q.x, q.z, 0.12); }), up = wall === undefined ? 3.5 : 4.3, out = wall === undefined ? 0 : 0.95 - wall, on = (x: number, h: number, z: number, ...v: number[]) => m.clone().multiply(at(x, h, z, ...v));
@@ -421,15 +446,19 @@ export function createTown(own: Own, track: Track, place: Place) {
     for (let k = 0, m = i ? 14 : 60; k < m; k++) { const a = (k / m) * PI * 2, q = R * (k % 2 ? 0.86 : 0.76); b.add(petals[k % 3], new THREE.IcosahedronGeometry(0.17, 0), at(x + sin(a) * q, y + 0.5 + (i ? 0.02 : 0.15), z + cos(a) * q)); }
   });
 
-  // --- L'arco della partenza ---
-  const gate = spotAt(0), gy = ground(gate.x, gate.z), across = gate.left + gate.right + 1.6, span0 = (gate.right - gate.left) / 2, frame = at(gate.x, gy, gate.z, gate.yaw + PI), gatex = -span0;
-  const banner = (c: C) => { c.fillStyle = "#1b2a4a"; c.fillRect(0, 0, 1024, 160); for (let i = 0; i < 64; i++) for (const y of [0, 144]) { c.fillStyle = (i + (y ? 1 : 0)) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, y, 16, 16); } c.fillStyle = "#ffd54a"; c.font = "900 66px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("KARTMUCIA", 512, 58); c.fillStyle = "#fff3da"; c.font = "800 38px system-ui, sans-serif"; c.fillText(`GRAN PREMIO DI ${place.name.toUpperCase()}`, 512, 116); };
-  const sheet = painted(1024, 160, banner, own), cloth = std({ map: sheet, emissive: "#ffffff", emissiveMap: sheet, emissiveIntensity: 0.25 });
-  for (const k of [-1, 1]) { b.add(steel, box(0.5, 6.2, 0.5), frame.clone().multiply(at(gatex + (k * across) / 2, 3.1, 0))); for (let i = 0; i < 6; i++) b.add(i % 2 ? red : pale, box(0.6, 1, 0.6), frame.clone().multiply(at(gatex + (k * across) / 2, 0.55 + i, 0))); }
-  b.add(steel, box(across, 2, 0.34), frame.clone().multiply(at(gatex, 5.9, 0)));
-  for (const k of [0, PI]) flat.add(cloth, new THREE.PlaneGeometry(across - 0.6, 1.8), frame.clone().multiply(at(gatex, 5.9, 0, k)).multiply(at(0, 0, 0.19)));
-  const lamps = Array.from({ length: 3 }, (_, i) => { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.27, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: "#3a1512" }))); m.applyMatrix4(frame.clone().multiply(at(gatex + (i - 1) * 0.85, 4.45, 0.1))); group.add(m); return m; });
-  b.add(dark, box(2.9, 0.85, 0.4), frame.clone().multiply(at(gatex, 4.45, -0.08)));
+  // --- L'arco della partenza, uno per griglia ---
+  const arch = (s0: number) => {
+    const gate = spotAt(s0), gy = ground(gate.x, gate.z), across = gate.left + gate.right + 1.6, span0 = (gate.right - gate.left) / 2, frame = at(gate.x, gy, gate.z, gate.yaw + PI), gatex = -span0;
+    const banner = (c: C) => { c.fillStyle = "#1b2a4a"; c.fillRect(0, 0, 1024, 160); for (let i = 0; i < 64; i++) for (const y of [0, 144]) { c.fillStyle = (i + (y ? 1 : 0)) % 2 ? "#f6f2e8" : "#1c1a1d"; c.fillRect(i * 16, y, 16, 16); } c.fillStyle = "#ffd54a"; c.font = "900 66px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("KARTMUCIA", 512, 58); c.fillStyle = "#fff3da"; c.font = "800 38px system-ui, sans-serif"; c.fillText(title, 512, 116); };
+    const sheet = painted(1024, 160, banner, own), cloth = std({ map: sheet, emissive: "#ffffff", emissiveMap: sheet, emissiveIntensity: 0.25 });
+    for (const k of [-1, 1]) { b.add(steel, box(0.5, 6.2, 0.5), frame.clone().multiply(at(gatex + (k * across) / 2, 3.1, 0))); for (let i = 0; i < 6; i++) b.add(i % 2 ? red : pale, box(0.6, 1, 0.6), frame.clone().multiply(at(gatex + (k * across) / 2, 0.55 + i, 0))); }
+    b.add(steel, box(across, 2, 0.34), frame.clone().multiply(at(gatex, 5.9, 0)));
+    for (const k of [0, PI]) flat.add(cloth, new THREE.PlaneGeometry(across - 0.6, 1.8), frame.clone().multiply(at(gatex, 5.9, 0, k)).multiply(at(0, 0, 0.19)));
+    const lamps = Array.from({ length: 3 }, (_, i) => { const m = new THREE.Mesh(keep(new THREE.SphereGeometry(0.27, 20, 14)), keep(new THREE.MeshBasicMaterial({ color: "#3a1512" }))); m.applyMatrix4(frame.clone().multiply(at(gatex + (i - 1) * 0.85, 4.45, 0.1))); group.add(m); return m; });
+    b.add(dark, box(2.9, 0.85, 0.4), frame.clone().multiply(at(gatex, 4.45, -0.08)));
+    return lamps;
+  };
+  const lamps = STARTS.map(arch);
 
   // --- Auto parcheggiate, dove fuori dalle barriere c'è posto ---
   const coats = ["#c9d2d6", "#b8352c", "#31568f", "#f1ead8", "#5a6a60", "#d9912e"].map((color) => std({ color, roughness: 0.35, metalness: 0.25 })), window0 = std({ color: "#26323c", roughness: 0.2 });
@@ -463,10 +492,17 @@ export function createTown(own: Own, track: Track, place: Place) {
     frondoso: painted3([[new THREE.CylinderGeometry(0.13, 0.22, 2.4, 7), at(0, 1.2, 0), bark], [ball(1.5), at(0, 3.5, 0, 0, 0, 0, 1, 0.9, 1), leaf(88, 30)], [ball(1.1), at(1, 2.9, 0.4), leaf(80, 34)], [ball(1.15), at(-0.8, 3, -0.7), leaf(95, 27)], [ball(0.95), at(0.1, 4.5, 0.1), leaf(76, 38)]]),
     pino: painted3([[new THREE.CylinderGeometry(0.15, 0.26, 6.4, 7), at(0, 3.2, 0), bark], [ball(1.9), at(0, 6.8, 0, 0, 0, 0, 1.15, 0.42, 1.15), leaf(104, 24)], [ball(1.3), at(1.2, 6.4, 0.5, 0, 0, 0, 1.1, 0.42, 1.1), leaf(96, 28)], [ball(1.3), at(-1.1, 6.5, -0.7, 0, 0, 0, 1.1, 0.42, 1.1), leaf(110, 22)], [ball(1.2), at(0.1, 7.3, 0, 0, 0, 0, 1, 0.4, 1), leaf(90, 32)]]),
     cipresso: painted3([[new THREE.CylinderGeometry(0.1, 0.16, 1, 6), at(0, 0.5, 0), bark], [new THREE.SphereGeometry(0.85, 10, 9), at(0, 4, 0, 0, 0, 0, 1, 4.1, 1), leaf(112, 21)]]),
+    // Quelli alti del viale: il tronco nudo, e la chioma larga che passa sopra la strada.
+    viale: painted3([[new THREE.CylinderGeometry(0.15, 0.3, 7.2, 8), at(0, 3.6, 0), new THREE.Color("#6f6354")], [ball(3.1), at(0, 10.2, 0, 0, 0, 0, 1.1, 0.72, 1.1), leaf(92, 27)], ...[0, 1, 2, 3, 4, 5].map((k) => { const a = k * 1.047; return [ball(2.25 + (k % 3) * 0.2), at(sin(a) * 2.9, 8.5 + (k % 2) * 0.7, cos(a) * 2.9, a, 0, 0, 1.05, 0.68, 1.05), leaf(80 + (k % 4) * 7, 25 + (k % 3) * 4)] as const; })]),
+    // Il cedro del Libano, l'Alberone: piani larghi e piatti di verde azzurro.
+    cedro: painted3([[new THREE.CylinderGeometry(0.5, 1.05, 13, 10), at(0, 6.5, 0), new THREE.Color("#5f554a")], ...[[0, 8, 0, 5.4], [4.6, 8.6, 1.4, 4.6], [-4.4, 8.2, 2, 4.8], [0.6, 8.9, -5, 4.5], [-1.4, 9.4, 5.2, 4], [2.6, 11, -1.6, 4.6], [-2.8, 11.5, -0.8, 4.2], [0.4, 13.4, 0.8, 3.9], [0, 15.2, 0, 2.4]].map(([x, y, z, q], k) => [ball(q), at(x, y, z, k, 0, 0, 1, 0.2, 1), leaf(146 + (k % 3) * 6, 21 + (k % 4) * 2)] as const)]),
+    macchia: painted3([[new THREE.CylinderGeometry(0.12, 0.2, 2.4, 5), at(0, 1.2, 0), bark], [new THREE.IcosahedronGeometry(1.9, 1), at(0, 3.4, 0, 0, 0, 0, 1, 0.9, 1), leaf(90, 27)], [new THREE.IcosahedronGeometry(1.3, 0), at(0.7, 4.3, 0.5), leaf(80, 33)]]),
   };
   const bush = std({ vertexColors: true, flatShading: true }), groves = new Map<string, THREE.Matrix4[]>();
   [...TREES, ...(place.trees?.(clear) ?? [])].forEach(([x, z, k], i) => {
-    const e = locate(x, z), off = hypot(x - spotAt(e.s).x, z - spotAt(e.s).z), kind = place.tree(x, z, i), size = (k / 2) * (0.85 + r() * 0.45) * (off < 11 ? 0.72 : 1), key = `${kind}|${floor(x / 90)}|${floor(z / 90)}`;
+    const e = locate(x, z), off = hypot(x - spotAt(e.s).x, z - spotAt(e.s).z), kind = place.tree(x, z, i, off, k);
+    if (!kind) return;
+    const size = place.size ? place.size(kind, k, r()) : (k / 2) * (0.85 + r() * 0.45) * (off < 11 ? 0.72 : 1), key = `${kind}|${floor(x / 90)}|${floor(z / 90)}`;
     groves.set(key, [...(groves.get(key) ?? []), at(x, ground(x, z) + rise(x, z) - 0.15, z, r() * 6, 0, 0, size, size * (0.9 + r() * 0.25), size)]);
   });
   // Quello che c'è solo qui.
@@ -529,7 +565,7 @@ export function createTown(own: Own, track: Track, place: Place) {
       const x = round(eye.x / 2) * 2, z = round(eye.z / 2) * 2, y = ground(x, z);
       sun.target.position.set(x, y, z);
       sun.position.copy(sun.target.position).add(from);
-      lamps.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.set(count === null || count > 3 - i ? LIT.off : count <= 0 ? LIT.green : LIT.red));
+      for (const three of lamps) three.forEach((m, i) => (m.material as THREE.MeshBasicMaterial).color.set(count === null || count > 3 - i ? LIT.off : count <= 0 ? LIT.green : LIT.red));
     },
   };
 }

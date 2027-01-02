@@ -31,6 +31,13 @@ it("vittorie e record: il tempo peggiore non cancella il migliore", () => {
   expect(loadTally()).toEqual({ races: 2, wins: 1, podiums: 1, laps: { "100": 47 }, total: { "100-2": 98 } });
 });
 
+it("al Parterre, che è lungo, si fanno meno giri", () => {
+  saveChoice({ ...DEFAULT, track: "parterre", laps: 5 });
+  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 2 });
+  saveChoice({ ...DEFAULT, track: "parterre", laps: 1 });
+  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 1 });
+});
+
 it("ogni pista ha i suoi record, e quelli di prima restano di Camucia", () => {
   for (const [track, time] of [["camucia", 50], ["cortona", 41]] as const) {
     const w = new World(setupOf({ ...DEFAULT, track, people, size: 1, laps: 2 }));

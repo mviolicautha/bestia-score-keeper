@@ -81,6 +81,11 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     else if (e.type === "atterra") { if (mine && on) sounds.land(e.hard); }
     else if (e.type === "botto") { if (on) sounds.crash(e.hard, from); if (mine && e.hard > 0.4) haptic(30); }
     else if (e.type === "urto") { if (on && (mine || e.other === world.mine)) sounds.crash(0.2); }
+    else if (e.type === "frontale") {
+      const ours = mine || e.other === world.mine;
+      if (on) sounds.crash(e.hard, ours ? undefined : from);
+      if (ours) { haptic(90); say(`Frontale con ${world.karts[mine ? e.other : e.who].name}!`); }
+    }
     else if (e.type === "colpito") {
       if (on) sounds.hit(from);
       if (mine) { haptic(80); say(e.by === world.mine ? "Te la sei cercata!" : `${ITEMS[e.what].icon} di ${world.karts[e.by].name}!`); }
@@ -211,8 +216,8 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
       {lit && !going && !over && (
         <section aria-label={started ? "Pausa" : "Si comincia"} className={`absolute inset-0 grid overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] ${started ? "place-items-center bg-black/55" : "items-end justify-items-center bg-gradient-to-t from-black/55 to-transparent landscape:items-center landscape:justify-items-end"}`}>
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 landscape:max-w-sm">
-            <h1 className="text-center text-2xl font-black">{started ? "Pausa" : `Giro di ${TRACKS[setup.track].name}`}</h1>
-            {!started && <p className="text-center text-sm text-white/60">{setup.laps} giri · {ENGINES[setup.engine].label} · {alone ? "a tempo" : `${world.karts.length} kart`}</p>}
+            <h1 className="text-center text-2xl font-black">{started ? "Pausa" : TRACKS[setup.track].title}</h1>
+            {!started && <p className="text-center text-sm text-white/60">{setup.laps === 1 ? "1 giro" : `${setup.laps} giri`} · {ENGINES[setup.engine].label} · {alone ? "a tempo" : `${world.karts.length} kart`}</p>}
             <Button autoFocus className="mt-3 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "Alla griglia!"}</Button>
             <Help touch={touch} />
             <div className="mt-4 grid grid-cols-2 gap-2">
