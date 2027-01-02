@@ -8,6 +8,6 @@ export const GAMES: { id: GameId; name: string; about: string; href: string; ico
   { id: "mercante", name: "Mercante in Fiera", about: "Aste e premi", href: "/mercante", icon: <ShoppingBasket size={18} aria-hidden />, solo: { href: "/mercante/prova", label: "Mercante" } },
   { id: "biliardo", name: "Biliardo", about: "Palla 8, anche a coppie", href: "/biliardo", icon: <EightBall size={18} />, solo: { href: "/biliardo/prova", label: "Biliardo" } },
   { id: "sparatutto", name: "Sparatutto", about: "Squadre in piazza", href: "/sparatutto", icon: <Crosshair size={18} aria-hidden />, solo: { href: "/sparatutto", label: "Sparatutto" } },
-  { id: "kart", name: "Bestia Kart", about: "Gran Premio di Camucia", href: "/kart", icon: <Flag size={18} aria-hidden />, solo: { href: "/kart", label: "Kart" } },
+  { id: "kart", name: "Kartmucia", about: "Gran Premio di Camucia", href: "/kart", icon: <Flag size={18} aria-hidden />, solo: { href: "/kart", label: "Kartmucia" } },
 ];
 export const coverOf = (id: GameId) => `/giochi/${id}.webp`;
