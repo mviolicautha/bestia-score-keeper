@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { loadAssets } from "@/components/tavolo3d/characters3d";
 import { lookOf } from "@/components/tavolo3d/look";
 import { useCharacterLookup } from "@/lib/avatar/overrides";
@@ -9,7 +9,9 @@ import { createScene, type Scene } from "./scena";
 
 /** Accende la piazza e la passa a chi comanda il gioco con `onScene`. */
 export default function Sparatutto3D({ world, onScene, onFail, onSlow, preparing }: Square3DProps & { preparing: React.ReactNode }) {
-  const lookup = useCharacterLookup();
+  const lookup = useCharacterLookup(), faces = useRef(lookup);
+  // In rete può arrivare qualcuno a partita cominciata: la scena chiede sempre i volti di adesso.
+  useLayoutEffect(() => { faces.current = lookup; }, [lookup]);
   const box = useRef<HTMLDivElement>(null), names = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const fail = useEffectEvent(() => onFail()), slow = useEffectEvent(() => onSlow()), show = useEffectEvent((s: Scene | null) => onScene(s));
@@ -23,7 +25,7 @@ export default function Sparatutto3D({ world, onScene, onFail, onSlow, preparing
     else setRound(round + 1);
   });
   const open = useEffectEvent((assets: Parameters<typeof createScene>[2]) =>
-    createScene(box.current!, names.current!, assets, { world, lookOf: (name, seat) => lookOf(lookup(name), seat), slow: () => slow(), lost: () => lost() }));
+    createScene(box.current!, names.current!, assets, { world, lookOf: (name, seat) => lookOf(faces.current(name), seat), slow: () => slow(), lost: () => lost() }));
 
   useEffect(() => {
     let alive = true, made: Scene | undefined;

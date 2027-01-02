@@ -2,24 +2,22 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bot, Crosshair, Plus, Users, UserRound, X } from "lucide-react";
+import { Bot, Crosshair, KeyRound, Plus, Smartphone, X } from "lucide-react";
 import { GameSwitch } from "@/components/GameSwitch";
-import { Button } from "@/components/Sheet";
+import { Button, Sheet } from "@/components/Sheet";
 import { Avatar } from "@/components/ui";
 import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
 import { CharacterOverrides } from "@/lib/avatar/overrides";
 import { characterKey } from "@/lib/avatar/store";
 import { getGroups, type GroupMember } from "@/lib/groups";
+import { normalizeCode } from "@/lib/online";
+import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
-import { SKILLS, type Skill } from "@/sparatutto/computer";
-import { TEAMS, type Mode, type Team } from "@/sparatutto/mondo";
-import { GOALS, lineup, loadChoice, loadTally, MAX, MINUTES, sameName, saveChoice, SIZES, type Choice, type Person, type Tally } from "@/sparatutto/partita";
-
-const MODES: { id: Mode; label: string; about: string; icon: React.ReactNode }[] = [
-  { id: "squadre", label: "A squadre", about: "Spade contro Coppe", icon: <Users size={22} /> },
-  { id: "tutti", label: "Tutti contro tutti", about: "Ognuno per sé", icon: <UserRound size={22} /> },
-];
-const pick = (on: boolean) => `rounded-xl py-2.5 text-sm font-bold transition ${on ? "bg-gold-400 text-night-950" : "bg-night-800 ring-1 ring-white/10 hover:bg-night-700"}`;
+import { TEAMS, type Team } from "@/sparatutto/mondo";
+import { lineup, loadChoice, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Person, type Tally } from "@/sparatutto/partita";
+import { ModePick, RulesForm } from "@/sparatutto/Regole";
+import { canPlayOnline } from "@/sparatutto/rete/radio";
+import { newRoom } from "@/sparatutto/rete/useStanza";
 
 export default function ShooterHome() {
   const router = useRouter();
@@ -29,6 +27,8 @@ export default function ShooterHome() {
   const [friends, setFriends] = useState<GroupMember[]>([]);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** Il codice della stanza dove si vuole entrare, mentre lo si scrive. */
+  const [code, setCode] = useState<string | null>(null);
 
   // Quello dell'ultima volta; il primo posto è di chi ha questo telefono.
   useEffect(() => {
@@ -108,21 +108,27 @@ export default function ShooterHome() {
       <GameSwitch current="sparatutto" page="partite" className="mb-5" />
       <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Sparatutto</p>
       <h1 className="text-2xl font-black leading-tight">Sfida in piazza</h1>
-      <p className="mt-1 text-sm text-white/60">In 3D, alle spalle del tuo personaggio. Tu ne comandi uno, gli altri li muove il computer.</p>
+      <p className="mt-1 text-sm text-white/60">In 3D, alle spalle del tuo personaggio. Da soli contro il computer, o con gli amici ognuno dal suo telefono.</p>
 
-      <div role="radiogroup" aria-label="Come si gioca" className="mt-5 grid grid-cols-2 gap-3">
-        {MODES.map((m) => (
-          <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} onClick={() => set({ mode: m.id, goal: GOALS[m.id][1] })} className={`rounded-2xl bg-night-800 p-4 text-left transition ${mode === m.id ? "ring-2 ring-gold-400" : "ring-1 ring-white/10 hover:bg-night-700"}`}>
-            <span className={mode === m.id ? "text-gold-400" : "text-white/40"}>{m.icon}</span>
-            <span className="mt-2 block font-bold leading-tight">{m.label}</span>
-            <span className="block text-xs text-white/55">{m.about}</span>
-          </button>
-        ))}
-      </div>
+      <ModePick className="mt-5" mode={mode} onPick={set} />
 
       <Button className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg" disabled={!people.length} onClick={() => { saveChoice(choice); router.push("/sparatutto/gioca"); }}>
         <Crosshair size={22} /> In piazza!
       </Button>
+      {canPlayOnline && (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Button variant="secondary" className="flex items-center justify-center gap-2 text-sm" onClick={() => { const { goal, minutes, size, skill } = choice; router.push(`/sparatutto/s/${newRoom({ mode, goal, minutes, size, skill })}`); }}><Smartphone size={18} /> Ognuno dal suo</Button>
+          <Button variant="secondary" className="flex items-center justify-center gap-2 text-sm" onClick={() => setCode("")}><KeyRound size={18} /> Ho un codice</Button>
+        </div>
+      )}
+      {code !== null && (
+        <Sheet open onClose={() => setCode(null)} title="Entra in una stanza">
+          <form onSubmit={(e) => { e.preventDefault(); if (normalizeCode(code).length === GAME_CODE_LENGTH) router.push(`/sparatutto/s/${normalizeCode(code)}`); }}>
+            <input aria-label="Codice della stanza" autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABC12" maxLength={9} autoCapitalize="characters" autoComplete="off" className="w-full rounded-xl bg-night-900 px-4 py-3 text-center font-mono text-xl uppercase tracking-[0.4em] outline-none ring-1 ring-white/10 focus:ring-gold-400" />
+            <Button type="submit" className="mt-4 w-full" disabled={normalizeCode(code).length !== GAME_CODE_LENGTH}>Entra</Button>
+          </form>
+        </Sheet>
+      )}
 
       <CharacterOverrides value={looks}>
         <section aria-label="Chi gioca" className="mt-6">
@@ -153,16 +159,7 @@ export default function ShooterHome() {
         </ul>
       )}
 
-      <Options label="Quanti in piazza" values={SIZES} value={field.length} onPick={(size) => set({ size })} disabled={(n) => n < people.length || (mode === "squadre" && n < 2 * Math.max(...[0, 1].map((t) => field.filter((p) => !p.filler && p.team === t).length)))} />
-      <Options label="Eliminazioni per vincere" values={GOALS[mode]} value={choice.goal} onPick={(goal) => set({ goal })} />
-      <Options label="Minuti al massimo" values={MINUTES} value={choice.minutes} onPick={(minutes) => set({ minutes })} />
-      <fieldset className="mt-5">
-        <legend className="mb-1.5 text-sm text-white/60">Quanto sono bravi gli altri</legend>
-        <div className="grid grid-cols-3 gap-2">
-          {(Object.keys(SKILLS) as Skill[]).map((id) => <button key={id} type="button" aria-pressed={choice.skill === id} onClick={() => set({ skill: id })} className={pick(choice.skill === id)}>{SKILLS[id].label}</button>)}
-        </div>
-        <p className="mt-1 text-xs text-white/45">{SKILLS[choice.skill].about}.</p>
-      </fieldset>
+      <RulesForm rules={choice} field={field} people={people.length} onChange={set} />
 
       {tally && tally.matches > 0 && (
         <section aria-label="I tuoi conti" className="mt-7">
@@ -175,16 +172,5 @@ export default function ShooterHome() {
         </section>
       )}
     </main>
-  );
-}
-
-function Options({ label, values, value, onPick, disabled = () => false }: { label: string; values: readonly number[]; value: number; onPick: (n: number) => void; disabled?: (n: number) => boolean }) {
-  return (
-    <fieldset className="mt-5">
-      <legend className="mb-1.5 text-sm text-white/60">{label}</legend>
-      <div className="grid auto-cols-fr grid-flow-col gap-2">
-        {values.map((n) => <button key={n} type="button" aria-pressed={value === n} disabled={disabled(n)} onClick={() => onPick(n)} className={`${pick(value === n)} disabled:opacity-30`}>{n}</button>)}
-      </div>
-    </fieldset>
   );
 }

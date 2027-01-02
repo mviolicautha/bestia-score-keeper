@@ -14,6 +14,7 @@ import { WEAPONS } from "./armi";
 import { Ammo, Board, Feed, hudOf, Life, Score, Sight, type Hud, type Note } from "./Schermo";
 import { Square3D } from "./scena3d";
 import type { Scene } from "./scena3d/scena";
+import type { Session } from "./rete/stanza";
 import { sounds, type Place } from "./suoni";
 import { TouchControls } from "./Tocchi";
 
@@ -23,14 +24,22 @@ const watchTouch = (fn: () => void) => {
   m.addEventListener("change", fn);
   return () => m.removeEventListener("change", fn);
 };
+const never = () => () => {};
+const nothing = () => null;
 const STREAKS: Record<number, string> = { 2: "Due di fila!", 3: "Tripletta!", 5: "Inarrestabile!", 8: "Bestiale!", 12: "Leggenda della piazza!" };
 /** Il mondo avanza a passi di al massimo così tanto (secondi). */
 const STEP = 1 / 60;
 type Mark = { id: number; kind: "corpo" | "testa" | "fuori" };
 
-/** La partita a tutto schermo. Cambiando `setup` va rifatta da capo (chiave nuova). */
-export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; onAgain: () => void }) {
-  const [world] = useState(() => new World(setup));
+/**
+ * La partita a tutto schermo. Cambiando `setup` va rifatta da capo (chiave nuova). Con `net` il mondo è quello della stanza:
+ * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi.
+ */
+export function Gioco({ exit, onAgain, ...from }: { exit: string; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World })) {
+  const net = "net" in from ? from.net : null;
+  const [world] = useState(() => ("net" in from ? from.world : new World(from.setup)));
+  const { setup } = world;
+  const link = useSyncExternalStore(net?.subscribe ?? never, net?.view ?? nothing, nothing);
   const [controls] = useState(() => new Controls(world));
   const scene = useRef<Scene | null>(null);
   const [lit, setLit] = useState(false);
@@ -74,17 +83,17 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     arc.animate([{ opacity: 0.95 }, { opacity: 0 }], { duration: 900, easing: "ease-in" }).onfinish = () => arc.remove();
   };
   const react = (e: WorldEvent) => {
-    const on = audio === "on", mine = "who" in e && e.who === 0, f = "who" in e ? world.fighters[e.who] : null;
+    const on = audio === "on", mine = "who" in e && e.who === world.mine, f = "who" in e ? world.fighters[e.who] : null;
     if (e.type === "sparo") { if (on) sounds.shot(e.weapon, mine ? { near: 0.8, side: 0 } : place(f!.x, f!.z)); }
     else if (e.type === "scoppio") { if (on) sounds.boom(place(e.at[0], e.at[2])); }
     else if (e.type === "colpito") {
       if (mine) { if (on) sounds.ouch(); haptic(25); ouch(e.by); }
-      else if (e.by === 0) { if (on) sounds.hit(e.head); setMark({ id: next.current++, kind: e.head ? "testa" : "corpo" }); }
+      else if (e.by === world.mine) { if (on) sounds.hit(e.head); setMark({ id: next.current++, kind: e.head ? "testa" : "corpo" }); }
     } else if (e.type === "fuori") {
-      const note: Note = { id: next.current++, by: e.by === e.who ? null : world.fighters[e.by].name, who: f!.name, weapon: e.weapon, head: e.head, mine: mine || e.by === 0 };
+      const note: Note = { id: next.current++, by: e.by === e.who ? null : world.fighters[e.by].name, who: f!.name, weapon: e.weapon, head: e.head, mine: mine || e.by === world.mine };
       setNotes((list) => [...list.slice(-3), note]);
       if (mine) { if (on) sounds.out(); haptic(80); setKiller(note.by); }
-      else if (e.by === 0) {
+      else if (e.by === world.mine) {
         if (on) sounds.kill();
         setMark({ id: next.current++, kind: "fuori" });
         setCaption({ id: next.current++, text: STREAKS[world.me.streak] ?? `${f!.name} è fuori${e.head ? ": in testa!" : ""}` });
@@ -111,8 +120,9 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
   // --- Il tempo che passa ---
   const shown = useRef("");
   const tick = useEffectEvent((now: number, dt: number) => {
-    const live = going && !failed, before = Math.ceil(world.clock), events: WorldEvent[] = [];
-    if (live && world.phase !== "fine") {
+    const live = (going || !!net) && !failed, before = Math.ceil(world.clock), events: WorldEvent[] = [];
+    if (live && net) events.push(...net.play(now, dt, controls.intent()));
+    else if (live && world.phase !== "fine") {
       const steps = Math.max(1, Math.ceil(dt / STEP)), want = controls.intent();
       for (let i = 0; i < steps; i++) {
         world.step(dt / steps, want);
@@ -121,8 +131,8 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
         want.swap = null;
       }
       events.push(...world.take());
-      if (world.phase === "via" && Math.ceil(world.clock) !== before && audio === "on") sounds.tick();
     }
+    if (live && world.phase === "via" && Math.ceil(world.clock) !== before && audio === "on") sounds.tick();
     events.forEach(react);
     if (live || world.phase === "fine") scene.current?.frame(now, dt, events);
     const h = hudOf(world), key = JSON.stringify(h);
@@ -166,6 +176,18 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     controls.release();
     setGoing(false);
   });
+  // --- Con gli altri ---
+  const lights = (s: Scene | null) => {
+    scene.current = s;
+    setLit(!!s);
+    net?.setLit(!!s);
+    // Dal telefono si è già toccato «Via»: si parte senza chiedere altro. Con il mouse serve un clic per prenderlo.
+    if (s && net && touch && !started) { setStarted(true); setGoing(true); }
+  };
+  const mineNow = link?.ready ?? true;
+  useEffect(() => { if (net && mineNow) controls.face(world.me.yaw); }, [net, mineNow, controls, world]);
+  const away = (link?.room?.match?.players ?? []).filter((p) => p.seat && !link!.here.includes(p.seat)).map((p) => p.name).join(", ");
+  const say = !link ? "" : link.holding ? "Aspettiamo che siano tutti in piazza…" : !mineNow ? "Riprendo il tuo personaggio…" : !link.up && link.here.length < 2 ? "Senza rete: mi ricollego…" : away && `${away}: per ora gioca il computer`;
   const resume = () => {
     void unlock();
     setStarted(true);
@@ -202,7 +224,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
   return (
     <main className="fixed inset-0 z-40 select-none overflow-hidden bg-night-950 text-white [-webkit-touch-callout:none]" onContextMenu={(e) => e.preventDefault()}>
       <div ref={area} className={`absolute inset-0 ${playing && !touch ? "cursor-none" : ""}`}>
-        {!failed && <Square3D world={world} onScene={(s) => { scene.current = s; setLit(!!s); }} onFail={() => setFailed(true)} onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))} />}
+        {!failed && <Square3D world={world} onScene={lights} onFail={() => setFailed(true)} onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))} />}
       </div>
       <div ref={red} aria-hidden className="pointer-events-none absolute inset-0 opacity-0 shadow-[inset_0_0_140px_40px_rgba(220,20,20,.85)]" />
 
@@ -215,7 +237,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
             <Score hud={hud} mode={mode} goal={setup.goal} />
             {touch && <div className="flex flex-wrap items-center justify-center gap-1.5"><Life hp={hud.hp} /><Ammo hud={hud} onPick={(id) => controls.swap(id)} /></div>}
           </header>
-          <button type="button" aria-label="Pausa" onClick={() => { controls.release(); if (document.pointerLockElement) document.exitPointerLock(); setGoing(false); }} className="absolute left-2 top-[max(0.5rem,env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-2xl bg-night-950/70 ring-1 ring-white/10 outline-none focus-visible:ring-4 focus-visible:ring-gold-400">
+          <button type="button" aria-label={net ? "Menu" : "Pausa"} onClick={() => { controls.release(); if (document.pointerLockElement) document.exitPointerLock(); setGoing(false); }} className="absolute left-2 top-[max(0.5rem,env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-2xl bg-night-950/70 ring-1 ring-white/10 outline-none focus-visible:ring-4 focus-visible:ring-gold-400">
             <Pause size={20} />
           </button>
           <div className={`pointer-events-none absolute right-2 ${touch ? "top-[max(6.75rem,calc(env(safe-area-inset-top)+6.25rem))] landscape:top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))]" : "top-3"}`}><Feed notes={notes} /></div>
@@ -231,6 +253,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
               <p key={hud.clock} className="animate-pop-in text-7xl font-black text-gold-400 drop-shadow-lg motion-reduce:animate-none">{hud.clock}</p>
             </div>
           )}
+          {say && !over && <p role="status" className="pointer-events-none absolute inset-x-4 top-[20%] mx-auto w-fit rounded-full bg-night-950/75 px-4 py-1.5 text-center text-sm font-bold">{say}</p>}
           {caption && hud.out <= 0 && <p key={caption.id} role="status" className="pointer-events-none absolute inset-x-4 top-[27%] animate-pop-in text-center text-xl font-black drop-shadow-[0_2px_4px_rgba(0,0,0,.8)] motion-reduce:animate-none">{caption.text}</p>}
           {hud.out > 0 && (
             <div className="pointer-events-none absolute inset-x-4 top-[26%] mx-auto w-fit rounded-2xl bg-night-950/75 px-6 py-3 text-center ring-1 ring-loss/40">
@@ -248,10 +271,11 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
       )}
 
       {lit && !going && !over && (
-        <section aria-label={started ? "Pausa" : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 p-4">
+        <section aria-label={started ? (net ? "Menu" : "Pausa") : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 p-4">
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10">
-            <h1 className="text-center text-2xl font-black">{started ? "Pausa" : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
+            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
             <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "In piazza!"}</Button>
+            {net && <p className="mt-3 text-center text-sm text-white/60">{started ? "Gli altri vanno avanti: se ti trovano ti fanno fuori." : "Gli altri sono già in piazza."}</p>}
             {started && count > 0 ? <div className="mt-4"><Board hud={hud} mode={mode} /></div> : null}
             <Help touch={touch} />
             <fieldset className="mt-4">
@@ -273,7 +297,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
           <h1 className={`text-center text-3xl font-black ${result === "vinta" ? "text-gold-400" : ""}`}>{result === "vinta" ? "Hai vinto!" : result === "pari" ? "Pari!" : mode === "squadre" ? `Vincono le ${TEAMS[world.me.team === 0 ? 1 : 0].name}` : `Vince ${hud.rows[0].name}`}</h1>
           <div className="mt-3"><Board hud={hud} mode={mode} /></div>
           <Button className="mt-4 w-full" onClick={onAgain}>Rivincita</Button>
-          <Link href={exit} className="mt-2 block rounded-2xl bg-night-600 px-4 py-3.5 text-center font-bold">Cambia giocatori</Link>
+          {net ? <Button variant="secondary" className="mt-2 w-full" onClick={() => net.end()}>Torna alla stanza</Button> : <Link href={exit} className="mt-2 block rounded-2xl bg-night-600 px-4 py-3.5 text-center font-bold">Cambia giocatori</Link>}
         </section>
       )}
 

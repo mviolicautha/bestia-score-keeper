@@ -1,6 +1,10 @@
 /**
  * La sfida in piazza, senza disegno: chi c'è, chi spara, chi cade e chi vince. `step` fa passare un pezzetto di tempo
  * e lascia in `events` quello che è successo, per chi deve farlo vedere e sentire.
+ *
+ * Con più telefoni ognuno ha il suo mondo e comanda il suo personaggio (passi, mira e colpi). Uno solo, l'arbitro, decide
+ * il resto: vita, punti, rientri, roba da raccogliere e chi è mosso dal computer. Gli altri hanno comunque tutto, così
+ * l'arbitro può cambiare in ogni momento (`promote`, `demote`).
  */
 import { BASES, cast, clamp, clear, push, SPAWNS, touch, type Vec } from "./arena";
 import { ARSENAL, HEADSHOT, LOB, WEAPONS, type WeaponId } from "./armi";
@@ -12,8 +16,8 @@ export type Team = 0 | 1;
 
 export interface Setup {
   mode: Mode;
-  /** Il primo è chi gioca da questo schermo. */
-  fighters: readonly { name: string; team: Team }[];
+  /** `human`: lo comanda qualcuno (se no il computer). Da soli il primo è chi gioca da questo schermo. */
+  fighters: readonly { name: string; team: Team; human?: boolean }[];
   /** Eliminazioni per vincere, e secondi al massimo. */
   goal: number;
   seconds: number;
@@ -45,17 +49,24 @@ export interface Fighter {
   fired: number; hurt: number;
   kills: number; deaths: number; heads: number; shots: number; hits: number; streak: number; best: number;
   brain: Brain | null;
+  /** Si muove su un altro telefono: qui si vede soltanto. */
+  far: boolean;
 }
+/** Un colpo andato a segno, detto all'arbitro da chi ha sparato. */
+export interface Claim { to: number; amount: number; weapon: WeaponId; head: boolean; at: Vec }
 export type Goods = Exclude<WeaponId, "pistola"> | "panino";
 export interface Pad { what: Goods; x: number; z: number; /** Secondi prima che torni. */ back: number }
 export interface Shell { id: number; by: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number }
 
 export type WorldEvent =
-  | { type: "sparo"; who: number; weapon: WeaponId; from: Vec; ends: { at: Vec; wall: boolean }[] }
-  | { type: "colpito"; who: number; by: number; amount: number; head: boolean; at: Vec }
+  | { type: "sparo"; who: number; weapon: WeaponId; from: Vec; ends: { at: Vec; wall: boolean }[]; /** Come parte la granata. */ v?: Vec }
+  | { type: "colpito"; who: number; by: number; amount: number; weapon: WeaponId; head: boolean; at: Vec }
   | { type: "fuori"; who: number; by: number; weapon: WeaponId; head: boolean }
   | { type: "scoppio"; at: Vec }
-  | { type: "entra" | "ricarica" | "vuoto" | "capriola"; who: number }
+  | { type: "entra"; who: number; x: number; z: number }
+  | { type: "ricarica" | "vuoto" | "capriola"; who: number }
+  /** Uno arrivato dopo prende il posto di uno del computer. */
+  | { type: "cambio"; who: number; name: string }
   | { type: "preso"; who: number; what: Goods }
   | { type: "via" | "fine" };
 
@@ -89,18 +100,38 @@ export class World {
   assist = 0.012;
   private shellId = 0;
 
-  constructor(readonly setup: Setup, readonly random: () => number = Math.random) {
+  /** I propri colpi a segno, da dire all'arbitro. */
+  claims: Claim[] = [];
+
+  constructor(readonly setup: Setup, readonly random: () => number = Math.random, readonly mine = 0, public boss = true) {
     const placed = [0, 0];
-    this.fighters = setup.fighters.map(({ name, team }, id) => {
+    this.fighters = setup.fighters.map(({ name, team, human }, id) => {
       const [x, z] = setup.mode === "squadre" ? BASES[team][placed[team]++ % 4] : SPAWNS[id % SPAWNS.length];
       return {
         id, name, team, x, z, vx: 0, vz: 0, yaw: Math.atan2(-x, -z), pitch: 0, hp: HP, out: 0, safe: SAFE, weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
         reloading: 0, wait: 0, rolling: 0, rollX: 0, rollZ: 0, rest: 0, fired: 9, hurt: 99, kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, streak: 0, best: 0,
-        brain: id === 0 ? null : new Brain(setup.skill, random),
+        brain: !boss || human || id === mine ? null : new Brain(setup.skill, random), far: id !== mine && (!boss || !!human),
       };
     });
   }
-  get me() { return this.fighters[0]; }
+  get me() { return this.fighters[this.mine]; }
+  /** Da adesso decide questo telefono. `here`: chi si muove ancora dal suo; gli altri li prende il computer. */
+  promote(here: (id: number) => boolean) {
+    this.boss = true;
+    this.claims = [];
+    for (const f of this.fighters) this.drive(f.id, f.id === this.mine || here(f.id));
+  }
+  /** Da adesso decide un altro. */
+  demote() {
+    this.boss = false;
+    for (const f of this.fighters) { f.brain = null; f.far = f.id !== this.mine; }
+  }
+  /** L'arbitro dà un personaggio a chi lo comanda, o al computer. */
+  drive(id: number, human: boolean) {
+    const f = this.fighters[id];
+    f.far = human && id !== this.mine;
+    f.brain = human ? null : f.brain ?? new Brain(this.setup.skill, this.random);
+  }
   foes(a: Fighter, b: Fighter) { return a !== b && (this.setup.mode === "tutti" || a.team !== b.team); }
   score(team: Team) { return this.fighters.reduce((n, f) => n + (f.team === team ? f.kills : 0), 0); }
   /** Chi è in testa: più di uno se sono pari. */
@@ -167,16 +198,16 @@ export class World {
       me.yaw = mine.yaw;
       me.pitch = mine.pitch;
       if (this.clock > 0) return;
-      this.phase = "gioco";
-      this.clock = this.setup.seconds;
-      this.events.push({ type: "via" });
+      this.begin();
     }
     for (const f of this.fighters) {
       if (f.out > 0) {
         f.out -= dt;
-        if (f.out <= 0) this.enter(f);
+        // Un ospite aspetta che glielo dica l'arbitro.
+        if (f.out <= 0) { if (this.boss) this.enter(f); else f.out = 1e-3; }
         continue;
       }
+      if (f.far) { this.age(f, dt); continue; }
       this.act(f, f.brain ? f.brain.think(this, f, dt) : mine, dt);
       if (this.over()) return;
     }
@@ -186,26 +217,35 @@ export class World {
       const dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz), gap = BODY * 2 - d;
       if (gap <= 0) return;
       const nx = d > 1e-4 ? dx / d : 1, nz = d > 1e-4 ? dz / d : 0;
-      a.x -= (nx * gap) / 2; a.z -= (nz * gap) / 2;
-      b.x += (nx * gap) / 2; b.z += (nz * gap) / 2;
-      push(a, BODY);
-      push(b, BODY);
+      // Chi sta su un altro telefono si scosta da solo.
+      if (a.far && b.far) return;
+      const k = a.far ? 0 : b.far ? 1 : 0.5;
+      a.x -= nx * gap * k; a.z -= nz * gap * k;
+      b.x += nx * gap * (1 - k); b.z += nz * gap * (1 - k);
+      if (!a.far) push(a, BODY);
+      if (!b.far) push(b, BODY);
     }));
     this.fly(dt);
     for (const p of this.pads) {
       p.back = max(0, p.back - dt);
-      if (p.back > 0) continue;
+      if (p.back > 0 || !this.boss) continue;
       const f = on.find((o) => o.out <= 0 && hypot(o.x - p.x, o.z - p.z) < 0.9 && this.grab(o, p.what));
       if (!f) continue;
       p.back = BACK[p.what];
       this.events.push({ type: "preso", who: f.id, what: p.what });
     }
     this.sight(this.me);
-    if (!this.over() && this.clock <= 0) this.finish();
+    if (!this.over() && this.clock <= 0) { if (this.boss) this.finish(); else this.clock = 0; }
+  }
+  private begin() {
+    this.phase = "gioco";
+    this.clock = this.setup.seconds;
+    this.events.push({ type: "via" });
   }
 
   private over() {
     if (this.phase === "fine") return true;
+    if (!this.boss) return false;
     const best = this.setup.mode === "squadre" ? max(this.score(0), this.score(1)) : max(...this.fighters.map((f) => f.kills));
     if (best < this.setup.goal) return false;
     this.finish();
@@ -218,7 +258,7 @@ export class World {
   }
 
   /** Raccoglie: dice di no se non gli serve. */
-  private grab(f: Fighter, what: Goods): boolean {
+  grab(f: Fighter, what: Goods): boolean {
     if (what === "panino") {
       if (f.hp >= HP) return false;
       f.hp = min(HP, f.hp + HEAL);
@@ -241,16 +281,19 @@ export class World {
     f.wait = 0.25;
   }
 
-  private act(f: Fighter, i: Intent, dt: number) {
-    f.yaw = i.yaw;
-    f.pitch = clamp(i.pitch, -1.1, 0.9);
+  private age(f: Fighter, dt: number) {
     f.fired += dt;
     f.hurt += dt;
-    f.wait = max(0, f.wait - dt);
-    f.rest = max(0, f.rest - dt);
     f.safe = max(0, f.safe - dt);
     // Chi non viene colpito per un po' si riprende.
     if (f.hurt > 6) f.hp = min(HP, f.hp + 9 * dt);
+  }
+  private act(f: Fighter, i: Intent, dt: number) {
+    f.yaw = i.yaw;
+    f.pitch = clamp(i.pitch, -1.1, 0.9);
+    this.age(f, dt);
+    f.wait = max(0, f.wait - dt);
+    f.rest = max(0, f.rest - dt);
 
     // Passi: avanti e a destra di dove guarda.
     const size = hypot(i.right, i.ahead), k = size > 1 ? 1 / size : 1, r = i.right * k, a = i.ahead * k;
@@ -318,8 +361,9 @@ export class World {
     f.shots++;
     if (w.blast) {
       const s = LOB.speed;
-      this.shells.push({ id: this.shellId++, by: f.id, x: from[0], y: from[1], z: from[2], vx: dir[0] * s, vy: dir[1] * s + 1.6, vz: dir[2] * s, age: 0 });
-      this.events.push({ type: "sparo", who: f.id, weapon: f.weapon, from, ends: [] });
+      const v: Vec = [dir[0] * s, dir[1] * s + 1.6, dir[2] * s];
+      this.lob(f.id, from, v);
+      this.events.push({ type: "sparo", who: f.id, weapon: f.weapon, from, ends: [], v });
       return;
     }
     const ends: { at: Vec; wall: boolean }[] = [], hurt = new Map<Fighter, { amount: number; head: boolean; at: Vec }>();
@@ -348,6 +392,7 @@ export class World {
     for (const [o, h] of hurt) this.harm(o, f, h.amount, f.weapon, h.head, h.at);
   }
 
+  private lob(by: number, [x, y, z]: Vec, [vx, vy, vz]: Vec) { this.shells.push({ id: this.shellId++, by, x, y, z, vx, vy, vz, age: 0 }); }
   private fly(dt: number) {
     const left: Shell[] = [];
     for (const s of this.shells) {
@@ -370,6 +415,8 @@ export class World {
   private blow(by: Fighter, at: Vec) {
     const w = WEAPONS.bombarda, wide = w.blast!;
     this.events.push({ type: "scoppio", at });
+    // La granata la vedono volare tutti, ma i danni li fa solo l'arbitro.
+    if (!this.boss) return;
     let any = false;
     for (const o of this.fighters) {
       if (o.out > 0 || (o !== by && !this.foes(by, o))) continue;
@@ -383,11 +430,15 @@ export class World {
 
   private harm(o: Fighter, by: Fighter, amount: number, weapon: WeaponId, head: boolean, at: Vec) {
     if (o.out > 0 || o.safe > 0 || this.phase !== "gioco") return;
-    o.hp -= amount;
     o.hurt = 0;
+    this.events.push({ type: "colpito", who: o.id, by: by.id, amount, weapon, head, at });
+    // Chi ha sparato lo vede subito; quanto fa male lo decide l'arbitro.
+    if (!this.boss) { this.claims.push({ to: o.id, amount, weapon, head, at }); return; }
+    o.hp -= amount;
     o.brain?.feel(by);
-    this.events.push({ type: "colpito", who: o.id, by: by.id, amount, head, at });
-    if (o.hp > 0) return;
+    if (o.hp <= 0) this.fall(o, by, weapon, head);
+  }
+  private fall(o: Fighter, by: Fighter, weapon: WeaponId, head: boolean) {
     o.hp = 0;
     o.out = RESPAWN;
     o.deaths++;
@@ -412,11 +463,49 @@ export class World {
       const worth = near - (seen ? 9 : 0) - (busy ? 40 : 0) + this.random() * 6;
       if (worth > best) { best = worth; at = s; }
     }
+    this.place(f, at[0], at[1]);
+  }
+  private place(f: Fighter, x: number, z: number) {
     Object.assign(f, {
-      x: at[0], z: at[1], vx: 0, vz: 0, yaw: Math.atan2(-at[0], -at[1]), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
+      x, z, vx: 0, vz: 0, yaw: Math.atan2(-x, -z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
       weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
     } satisfies Partial<Fighter>);
     f.brain?.reset();
-    this.events.push({ type: "entra", who: f.id });
+    this.events.push({ type: "entra", who: f.id, x, z });
+  }
+
+  // --- Quello che arriva dagli altri telefoni ---
+  /** Uno dice di aver colpito: l'arbitro gli crede. */
+  claim(by: number, c: Claim) {
+    if (this.boss && this.fighters[c.to] && this.foes(this.fighters[by], this.fighters[c.to])) this.harm(this.fighters[c.to], this.fighters[by], c.amount, c.weapon, c.head, c.at);
+  }
+  /** È successo altrove: succede anche qui. */
+  hear(e: WorldEvent) {
+    const f = "who" in e ? this.fighters[e.who] : null;
+    if (e.type === "sparo") {
+      f!.fired = f!.safe = 0;
+      if (e.v) this.lob(e.who, e.from, e.v);
+    } else if (e.type === "colpito") {
+      // I propri colpi si sono già visti quando sono partiti.
+      if (e.by === this.mine && e.who !== e.by && e.weapon !== "bombarda") return;
+      f!.hurt = 0;
+      f!.hp = max(0, f!.hp - e.amount);
+    } else if (e.type === "fuori") {
+      if (f!.out <= 0) this.fall(f!, this.fighters[e.by], e.weapon, e.head);
+      return;
+    } else if (e.type === "entra") return this.place(f!, e.x, e.z);
+    else if (e.type === "preso") {
+      const pad = this.pads.filter((p) => p.what === e.what).sort((a, b) => hypot(a.x - f!.x, a.z - f!.z) - hypot(b.x - f!.x, b.z - f!.z))[0];
+      pad.back = BACK[e.what];
+      if (e.who === this.mine || e.what === "panino") this.grab(f!, e.what);
+    } else if (e.type === "cambio") f!.name = e.name;
+    else if (e.type === "via") { if (this.phase === "via") this.begin(); return; }
+    else if (e.type === "fine") { if (this.phase !== "fine") this.finish(); return; }
+    this.events.push(e);
+  }
+  /** Uno arrivato dopo prende il posto di uno mosso dal computer. */
+  rename(id: number, name: string) {
+    this.fighters[id].name = name;
+    this.events.push({ type: "cambio", who: id, name });
   }
 }

@@ -51,7 +51,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     own.push(m);
     ring.position.y = 0.02;
     scene.add(s.group, ring);
-    return { f, s, ring, gone: false };
+    return { f, s, ring, gone: false, name: f.name };
   });
 
   // Dove si raccolgono armi e panini.
@@ -92,7 +92,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     bar.append(fill);
     t.append(name, bar);
     names.append(t);
-    return { t, fill, shown: 0 };
+    return { t, name, fill, shown: 0 };
   });
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   const label = (dt: number) => {
@@ -147,13 +147,13 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     if (shake > 0.002) camera.position.add(w.set(Math.sin(clock * 71), Math.sin(clock * 83), Math.sin(clock * 97)).multiplyScalar(shake * 0.06));
     camera.lookAt(lookTo.copy(camera.position).add(dir).setY(camera.position.y + dir.y + kick * 0.02));
     // Con le spalle al muro la camera finirebbe dentro alla testa.
-    people[0].s.group.visible &&= at.distanceTo(w.set(me.x, 1.6, me.z)) > 0.75;
+    people[world.mine].s.group.visible &&= at.distanceTo(w.set(me.x, 1.6, me.z)) > 0.75;
   };
 
   const react = (e: WorldEvent) => {
     const who = "who" in e ? people[e.who] : null;
     if (e.type === "sparo") {
-      const mine = e.who === 0, tip = who!.s.muzzle();
+      const mine = e.who === world.mine, tip = who!.s.muzzle();
       who!.s.shot(e.weapon);
       effects.shot(tip, e.weapon !== "pistola" && e.weapon !== "mitra", mine);
       for (const x of e.ends) {
@@ -165,7 +165,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     } else if (e.type === "colpito") {
       who!.s.ouch();
       effects.hit(v3(e.at, v), e.head);
-      if (e.who === 0) shake = Math.max(shake, 0.45);
+      if (e.who === world.mine) shake = Math.max(shake, 0.45);
     } else if (e.type === "fuori") {
       effects.out(v.set(who!.f.x, 1.1, who!.f.z), inkOf(who!.f));
       who!.gone = true;
@@ -199,6 +199,11 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     lens.setFromProjectionMatrix(sees.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const p of people) {
       const { f, s, ring } = p;
+      if (p.name !== f.name) {
+        // Uno arrivato adesso ha preso il posto di uno del bar.
+        p.name = tags[f.id].name.textContent = f.name;
+        void assets.fit(lookOf(f.name, f.id)).then((look) => { if (alive && p.name === f.name) s.dress(assets, look); });
+      }
       // Largo: anche l'ombra di chi è appena fuori si deve vedere.
       near.center.set(f.x, 1, f.z);
       s.update(f, dt, all || lens.intersectsSphere(near));
