@@ -1,7 +1,7 @@
 /** La gara, senza disegno: come si guida, come si sbatte, cosa fanno gli oggetti, chi è davanti. Secondi, metri, radianti. */
 import { Brain, type Skill } from "./computer";
 import { draw, ITEMS, type ItemId } from "./oggetti";
-import { clamp, CRATES, fence, gap, gridAt, LAP, locate, PAD, PADS, raceLine, spotAt, surface, turnOf, type Spot } from "./pista";
+import { bend, clamp, CRATES, fence, gap, gridAt, LAP, locate, PAD, PADS, raceLine, spotAt, surface, turnOf, type Spot } from "./pista";
 
 export type Engine = "50" | "100" | "150";
 /** Le cilindrate: quanto si va forte (metri al secondo). */
@@ -15,6 +15,12 @@ export const R = 0.78;
 /** Conto alla rovescia, e da quando a quando conviene aver schiacciato il gas per partire a razzo. */
 export const COUNT = 3.4, ROCKET = [0.25, 1.15] as const;
 const GRAVITY = 21, TURN = 1.62, SPIN = 1.15, SAFE = 1.6, ROULETTE = 1.5, CRATE_BACK = 4;
+/**
+ * La derapata. In radianti al secondo: l'arco che fa da sola, quanto si stringe col volante dentro, quanto si allarga a
+ * controsterzo; `ease` è in quanto entra. Il resto tiene lontani dal muro interno: a che distanza ci si raddrizza, quanto si può
+ * puntare dentro per ogni metro libero, quanto osa di più chi sterza a fondo, con che forza corregge.
+ */
+const DRIFT = { arc: 1.1, tighter: 0.7, wider: 0.95, ease: 0.25, room: 2.1, dare: 0.06, open: 0.11, hold: 6 } as const;
 /** Da quanta derapata scatta ogni turbo, e quanto dura. */
 export const SPARKS = [{ from: 0.85, boost: 0.65 }, { from: 1.8, boost: 1.15 }, { from: 3, boost: 1.8 }] as const;
 export const sparkOf = (charge: number) => SPARKS.filter((s) => charge >= s.from).length;
@@ -29,7 +35,7 @@ export interface Kart {
   px: number; pz: number;
   /** Il volante adesso. */
   wheel: number;
-  drift: -1 | 0 | 1; charge: number; /** Tiene il tasto da prima. */ held: boolean;
+  drift: -1 | 0 | 1; /** Da 0 a 1, quanto è entrata la derapata. */ slide: number; charge: number; /** Tiene il tasto da prima. */ held: boolean;
   boost: number;
   /** Girato su sé stesso: tempo che manca, e quanto è al riparo dopo. */
   spin: number; safe: number;
@@ -74,7 +80,7 @@ export class World {
       // Chi gioca parte dal fondo: così ha qualcuno da passare.
       const slot = id ? id - 1 : n - 1, p = gridAt(slot), spot = locate(p.x, p.z);
       return {
-        id, name, x: p.x, z: p.z, y: surface(p.x, p.z, spot), yaw: p.yaw, v: 0, vy: 0, air: false, px: 0, pz: 0, wheel: 0, drift: 0, charge: 0, held: false, boost: 0, spin: 0, safe: 0, star: 0, fined: 0,
+        id, name, x: p.x, z: p.z, y: surface(p.x, p.z, spot), yaw: p.yaw, v: 0, vy: 0, air: false, px: 0, pz: 0, wheel: 0, drift: 0, slide: 0, charge: 0, held: false, boost: 0, spin: 0, safe: 0, star: 0, fined: 0,
         item: null, uses: 0, rolling: 0, trick: false, jumped: false, airtime: 0, spot, run: gap(0, spot.s), lap: 1, place: slot + 1, lapAt: 0, laps: [], done: null, wrong: 0, revs: null, pad: 0,
       };
     });
@@ -144,7 +150,15 @@ export class World {
       } else if (!k.air) k.charge += dt * (0.72 + 0.55 * max(0, steer * k.drift));
     }
     const grip = clamp(k.v / 7, -1, 1) * (k.air ? 0.45 : 1) * (1 - 0.22 * clamp(k.v / this.top - 0.75, 0, 0.6));
-    k.yaw = turnOf(k.yaw - (k.drift ? k.drift * (1.42 + 1.05 * k.wheel * k.drift) : k.wheel * TURN) * grip * dt);
+    k.slide = k.drift ? min(1, k.slide + dt / DRIFT.ease) : 0;
+    // Derapando si segue la curva: quanto si può puntare dentro dipende da quanto è lontano il muro interno, e vicino al muro ci si riallarga da soli.
+    let arc = 0;
+    if (k.drift) {
+      const inner = k.wheel * k.drift, space = k.drift > 0 ? k.spot.right - k.spot.d : k.spot.left + k.spot.d, dive = turnOf(atan2(k.spot.tx, k.spot.tz) - k.yaw) * k.drift;
+      const limit = (bend(k.spot.s + 1, 6) / 6) * k.v * k.drift + (clamp((space - DRIFT.room) * DRIFT.open, -0.15, 0.55) + DRIFT.dare * inner - dive) * DRIFT.hold;
+      arc = k.drift * max(-0.6, min(DRIFT.arc + (inner > 0 ? DRIFT.tighter : DRIFT.wider) * inner, limit));
+    }
+    k.yaw = turnOf(k.yaw - (k.wheel * TURN * (1 - k.slide) + arc * k.slide) * grip * dt);
 
     // --- Gas ---
     const fx = sin(k.yaw), fz = cos(k.yaw), hill = (surface(k.x + fx * 2, k.z + fz * 2, { s: -99, d: 99 }) - surface(k.x - fx * 2, k.z - fz * 2, { s: -99, d: 99 })) / 4;
