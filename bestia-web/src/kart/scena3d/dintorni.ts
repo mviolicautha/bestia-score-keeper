@@ -28,6 +28,7 @@ const TALLER = 1.7;
 
 export function createOutskirts(own: Own, { AROUND, FIELDS, FAR_HOUSES, FAR_ROADS, MOUNTAINS, LAKE = [] }: Outskirts, hole: Hole, edge: (x: number, z: number) => number) {
   const group = new THREE.Group(), { side, step, rows } = AROUND, keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
+  const under = (x: number, z: number) => { let y = Infinity; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) y = min(y, edge(x + (i * step) / 2, z + (j * step) / 2)); return y; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 1, ...o }));
 
   // --- Terreno: campi, prati, arato, e le strade sopra ---
@@ -46,8 +47,8 @@ export function createOutskirts(own: Own, { AROUND, FIELDS, FAR_HOUSES, FAR_ROAD
   const n = rows.length, g = keep(new THREE.PlaneGeometry(1, 1, n - 1, n - 1)), p = g.attributes.position, uv = g.attributes.uv;
   for (let j = 0, i3 = 0; j < n; j++) for (let i = 0; i < n; i++, i3++) {
     const x = -side + i * step, z = -side + j * step, dx = min(x - hole.x, hole.x + hole.w - x), dz = min(z - hole.z, hole.z + hole.h - z), deep = min(dx, dz);
-    // Sul bordo combacia con il terreno della pista; dentro sta sotto.
-    p.setXYZ(i3, x, deep > 0 ? edge(x, z) - 4 : deep === 0 ? edge(x, z) - 0.25 : rows[j][i] / 10 - 0.2, z); uv.setXY(i3, i / (n - 1), 1 - j / (n - 1));
+    // Sul bordo combacia con il terreno della pista; dentro sta sotto, anche alle gobbe e alle conche che una maglia così larga salta.
+    p.setXYZ(i3, x, deep >= step ? under(x, z) - 8 : deep > 0 ? edge(x, z) - 4 : deep === 0 ? edge(x, z) - 0.25 : rows[j][i] / 10 - 0.2, z); uv.setXY(i3, i / (n - 1), 1 - j / (n - 1));
   }
   g.computeVertexNormals();
   group.add(new THREE.Mesh(g, std({ map })));

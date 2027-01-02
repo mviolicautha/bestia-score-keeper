@@ -16,7 +16,7 @@ const run = (w: World, seconds: number, want: Intent | ((w: World) => Intent) = 
 /** Salta il conto alla rovescia e mette il kart a `s` metri dal traguardo. */
 const drop = (w: World, s: number, d = 0, v = 18, who = 0) => {
   if (w.phase === "via") run(w, 3.5, IDLE);
-  const { locate, spotAt, surface } = w.track, k = w.karts[who], p = spotAt(s, d), spot = locate(p.x, p.z);
+  const { locate, spotAt, surface } = w.track, k = w.karts[who], p = spotAt(s, d), spot = locate(p.x, p.z, p.i);
   Object.assign(k, { x: p.x, z: p.z, y: surface(p.x, p.z, spot), yaw: p.yaw, v, spot, run: s, air: false, vy: 0, boost: 0, pad: 0 });
   return k;
 };
@@ -70,11 +70,11 @@ describe("guida", () => {
   });
   it.each(TRACK_IDS)("nelle curve vere di %s si derapa col pollice a metà senza finire nel muro interno", (track) => {
     const { bend, LAP } = TRACKS[track].track, bends = Array.from({ length: LAP / 2 }, (_, i) => i * 2).filter((s) => Math.abs(bend(s, 30)) > 0.7).filter((s, i, all) => !i || s - all[i - 1] > 2);
-    expect(bends.length).toBeGreaterThan(3);
+    expect(bends.length).toBeGreaterThanOrEqual(3);
     for (const b of bends) for (const d of [-2, 0, 2]) {
-      // Nei vicoli non c'è posto per entrare di traverso prima della curva: si comincia dove la strada gira davvero.
+      // Nei vicoli, e alla boa, non c'è posto per entrare di traverso prima della curva: si comincia dove la strada gira davvero.
       let s = b;
-      if (track === "cortona") while (bend(s, 8) * Math.sign(bend(s, 30)) < 0.3) s += 1;
+      if (track !== "camucia") while (bend(s, 8) * Math.sign(bend(s, 30)) < 0.3) s += 1;
       const w = make({ track }), k = drop(w, s, d, 20), way = Math.sign(bend(s, 30));
       let inside = 0;
       for (let t = 0; t < 1.3; t += DT) { w.step(DT, { ...GO, steer: way * 0.6, drift: true }); for (const e of w.take()) if (e.type === "botto" && k.spot.d * way > 0) inside = Math.max(inside, e.hard); }
@@ -156,13 +156,76 @@ describe("gara", () => {
     expect(run(w, 0.6)).toContainEqual(expect.objectContaining({ type: "giro", who: 0, lap: 1 }));
   });
   it.each(TRACK_IDS)("a %s il computer finisce il giro in tutte le cilindrate, e a gara finita la classifica torna", (track) => {
+    // Su un giro più lungo ci vuole di più.
+    const long = Math.max(1, TRACKS[track].track.LAP / 1200);
     for (const engine of ["50", "150"] as const) {
       const w = make({ track, engine }, ["Anna", "Bruno", "Carla", "Dino"]), me = new Brain(w.me, "sveglio", dice(3));
-      for (let i = 0; i < 130 * 30 && w.karts.some((k) => k.done === null); i++) w.step(1 / 30, me.think(w, 1 / 30));
+      for (let i = 0; i < 130 * 30 * long && w.karts.some((k) => k.done === null); i++) w.step(1 / 30, me.think(w, 1 / 30));
       expect(w.phase).toBe("fine");
-      expect(w.karts.every((k) => k.done !== null && k.done > 35 && k.done < 110)).toBe(true);
+      expect(w.karts.every((k) => k.done !== null && k.done > 35 && k.done < 110 * long)).toBe(true);
       const times = w.order().map((k) => k.done!);
       expect(times).toEqual([...times].sort((a, b) => a - b));
     }
+  });
+});
+
+describe("Parterre: avanti e indietro sulla stessa strada", () => {
+  const race = (names = ["Anna", "Bruno"], o: Partial<Setup> = {}) => make({ track: "parterre", ...o }, names);
+  /** Due kart uno contro l'altro in mezzo al viale, `off` metri di lato. */
+  const clash = (off = 0) => {
+    const w = race(), { LAP, locate, spotAt, gap } = w.track, a = drop(w, 560, 0, 20), p = spotAt(570);
+    let back = 0, near = Infinity;
+    for (let s = 0; s < LAP; s += 1) { const q = spotAt(s), d = Math.hypot(q.x - p.x, q.z - p.z); if (q.tx * p.tx + q.tz * p.tz < -0.5 && d < near) { near = d; back = s; } }
+    expect(Math.abs(gap(570, back))).toBeGreaterThan(500);
+    const b = drop(w, back, off, 20, 1);
+    expect(locate(b.x, b.z, b.spot.i).s).toBeCloseTo(back, 0);
+    return { w, a, b };
+  };
+  it("chi va e chi torna si scontrano di faccia: si fermano, rimbalzano e poi riescono a passare", () => {
+    const { w, a, b } = clash(), [from, back] = [a.run, b.run];
+    let hit: WorldEvent | undefined;
+    for (let t = 0; t < 1.5 && !hit; t += DT) { w.step(DT, GO); hit = w.take().find((e) => e.type === "frontale"); }
+    expect(hit).toMatchObject({ who: 0, other: 1 });
+    expect(a.v).toBeLessThan(5);
+    expect(b.v).toBeLessThan(5);
+    run(w, 5);
+    expect(a.run).toBeGreaterThan(from + 45);
+    expect(b.run).toBeGreaterThan(back + 30);
+  });
+  it("metà parte da una parte e metà dall'altra, e fanno tutti la stessa strada", () => {
+    const w = race(["Anna", "Bruno", "Carla", "Dino"]), side = (k: World["karts"][number]) => w.track.spotAt(k.start).tx > 0;
+    expect(side(w.me)).toBe(true);
+    expect(w.karts.filter(side)).toHaveLength(2);
+    for (const k of w.karts) { expect(k.run).toBeGreaterThan(-10); expect(k.run).toBeLessThan(0); }
+  });
+  it("chi ha l'asso travolge chi gli viene incontro e non si ferma", () => {
+    const { w, a } = clash();
+    a.star = 5;
+    expect(run(w, 1.2)).toContainEqual(expect.objectContaining({ type: "colpito", who: 1, what: "asso" }));
+    expect(a.v).toBeGreaterThan(15);
+  });
+  it("il dosso si salta da tutte e due le parti", () => {
+    const { RAMPS } = TRACKS.parterre.track;
+    expect(RAMPS).toHaveLength(6);
+    for (const engine of ["50", "150"] as const) for (const r of RAMPS) { const w = race(["Anna"], { engine }); drop(w, r.s - 10, r.d, w.top); expect(kinds(run(w, 1.5))).toContain("volo"); }
+  });
+  it("la striscia di chi arriva contro non spinge all'indietro chi la prende al contrario", () => {
+    const w = race(["Anna"]), p = w.pads[2], k = drop(w, p.s + 8, p.d);
+    k.yaw += Math.PI;
+    expect(kinds(run(w, 0.8))).not.toContain("turbo");
+  });
+  it("tornare indietro senza girare la boa non vale", () => {
+    const w = race(["Anna"]), k = drop(w, 800);
+    k.yaw += Math.PI;
+    run(w, 3);
+    expect(k.run).toBeLessThan(780);
+    expect(k.wrong).toBeGreaterThan(1);
+  });
+  it.each(["50", "100", "150"] as const)("il computer gira le due boe e finisce la gara, con qualche frontale: %s", (engine) => {
+    const w = race(["Anna", "Bruno", "Carla", "Dino", "Elio", "Franca", "Gino", "Ida"], { engine, laps: 2 }), me = new Brain(w.me, "sveglio", dice(3));
+    let crashes = 0;
+    for (let i = 0; i < 420 * 60 && w.karts.some((k) => k.done === null); i++) { w.step(DT, me.think(w, DT)); crashes += w.take().filter((e) => e.type === "frontale").length; }
+    expect(w.karts.every((k) => k.done !== null)).toBe(true);
+    expect(crashes).toBeGreaterThan(0);
   });
 });

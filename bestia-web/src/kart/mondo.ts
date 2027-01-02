@@ -45,7 +45,9 @@ export interface Kart {
   /** In volo ha fatto l'acrobazia: atterrando scatta. */
   trick: boolean; jumped: boolean; airtime: number;
   spot: Spot;
-  /** Metri fatti in tutto: sotto zero prima del traguardo la prima volta. */
+  /** A quanti metri dal traguardo di tutti è la sua partenza, che è anche il suo arrivo. */
+  readonly start: number;
+  /** Metri fatti in tutto dalla sua partenza: sotto zero prima del traguardo la prima volta. */
   run: number; lap: number; place: number;
   lapAt: number; laps: number[]; /** Quando ha finito. */ done: number | null;
   wrong: number; revs: number | null; pad: number;
@@ -58,7 +60,7 @@ export type WorldEvent =
   | { type: "cassa"; who: number; at: readonly [number, number, number] } | { type: "pronto"; who: number; item: ItemId } | { type: "usa"; who: number; item: ItemId }
   | { type: "turbo"; who: number; why: "partenza" | "derapata" | "salto" | "striscia" | "oggetto"; level: number }
   | { type: "saltello"; who: number } | { type: "volo"; who: number } | { type: "acrobazia"; who: number } | { type: "atterra"; who: number; hard: number }
-  | { type: "botto"; who: number; hard: number; at: readonly [number, number, number] } | { type: "urto"; who: number; other: number }
+  | { type: "botto"; who: number; hard: number; at: readonly [number, number, number] } | { type: "frontale"; who: number; other: number; hard: number } | { type: "urto"; who: number; other: number }
   | { type: "colpito"; who: number; by: number; what: ItemId } | { type: "multa"; who: number; by: number } | { type: "rotto"; at: readonly [number, number, number]; kind: Ball["kind"] };
 
 export class World {
@@ -82,10 +84,10 @@ export class World {
     this.pads = PADS.map((c) => { const p = spotAt(c.s, c.d); return { ...c, x: p.x, z: p.z, tx: p.tx, tz: p.tz }; });
     this.karts = setup.racers.map(({ name }, id): Kart => {
       // Chi gioca parte dal fondo: così ha qualcuno da passare.
-      const slot = id ? id - 1 : n - 1, p = gridAt(slot), spot = locate(p.x, p.z);
+      const slot = id ? id - 1 : n - 1, p = gridAt(slot, n), spot = locate(p.x, p.z, p.i);
       return {
         id, name, x: p.x, z: p.z, y: surface(p.x, p.z, spot), yaw: p.yaw, v: 0, vy: 0, air: false, px: 0, pz: 0, wheel: 0, drift: 0, slide: 0, charge: 0, held: false, boost: 0, spin: 0, safe: 0, star: 0, fined: 0,
-        item: null, uses: 0, rolling: 0, trick: false, jumped: false, airtime: 0, spot, run: gap(0, spot.s), lap: 1, place: slot + 1, lapAt: 0, laps: [], done: null, wrong: 0, revs: null, pad: 0,
+        item: null, uses: 0, rolling: 0, trick: false, jumped: false, airtime: 0, spot, start: p.start, run: gap(p.start, spot.s), lap: 1, place: slot + 1, lapAt: 0, laps: [], done: null, wrong: 0, revs: null, pad: 0,
       };
     });
     this.brains = this.karts.map((k) => new Brain(k, setup.skill, random));
@@ -209,8 +211,8 @@ export class World {
       }
     } else {
       const climb = (g - k.y) / dt;
-      // Il suolo scappa da sotto: si vola con la spinta che si aveva.
-      if (g < k.y - 0.12 - max(0, -k.vy) * dt) {
+      // Il suolo scappa da sotto (o si passa la cima di un dosso): si vola con la spinta che si aveva.
+      if ((k.vy > 3 && climb < k.vy * 0.5) || g < k.y - 0.12 - max(0, -k.vy) * dt) {
         k.air = true; k.airtime = 0; k.jumped = true; k.vy = clamp(k.vy, 0, 7.5);
         this.events.push({ type: "volo", who: k.id });
       } else { k.vy = clamp(climb, -6, 9); k.y = g; }
@@ -233,7 +235,7 @@ export class World {
     if (!k.air || k.y - g < 0.5) {
       if (k.pad <= 0) for (const p of this.pads) {
         const dx = k.x - p.x, dz = k.z - p.z;
-        if (abs(dx * p.tx + dz * p.tz) < PAD.long / 2 + 0.4 && abs(-dx * p.tz + dz * p.tx) < PAD.half + 0.4) { k.pad = 0.9; this.push(k, 0.95, "striscia", 2); }
+        if (fx * p.tx + fz * p.tz > 0 && abs(dx * p.tx + dz * p.tz) < PAD.long / 2 + 0.4 && abs(-dx * p.tz + dz * p.tx) < PAD.half + 0.4) { k.pad = 0.9; this.push(k, 0.95, "striscia", 2); }
       }
       for (const o of this.slicks) if ((o.by !== k.id || o.age > 1.2) && hypot(k.x - o.x, k.z - o.z) < 1.35) { o.age = 999; this.hurt(k, o.by, "olio"); }
     }
@@ -265,7 +267,9 @@ export class World {
     } else if (item === "autovelox") {
       for (const o of this.karts) if (o.place < k.place && o.done === null && o.star <= 0) { o.fined = 2.6; o.boost = 0; this.events.push({ type: "multa", who: o.id, by: k.id }); }
     } else {
-      const ahead = item === "cinghiale" ? this.karts.find((o) => o.place === k.place - 1 && o.done === null) : null;
+      // Quello prima in classifica; se si corre nei due versi può essere dall'altra parte del viale, e allora chi si ha davanti sulla strada.
+      const { gap, twoWay } = this.track, away = (o: Kart) => { const g = gap(k.spot.s, o.spot.s); return g > 0 ? g : Infinity; };
+      const ahead = item !== "cinghiale" ? null : twoWay ? this.karts.filter((o) => o !== k && o.done === null && away(o) < 400).sort((a, b) => away(a) - away(b))[0] : this.karts.find((o) => o.place === k.place - 1 && o.done === null);
       this.balls.push({ id: this.next++, kind: item, by: k.id, x: k.x + fx * 1.9, z: k.z + fz * 1.9, y: k.y, yaw: k.yaw, near: k.spot.i, life: item === "boccia" ? 7 : 14, bounces: 0, goal: ahead?.id ?? null, d: k.spot.d });
     }
   }
@@ -316,6 +320,20 @@ export class World {
       if (close <= 0) continue;
       const p = min(7, 1.2 + close * 0.45);
       a.px -= nx * p; a.pz -= nz * p; b.px += nx * p; b.pz += nz * p;
+      // Uno va e l'altro viene: più ci si prende in pieno, più ci si ferma. Si rimbalza, ognuno verso la sua destra, così poi si passa.
+      const into = (k: Kart, way: number) => (sin(k.yaw) * nx + cos(k.yaw) * nz) * way * sign(k.v);
+      if (cos(a.yaw - b.yaw) < -0.3 && into(a, 1) > 0.2 && into(b, -1) > 0.2 && close > 12) {
+        const hard = min(1, close / 42);
+        for (const [k, way] of [[a, 1], [b, -1]] as const) {
+          if (k.star > 0) continue;
+          const full = into(k, way);
+          k.v = k.v * (1 - full) - sign(k.v) * full * 5 * hard;
+          k.boost = 0; k.drift = 0; k.charge = 0;
+          k.px -= cos(k.yaw) * 6 * hard; k.pz += sin(k.yaw) * 6 * hard;
+        }
+        this.events.push({ type: "frontale", who: a.id, other: b.id, hard });
+        continue;
+      }
       if (close > 1.5) this.events.push({ type: "urto", who: a.id, other: b.id });
     }
   }

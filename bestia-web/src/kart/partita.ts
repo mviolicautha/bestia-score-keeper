@@ -2,12 +2,12 @@
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
 import { REGULARS, sameName, type Person } from "@/sparatutto/partita";
 import { SKILLS, type Skill } from "./computer";
-import { TRACK_IDS, type TrackId } from "./piste";
+import { TRACK_IDS, TRACKS, type TrackId } from "./piste";
 import { ENGINES, type Engine, type Setup, type World } from "./mondo";
 
 export { sameName, type Person };
 export interface Choice { track: TrackId; /** Il primo sei tu. */ people: Person[]; /** Quanti kart; uno vuol dire a tempo. */ size: number; laps: number; engine: Engine; skill: Skill }
-export const SIZES = [1, 4, 6, 8] as const, MAX = 8, LAPS = [2, 3, 5] as const;
+export const SIZES = [1, 4, 6, 8] as const, MAX = 8;
 export const DEFAULT: Choice = { track: "camucia", people: [], size: 8, laps: 3, engine: "100", skill: "sveglio" };
 
 /** Chi corre: gli scelti, poi quelli del bar fino a riempire la griglia. */
@@ -40,7 +40,8 @@ export function loadChoice(): Choice {
   const one = <T,>(list: readonly T[], v: unknown, or: T) => (list.includes(v as T) ? (v as T) : or);
   const people = (Array.isArray(c.people) ? c.people : []).filter((p): p is Person => typeof p?.name === "string" && !!p.name.trim()).slice(0, MAX)
     .map(({ name, character }) => ({ name, character: isEmpty(normalize(character)) ? null : normalize(character) }));
-  return { track: one(TRACK_IDS, c.track, DEFAULT.track), people, size: one(SIZES, c.size, DEFAULT.size), laps: one(LAPS, c.laps, DEFAULT.laps), engine: one(Object.keys(ENGINES) as Engine[], c.engine, DEFAULT.engine), skill: one(Object.keys(SKILLS) as Skill[], c.skill, DEFAULT.skill) };
+  const track = one(TRACK_IDS, c.track, DEFAULT.track), { laps } = TRACKS[track];
+  return { track, people, size: one(SIZES, c.size, DEFAULT.size), laps: one(laps, c.laps, laps[1]), engine: one(Object.keys(ENGINES) as Engine[], c.engine, DEFAULT.engine), skill: one(Object.keys(SKILLS) as Skill[], c.skill, DEFAULT.skill) };
 }
 export const saveChoice = (c: Choice) => write(KEY, c);
 
