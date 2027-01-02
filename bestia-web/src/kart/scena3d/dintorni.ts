@@ -1,24 +1,32 @@
 /**
- * Quello che si vede in fondo alle strade: il resto di Camucia con le case dove sono, i campi della Valdichiana come si vedono
- * dall'alto, e all'orizzonte il profilo vero dei monti, dal Cetona all'Amiata, sfumati dalla foschia.
+ * Quello che si vede in fondo alle strade: il resto del paese con le case dove sono, i campi della Valdichiana come si vedono
+ * dall'alto, e all'orizzonte il profilo vero dei monti, dal Cetona all'Amiata, sfumati dalla foschia. Da Cortona si vede il Trasimeno.
  */
 import * as THREE from "three";
 import { at, Batch, dice, grain, painted, type Own } from "@/sparatutto/scena3d/batch";
-import { AROUND, FAR_HOUSES, FAR_ROADS, FIELDS, MOUNTAINS } from "../camucia/dintorni";
 
 const { PI, sin, cos, min, max, abs, floor, round } = Math;
+type Row = readonly number[];
+/** Quello che scrive kart-pipeline/dintorni.py per ogni paese. */
+export interface Outskirts {
+  readonly AROUND: { readonly side: number; readonly step: number; readonly rows: readonly Row[] };
+  readonly FIELDS: readonly string[];
+  readonly FAR_HOUSES: readonly Row[];
+  readonly FAR_ROADS: readonly Row[];
+  readonly MOUNTAINS: readonly Row[];
+  readonly LAKE?: readonly Row[];
+}
 /** Quota dei dintorni, in metri. */
-export function outskirts(x: number, z: number) {
-  const { side, step, rows } = AROUND, n = rows.length - 1.001, u = max(0, min(n, (x + side) / step)), v = max(0, min(n, (z + side) / step)), i = floor(u), j = floor(v), a = u - i, c = v - j;
+function outskirts({ side, step, rows }: Outskirts["AROUND"], x: number, z: number) {
+  const n = rows.length - 1.001, u = max(0, min(n, (x + side) / step)), v = max(0, min(n, (z + side) / step)), i = floor(u), j = floor(v), a = u - i, c = v - j;
   return ((rows[j][i] * (1 - a) + rows[j][i + 1] * a) * (1 - c) + (rows[j + 1][i] * (1 - a) + rows[j + 1][i + 1] * a) * c) / 10;
 }
-export const OUTSKIRTS = AROUND.side;
 /** Dentro a questo rettangolo il terreno lo disegna già la pista: qui sotto si affonda. */
 interface Hole { readonly x: number; readonly z: number; readonly w: number; readonly h: number }
 /** I monti veri si alzano appena: un po' più alti del vero, se no su un telefono non si vedono. */
 const TALLER = 1.7;
 
-export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: number) => number) {
+export function createOutskirts(own: Own, { AROUND, FIELDS, FAR_HOUSES, FAR_ROADS, MOUNTAINS, LAKE = [] }: Outskirts, hole: Hole, edge: (x: number, z: number) => number) {
   const group = new THREE.Group(), { side, step, rows } = AROUND, keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 1, ...o }));
 
@@ -49,7 +57,7 @@ export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: numbe
   const coats = ["#e0b468", "#ead08a", "#efe2c4", "#d99a80", "#d8c7a6"].map((color) => std({ map: wall, color })), shed = std({ color: "#cfcabd" }), roof = std({ color: "#c0603c" });
   const zones = new Map<string, Batch>(), d = dice(9);
   for (const [x, z, long, deep, high, turn] of FAR_HOUSES) {
-    const key = `${floor(x / side)},${floor(z / side)}`, b = zones.get(key) ?? zones.set(key, new Batch()).get(key)!, y = outskirts(x, z) - 1.5, tall = high + 1.5, m = at(x, y, z, turn), big = long * deep > 700;
+    const key = `${floor(x / side)},${floor(z / side)}`, b = zones.get(key) ?? zones.set(key, new Batch()).get(key)!, y = outskirts(AROUND, x, z) - 1.5, tall = high + 1.5, m = at(x, y, z, turn), big = long * deep > 700;
     const body = new THREE.BoxGeometry(long, tall, deep), q = body.attributes.uv;
     // I quattro muri hanno una finestra ogni tre metri e mezzo; i capannoni sono lisci.
     for (let i = 0; i < 16; i++) q.setXY(i, (q.getX(i) * round((i < 8 ? deep : long) / 3.5)) / 2, (q.getY(i) * max(1, round(high / 3.1))) / 2);
@@ -65,7 +73,7 @@ export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: numbe
     const x = -side + (i + 0.15 + d() * 0.7) * cell, z = -side + (j + 0.15 + d() * 0.7) * cell, off = d(), roomy = x < hole.x - 6 || x > hole.x + hole.w + 6 || z < hole.z - 6 || z > hole.z + hole.h + 6;
     if (what !== "w" || off > 0.36 || !roomy) return;
     const key = `${floor(x / side)},${floor(z / side)}`, s = 2.6 + d() * 2.2, slim = d() < 0.16, list = groves.get(key) ?? groves.set(key, []).get(key)!;
-    list.push({ m: at(x, outskirts(x, z) + (slim ? 5 : s * 0.75), z, d() * 6, 0, 0, slim ? 1.3 : s, slim ? 6 : s * 0.95, slim ? 1.3 : s), c: new THREE.Color().setHSL((slim ? 112 : 78 + d() * 24) / 360, 0.34, slim ? 0.2 : 0.25 + d() * 0.09) });
+    list.push({ m: at(x, outskirts(AROUND, x, z) + (slim ? 5 : s * 0.75), z, d() * 6, 0, 0, slim ? 1.3 : s, slim ? 6 : s * 0.95, slim ? 1.3 : s), c: new THREE.Color().setHSL((slim ? 112 : 78 + d() * 24) / 360, 0.34, slim ? 0.2 : 0.25 + d() * 0.09) });
   }));
   for (const list of groves.values()) { const m = new THREE.InstancedMesh(crown, leaves, list.length); list.forEach((o, i) => { m.setMatrixAt(i, o.m); m.setColorAt(i, o.c); }); m.computeBoundingSphere(); keep(m); group.add(m); }
 
@@ -82,6 +90,17 @@ export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: numbe
     const hill = new THREE.Mesh(shape, keep(new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, depthWrite: false, side: THREE.DoubleSide })));
     hill.renderOrder = -0.5 - layer * 0.1; hill.frustumCulled = false; ring.add(hill);
   }
-  return { group, ring, /** Muri con le finestre ripetute: una ogni mezzo giro di disegno. */ coats };
+  // --- Il lago: uno specchio chiaro sotto l'orizzonte, davanti ai suoi monti ---
+  if (LAKE.length) {
+    const R = 6790, n = MOUNTAINS[0].length, pos: number[] = [], up = (v: number) => (v / 10000) * R, on = (i: number, v: number) => { const a = (i / n) * PI * 2; return [sin(a) * R, up(v), -cos(a) * R]; };
+    LAKE.slice(1).forEach(([j, lo1, hi1], k) => { const [i, lo0, hi0] = LAKE[k], [A, B, D, E] = [on(i, lo0), on(j, lo1), on(j, hi1), on(i, hi0)]; pos.push(...A, ...B, ...D, ...A, ...D, ...E); });
+    const shape = keep(new THREE.BufferGeometry()); shape.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    const water = new THREE.Mesh(shape, keep(new THREE.MeshBasicMaterial({ color: "#c3d7e2", fog: false, depthWrite: false, side: THREE.DoubleSide })));
+    water.renderOrder = -0.45; water.frustumCulled = false; ring.add(water);
+  }
+  return {
+    group, ring, /** Muri con le finestre ripetute: una ogni mezzo giro di disegno. */ coats,
+    /** Quanto si affondano le colline lontane dove il terreno vicino c'è già. */
+    sunk: (x: number, z: number) => { const e = side - max(abs(x), abs(z)); return e > 0 ? min(60, 3 + e * 0.12) : 0; },
+  };
 }
-export const sunk = (x: number, z: number) => { const e = OUTSKIRTS - max(abs(x), abs(z)); return e > 0 ? min(60, 3 + e * 0.12) : 0; };

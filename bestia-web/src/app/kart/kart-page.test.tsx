@@ -35,9 +35,13 @@ it("si sceglie chi corre e come, e si va in pista", async () => {
   await user.click(within(screen.getByRole("group", { name: "Cilindrata" })).getByRole("button", { name: "150cc" }));
   await user.click(within(screen.getByRole("group", { name: "Giri" })).getByRole("button", { name: "2" }));
   await user.click(screen.getByRole("button", { name: "Guida con Bruno" }));
+  const tracks = screen.getByRole("radiogroup", { name: "Su che pista" });
+  expect(within(tracks).getByRole("radio", { name: /Camucia/ })).toBeChecked();
+  await user.click(within(tracks).getByRole("radio", { name: /Cortona/ }));
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Gran Premio di Cortona");
   await user.click(screen.getByRole("button", { name: "In pista!" }));
   expect(route.pushed).toEqual(["/kart/gioca"]);
-  expect(loadChoice()).toMatchObject({ size: 4, laps: 2, engine: "150", people: [{ name: "Bruno" }, { name: "Anna" }] });
+  expect(loadChoice()).toMatchObject({ track: "cortona", size: 4, laps: 2, engine: "150", people: [{ name: "Bruno" }, { name: "Anna" }] });
 });
 
 it("a tempo si corre da soli, e non si sceglie quanto sono forti gli altri", async () => {

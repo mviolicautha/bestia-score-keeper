@@ -11,6 +11,7 @@ import { Controls } from "./comandi";
 import { ENGINES, sparkOf, World, type Setup, type WorldEvent } from "./mondo";
 import { ITEMS } from "./oggetti";
 import { saveResult } from "./partita";
+import { TRACKS } from "./piste";
 import { clockOf, hudOf, ItemSlot, MiniMap, Results, type Hud } from "./Schermo";
 import { Track3D } from "./scena3d";
 import type { Scene } from "./scena3d/scena";
@@ -210,7 +211,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
       {lit && !going && !over && (
         <section aria-label={started ? "Pausa" : "Si comincia"} className={`absolute inset-0 grid overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] ${started ? "place-items-center bg-black/55" : "items-end justify-items-center bg-gradient-to-t from-black/55 to-transparent landscape:items-center landscape:justify-items-end"}`}>
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 landscape:max-w-sm">
-            <h1 className="text-center text-2xl font-black">{started ? "Pausa" : "Giro di Camucia"}</h1>
+            <h1 className="text-center text-2xl font-black">{started ? "Pausa" : `Giro di ${TRACKS[setup.track].name}`}</h1>
             {!started && <p className="text-center text-sm text-white/60">{setup.laps} giri · {ENGINES[setup.engine].label} · {alone ? "a tempo" : `${world.karts.length} kart`}</p>}
             <Button autoFocus className="mt-3 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "Alla griglia!"}</Button>
             <Help touch={touch} />
