@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useKept } from "@/lib/kept";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { GameSwitch } from "@/components/GameSwitch";
 import { BackLink } from "@/components/nav";
@@ -17,7 +19,7 @@ import { getStore, type FinishedGame } from "@/mercante/store";
 export default function MercanteStatsPage() {
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [games, setGames] = useState<FinishedGame[] | null>(null);
+  const [games, setGames] = useKept<FinishedGame[] | null>("statistiche:mercante", null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -32,7 +34,7 @@ export default function MercanteStatsPage() {
     return () => {
       alive = false;
     };
-  }, [registered]);
+  }, [registered, setGames]);
 
   const career = useMemo(() => (games ? mercanteCareerOf(games, tableNameOf(account)) : null), [games, account]);
 
@@ -43,15 +45,15 @@ export default function MercanteStatsPage() {
       <GameSwitch current="mercante" page="statistiche" className="mb-6" />
 
       {account === undefined ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : account === null ? (
         <p className="text-white/60">Le statistiche funzionano solo con il backend online.</p>
       ) : !registered ? (
         <AccountRequired next="/mercante/statistiche" text="Le statistiche si calcolano dalle partite del tuo account, lo stesso della Bestia." />
-      ) : error ? (
+      ) : error && !career ? (
         <p className="text-sm text-red-300">{error}</p>
       ) : !career ? (
-        <p className="text-white/45">Rigioco le tue partite…</p>
+        <Loading label="Rigioco le tue partite…" />
       ) : career.games === 0 ? (
         <p className="mt-10 text-center text-white/45">
           Ancora nessuna partita finita di Mercante.

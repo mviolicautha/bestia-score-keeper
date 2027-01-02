@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Bot, Crosshair, KeyRound, Plus, Smartphone, X } from "lucide-react";
 import { GameSwitch } from "@/components/GameSwitch";
+import { Loading } from "@/components/Loading";
 import { Button, Sheet } from "@/components/Sheet";
 import { Avatar } from "@/components/ui";
 import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
@@ -58,7 +59,7 @@ export default function ShooterHome() {
     };
   }, [registered]);
 
-  if (!choice) return <main className="mx-auto min-h-dvh max-w-lg px-4 pt-[max(1.5rem,env(safe-area-inset-top))]"><GameSwitch current="sparatutto" page="partite" /><p className="mt-8 text-white/45">Caricamento…</p></main>;
+  if (!choice) return <main className="mx-auto min-h-dvh max-w-lg px-4 pt-[max(1.5rem,env(safe-area-inset-top))]"><GameSwitch current="sparatutto" page="partite" /><Loading className="mt-8" /></main>;
   const { people, mode } = choice, field = lineup(choice), set = (o: Partial<Choice>) => setChoice({ ...choice, ...o });
   const looks = Object.fromEntries(field.flatMap((p) => (isEmpty(p.character) ? [] : [[characterKey(p.name), p.character!]])));
   const missing = friends.filter((m) => !people.some((p) => sameName(p.name, m.name))), full = people.length >= MAX;

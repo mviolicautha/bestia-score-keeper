@@ -12,7 +12,8 @@ import { getCharacter, saveCharacter } from "@/lib/avatar/store";
 import { editorAccess, getCollections, refreshCollection, useCollection } from "@/lib/avatar/collection";
 import { GIFTS } from "@/lib/gifts";
 import { getGroups } from "@/lib/groups";
-import { getHistory } from "@/lib/history";
+import { getHistory, type HistoryEntry } from "@/lib/history";
+import { useKept } from "@/lib/kept";
 import { formatCents } from "@/engine";
 import { mute } from "@/lib/avvisi";
 import { PushSwitch } from "@/components/Avvisi";
@@ -21,6 +22,7 @@ import { Character, CROPS } from "@/components/Character";
 import { CharacterEditor } from "@/components/CharacterEditor";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { Disclaimer } from "@/components/Disclaimer";
+import { Loading } from "@/components/Loading";
 import { useFestive } from "@/lib/season";
 
 const inputClass =
@@ -38,7 +40,7 @@ export default function AccountPage() {
       {!accounts ? (
         <p className="text-white/60">Gli account funzionano solo con il backend online (Supabase). Ora le partite sono salvate su questo dispositivo.</p>
       ) : account === undefined ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : account === null ? (
         <div className="space-y-3">
           <p className="text-white/60">Non riesco a collegarmi. Controlla la connessione e riprova.</p>
@@ -237,7 +239,7 @@ function Profile({ account, accounts, onChanged }: { account: Account; accounts:
           aria-label="Modifica il tuo personaggio"
         >
           {hasLook(withSpecial(name, account.character)) ? (
-            <Character config={withSpecial(name, account.character)} crop={CROPS.bust} label={`Personaggio di ${name}`} />
+            <Character config={withSpecial(name, account.character)} crop={CROPS.bust} now label={`Personaggio di ${name}`} />
           ) : (
             <span className="flex aspect-square items-center justify-center text-white/40">
               <UserRound size={36} />
@@ -412,28 +414,26 @@ function GiftKeys({ ask, show }: { ask: (r: ConfirmRequest) => void; show: (text
 
 /** Partite giocate, in attivo e saldo totale (dallo storico): un tocco porta all'elenco. */
 function CareerStrip() {
-  const [totals, setTotals] = useState<{ played: number; won: number; total: number } | null>(null);
+  const [list, setList] = useKept<HistoryEntry[] | null>("storico", null);
   useEffect(() => {
     const history = getHistory();
     if (!history) return;
     let alive = true;
     history.myHistory().then(
-      (list) => {
-        if (!alive) return;
-        const played = list.filter((g) => g.myBalanceCents !== null);
-        setTotals({
-          played: played.length,
-          won: played.filter((g) => (g.myBalanceCents ?? 0) > 0).length,
-          total: played.reduce((sum, g) => sum + (g.myBalanceCents ?? 0), 0),
-        });
-      },
+      (found) => alive && setList(found),
       () => {},
     );
     return () => {
       alive = false;
     };
-  }, []);
-  if (!totals || totals.played === 0) return null;
+  }, [setList]);
+  const played = list?.filter((g) => g.myBalanceCents !== null) ?? [];
+  if (played.length === 0) return null;
+  const totals = {
+    played: played.length,
+    won: played.filter((g) => (g.myBalanceCents ?? 0) > 0).length,
+    total: played.reduce((sum, g) => sum + (g.myBalanceCents ?? 0), 0),
+  };
   const tone = totals.total > 0 ? "text-gain" : totals.total < 0 ? "text-loss" : "";
   return (
     <Link

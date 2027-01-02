@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { careerOf, NICKNAMES, type CareerGame } from "@/lib/stats";
 import { getStats } from "@/lib/statsData";
+import { useKept } from "@/lib/kept";
 import { useAccount } from "@/lib/useAccount";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { GameSwitch } from "@/components/GameSwitch";
 import { BackLink } from "@/components/nav";
@@ -14,7 +16,7 @@ export default function StatsPage() {
   const stats = getStats();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [games, setGames] = useState<CareerGame[] | null>(null);
+  const [games, setGames] = useKept<CareerGame[] | null>("statistiche:bestia", null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -27,7 +29,7 @@ export default function StatsPage() {
     return () => {
       alive = false;
     };
-  }, [stats, registered]);
+  }, [stats, registered, setGames]);
 
   const career = useMemo(() => (games ? careerOf(games, fmt) : null), [games]);
 
@@ -40,13 +42,13 @@ export default function StatsPage() {
       {!stats ? (
         <p className="text-white/60">Le statistiche funzionano solo con il backend online.</p>
       ) : account === undefined ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : !registered ? (
         <AccountRequired next="/statistiche" text="Le statistiche si calcolano dalle partite del tuo account." />
-      ) : error ? (
+      ) : error && !career ? (
         <p className="text-sm text-red-300">{error}</p>
       ) : !career ? (
-        <p className="text-white/45">Rigioco le tue partite…</p>
+        <Loading label="Rigioco le tue partite…" />
       ) : career.games === 0 ? (
         <p className="mt-10 text-center text-white/45">
           Ancora nessuna partita terminata.

@@ -5,8 +5,10 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Crown, Download, Trophy } from "lucide-react";
 import { formatCents } from "@/engine";
 import { getHistory, localGamesToImport, type HistoryEntry, type LocalGame } from "@/lib/history";
+import { useKept } from "@/lib/kept";
 import { useAccount } from "@/lib/useAccount";
 import { Button } from "@/components/Sheet";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
 
@@ -15,7 +17,7 @@ export default function HistoryPage() {
   const history = getHistory();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [list, setList] = useState<HistoryEntry[] | null>(null);
+  const [list, setList] = useKept<HistoryEntry[] | null>("storico", null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -26,7 +28,7 @@ export default function HistoryPage() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [history]);
+  }, [history, setList]);
 
   useEffect(() => {
     if (registered) void Promise.resolve().then(load);
@@ -44,7 +46,7 @@ export default function HistoryPage() {
       {!history ? (
         <p className="text-white/60">Lo storico funziona solo con il backend online.</p>
       ) : account === undefined ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : !registered ? (
         <AccountRequired next="/storico" text="Lo storico è legato al tuo account: così ritrovi le tue partite da qualsiasi telefono." />
       ) : (
@@ -69,6 +71,7 @@ export default function HistoryPage() {
           )}
 
           {error && <p className="text-sm text-red-300">{error}</p>}
+          {!list && !error && <Loading />}
           {list?.length === 0 && (
             <p className="mt-10 text-center text-white/45">
               Nessuna partita terminata, per ora.

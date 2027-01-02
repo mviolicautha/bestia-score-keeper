@@ -33,13 +33,13 @@ export function cropStyle([x0, y0, x1]: Crop): React.CSSProperties {
 }
 
 /** Un livello del personaggio come immagine a tutto riquadro (con la maschera, se c'è). */
-export function LayerImg({ layer, className = "", style }: { layer: Layer; className?: string; style?: React.CSSProperties }) {
+export function LayerImg({ layer, now = false, className = "", style }: { layer: Layer; now?: boolean; className?: string; style?: React.CSSProperties }) {
   return (
     <img
       src={layer.src}
       alt=""
       draggable={false}
-      decoding="async"
+      decoding={now ? "sync" : "async"}
       data-layer={layer.key}
       className={`absolute inset-0 h-full w-full select-none ${className}`}
       style={
@@ -66,12 +66,15 @@ export function Character({
   crop = CROPS.bust,
   className = "",
   label,
+  now,
 }: {
   config: CharacterConfig | null | undefined;
   crop?: Crop;
   className?: string;
   /** Testo per lettori di schermo; senza, l'immagine è decorativa. */
   label?: string;
+  /** Si disegna insieme alla pagina, non un attimo dopo: per il proprio personaggio, non per gli elenchi (rallenterebbe). */
+  now?: boolean;
 }) {
   const inner = cropStyle(crop);
   return (
@@ -83,7 +86,7 @@ export function Character({
     >
       <span style={inner}>
         {layersFor(config).map((l) => (
-          <LayerImg key={l.key} layer={l} />
+          <LayerImg key={l.key} layer={l} now={now} />
         ))}
       </span>
     </span>

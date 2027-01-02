@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { AuthRetryableFetchError, type SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { AccountService, usernameProblem, usernameToEmail, passwordProblem } from "./account";
 
@@ -44,6 +44,14 @@ function fake(opts: { email?: string | null; profile?: Record<string, unknown> |
   };
   return { svc: new AccountService(sb as unknown as SupabaseClient, async () => "u1"), calls, sb };
 }
+
+describe("senza rete", () => {
+  it("non scambia chi ha un account per un ospite", async () => {
+    const { svc, sb } = fake({ email: "anna@x" });
+    sb.auth.getUser = (async () => ({ data: { user: null }, error: new AuthRetryableFetchError("Failed to fetch", 0) })) as never;
+    await expect(svc.current()).rejects.toMatchObject({ code: "offline" });
+  });
+});
 
 describe("regole di username e password", () => {
   it("accetta username semplici e li porta in minuscolo nell'email finta", () => {

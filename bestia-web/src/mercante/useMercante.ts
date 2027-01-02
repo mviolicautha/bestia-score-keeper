@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { getCharacter } from "@/lib/avatar/store";
+import { useKept } from "@/lib/kept";
 import { newId } from "@/lib/repository";
 import {
   MercanteError, callsAhead, historyOf, lotCards, masterMoves, nextPrizeCards, replay, tradeProblem, undoPoint,
@@ -14,7 +15,7 @@ const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message :
 
 /** L'elenco delle partite. null: non ancora letto. */
 export function useMercanteGames() {
-  const [games, setGames] = useState<GameInfo[] | null>(null);
+  const [games, setGames] = useKept<GameInfo[] | null>("partite:mercante", null);
   const [online, setOnline] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
@@ -27,7 +28,7 @@ export function useMercanteGames() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, []);
+  }, [setGames]);
   useEffect(() => {
     let stop = () => {};
     let alive = true;

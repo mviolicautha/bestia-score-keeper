@@ -17,6 +17,8 @@ import {
   type TradeBoard,
   type TradeOffer,
 } from "@/lib/avatar/trades";
+import { useKept } from "@/lib/kept";
+import { Loading } from "@/components/Loading";
 import { Character, cropAround } from "./Character";
 import { MemberFace, messageOf } from "./groupUi";
 import { Button, Sheet } from "./Sheet";
@@ -27,7 +29,6 @@ import { ConfirmDialog, type ConfirmRequest, type ToastMessage } from "./ui";
  * e il pannello per pubblicarne uno nuovo.
  */
 
-type BoardState = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; board: TradeBoard };
 
 const label = (id: string) => getItem(id)?.label ?? id;
 
@@ -69,7 +70,8 @@ export function Trades({
   onPreselectUsed: () => void;
   onToast: (t: ToastMessage) => void;
 }) {
-  const [state, setState] = useState<BoardState>({ status: "loading" });
+  const [board, setBoard] = useKept<TradeBoard | null>("scambi", null);
+  const [error, setError] = useState<string | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ item: string | null } | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -79,13 +81,13 @@ export function Trades({
   const load = useCallback(async () => {
     try {
       const board = await getTrades()!.load();
-      setState({ status: "ready", board });
+      setBoard(board);
       // le novità vogliono dire pezzi arrivati nel frattempo: aggiorna anche l'album
       if (board.news.length) void refreshCollection();
     } catch (e) {
-      setState((s) => (s.status === "ready" ? s : { status: "error", message: messageOf(e) }));
+      setError(messageOf(e));
     }
-  }, []);
+  }, [setBoard]);
 
   useEffect(() => {
     let alive = true;
@@ -94,38 +96,37 @@ export function Trades({
       .then(
         (board) => {
           if (!alive) return;
-          setState({ status: "ready", board });
+          setBoard(board);
           if (board.news.length) void refreshCollection();
         },
-        (e) => alive && setState({ status: "error", message: messageOf(e) }),
+        (e) => alive && setError(messageOf(e)),
       );
     return () => {
       alive = false;
     };
-  }, []);
+  }, [setBoard]);
 
   // "Scambia" dalla scheda Doppioni
   useEffect(() => {
-    if (!preselect || state.status !== "ready") return;
+    if (!preselect || !board) return;
     const t = setTimeout(() => {
       setCreating({ item: preselect });
       onPreselectUsed();
     }, 0);
     return () => clearTimeout(t);
-  }, [preselect, state.status, onPreselectUsed]);
+  }, [preselect, board, onPreselectUsed]);
 
-  if (state.status === "loading") return <p className="text-white/45">Caricamento…</p>;
-  if (state.status === "error")
+  if (!board && !error) return <Loading />;
+  if (!board)
     return (
       <div>
-        <p className="text-sm text-red-300">{state.message}</p>
+        <p className="text-sm text-red-300">{error}</p>
         <button onClick={() => void load()} className="mt-4 rounded-2xl bg-night-700 px-4 py-2.5 font-semibold">
           Riprova
         </button>
       </div>
     );
 
-  const { board } = state;
   if (board.groups.length === 0)
     return (
       <div className="rounded-3xl bg-night-800/60 p-6 text-center ring-1 ring-white/5">

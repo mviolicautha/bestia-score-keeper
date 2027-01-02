@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { getCharacter } from "@/lib/avatar/store";
+import { useKept } from "@/lib/kept";
 import { apply, replay, sameEvent, sideOf, type BiliardoEvent, type BiliardoState } from "./engine";
 import { ConflictError, getStore, soon, type BiliardoStore, type GameInfo, type Snapshot } from "./store";
 
@@ -15,7 +16,7 @@ const messageOf = (e: unknown) => (e instanceof Error && e.message ? e.message :
 
 /** L'elenco delle partite. null: non ancora letto. */
 export function useBiliardoGames() {
-  const [games, setGames] = useState<GameInfo[] | null>(null);
+  const [games, setGames] = useKept<GameInfo[] | null>("partite:biliardo", null);
   const [online, setOnline] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(async () => {
@@ -27,7 +28,7 @@ export function useBiliardoGames() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, []);
+  }, [setGames]);
   useEffect(() => {
     let stop = () => {}, alive = true;
     void getStore().then((store) => {

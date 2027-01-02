@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useSyncExternalStore } from "react";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type SupabaseClient } from "@supabase/supabase-js";
+import { keep, recall } from "../kept";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "../supabase";
 import type { Duplicate, PackCard, PackKind, Rarity } from "./packs";
 
@@ -110,7 +111,8 @@ export class CollectionService {
   async load(): Promise<Collection> {
     await this.user();
     // gli ospiti anonimi non hanno album: inutile chiederlo al database
-    const { data: auth } = await this.sb.auth.getUser();
+    const { data: auth, error: unknown } = await this.sb.auth.getUser();
+    if (isAuthRetryableFetchError(unknown)) throw new CollectionError("Nessuna connessione.", "offline");
     if (!auth.user || auth.user.is_anonymous || !auth.user.email) throw new CollectionError(MESSAGES.account_required, "account_required");
     const { data, error } = await this.sb.rpc("my_collection");
     if (error) throw friendly(error);
@@ -221,13 +223,29 @@ export type CollectionState =
   | { status: "error"; message: string }
   | { status: "ready"; collection: Collection };
 
-let state: CollectionState = isSupabaseConfigured ? { status: "loading" } : { status: "off" };
+/** Come l'album resta sul telefono: si vede subito riaprendo l'app. Premi da festeggiare e regali no: quelli li dice solo il database. */
+type KeptAlbum = { status: "guest" } | { status: "ready"; collection: Omit<Collection, "owned" | "rewards" | "gifts"> & { owned: string[] } };
+
+function restore(): CollectionState {
+  if (!isSupabaseConfigured) return { status: "off" };
+  const kept = recall<KeptAlbum>("album");
+  if (!kept) return { status: "loading" };
+  return kept.status === "ready" ? { status: "ready", collection: { ...kept.collection, owned: new Set(kept.collection.owned), rewards: [] } } : kept;
+}
+
+let state: CollectionState = restore();
 let inflight: Promise<void> | null = null;
 let loadedOnce = false;
 const listeners = new Set<() => void>();
 
 function set(next: CollectionState) {
   state = next;
+  if (next.status === "guest") keep<KeptAlbum>("album", next);
+  else if (next.status === "ready") {
+    const { owned, rewards: _rewards, gifts: _gifts, ...rest } = next.collection;
+    void [_rewards, _gifts];
+    keep<KeptAlbum>("album", { status: "ready", collection: { ...rest, owned: [...owned] } });
+  }
   listeners.forEach((fn) => fn());
 }
 

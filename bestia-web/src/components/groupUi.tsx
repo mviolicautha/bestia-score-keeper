@@ -36,7 +36,7 @@ export function MemberFace({ name, character, size = "md" }: { name: string; cha
   return (
     <span className={`grid shrink-0 place-items-center overflow-hidden rounded-full bg-night-600 font-bold text-white/75 ring-1 ring-white/10 ${dim}`} aria-hidden>
       {hasLook(look) ? (
-        <Character config={look} crop={CROPS.head} className="h-full w-full" />
+        <Character config={look} crop={CROPS.head} now={size === "lg"} className="h-full w-full" />
       ) : (
         name.trim().charAt(0).toUpperCase() || "?"
       )}

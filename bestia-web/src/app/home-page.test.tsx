@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalStore as BiliardoLocal } from "@/biliardo/localStore";
 import { setStoreForTests as setBiliardo, type BiliardoStore } from "@/biliardo/store";
 import { CodeEntry } from "@/components/CodeEntry";
-import { forgetHome } from "@/home/partite";
 import { resetCollectionState, type CollectionState } from "@/lib/avatar/collection";
 import { setGroupsForTests, type GroupService } from "@/lib/groups";
 import { setHistoryForTests, type HistoryService } from "@/lib/history";
@@ -32,7 +31,6 @@ beforeEach(() => {
   window.localStorage.clear();
   route.pushed = [];
   who.account = null;
-  forgetHome();
   window.matchMedia ??= ((q: string) => ({ matches: false, media: q })) as unknown as typeof window.matchMedia;
 });
 afterEach(() => {

@@ -3,8 +3,10 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getGroups, type GroupDetail } from "@/lib/groups";
+import { useKept } from "@/lib/kept";
 import { useAccount } from "@/lib/useAccount";
 import { GroupStatsSwitch } from "@/components/GameSwitch";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
 
@@ -13,7 +15,7 @@ export function GroupStatsShell<T>({ current, load, children }: { current: "merc
   const { id } = useParams<{ id: string }>();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [data, setData] = useState<{ group: GroupDetail; value: T } | null>(null);
+  const [data, setData] = useKept<{ group: GroupDetail; value: T } | null>(`statistiche:${id}:${current}`, null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -30,7 +32,7 @@ export function GroupStatsShell<T>({ current, load, children }: { current: "merc
     return () => {
       alive = false;
     };
-  }, [registered, id, load]);
+  }, [registered, id, load, setData]);
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
@@ -41,10 +43,10 @@ export function GroupStatsShell<T>({ current, load, children }: { current: "merc
       <div className="mt-6">
         {account !== undefined && !registered ? (
           <AccountRequired next={`/compagnie/${id}/statistiche/${current}`} text="Le statistiche della compagnia si vedono con un account." />
-        ) : error ? (
+        ) : error && !data ? (
           <p className="text-sm text-red-300">{error}</p>
         ) : !data ? (
-          <p className="text-white/45">Rigioco le serate della compagnia…</p>
+          <Loading label="Rigioco le serate della compagnia…" />
         ) : (
           children(data.value, data.group)
         )}
