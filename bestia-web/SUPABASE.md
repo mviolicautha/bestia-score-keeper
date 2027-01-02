@@ -47,9 +47,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
 - `0010_obiettivi.sql`: obiettivi una tantum e 3 sfide a settimana, con premi in gettoni o bustine. Il master
   salva a fine partita anche le statistiche della serata di ognuno; quelle delle partite già giocate le completa il
   telefono del master la prima volta che apre "Obiettivi". Finché non lo esegui, la voce Obiettivi non compare.
-- `0011_calendario.sql`: calendario dell'avvento, una casella al giorno dal 1° al 24 dicembre (recuperabili per tutto
-  dicembre) con gettoni, pezzi mancanti, bustine d'oro e un leggendario il 24. Finché non lo esegui, il calendario
-  non compare nelle Bustine.
+- `0011_calendario.sql`: era per il calendario dell'avvento, tolto dall'app. **Va eseguito lo stesso**: gli script dopo
+  (doppioni, scambi, regali) usano una sua funzione, e senza la collezione non si apre.
 - `0012_festa.sql`: festa al tavolo, cioè gli obiettivi sbloccati in una serata, mostrati sulla TV a fine partita e
   in un popup sul telefono di chi li ha presi. Finché non lo esegui, a fine partita non compare niente in più.
 - `0013_vetrina.sql`: vetrina degli obiettivi di ogni membro della compagnia, con i più rari in alto e quanti nella

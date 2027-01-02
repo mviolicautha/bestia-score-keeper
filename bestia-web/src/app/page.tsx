@@ -232,9 +232,8 @@ function Done({ rows, groupName, history }: { rows: DoneRow[]; groupName: GroupN
 function Collected({ collection: c, character }: { collection: Collection; character: boolean }) {
   const alerts = collectionAlerts({ status: "ready", collection: c }), { owned: have, total } = progressOf(c.owned);
   const pack = PACKS[c.welcome ? "benvenuto" : !c.daily && c.packs?.oro ? "oro" : !c.daily && c.packs?.classica ? "classica" : "giornaliera"];
-  const toOpen = alerts.packs - (c.adventReady ?? 0);
+  const toOpen = alerts.packs;
   const news = [
-    c.adventReady ? { href: "/calendario", text: c.adventReady === 1 ? "Una casella del calendario" : `${c.adventReady} caselle del calendario` } : null,
     alerts.goals ? { href: "/obiettivi", text: alerts.goals === 1 ? "Un premio da riscuotere" : `${alerts.goals} premi da riscuotere` } : null,
     alerts.trades ? { href: "/armadietto?tab=scambi", text: alerts.trades === 1 ? "Una novità negli scambi" : `${alerts.trades} novità negli scambi` } : null,
     character ? null : { href: "/account", text: "Crea il tuo personaggio" },

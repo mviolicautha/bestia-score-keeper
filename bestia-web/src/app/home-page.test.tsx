@@ -87,7 +87,7 @@ describe("home", () => {
   it("con l'account mostra gettoni, bustine, premi e il saldo delle ultime serate", async () => {
     who.account = { userId: "u", username: "anna", displayName: "Anna", character: null };
     setHistoryForTests({ myHistory: async () => [{ gameId: "h", title: "Vigilia", endedAt: ago(48), groupId: null, groupName: null, isMaster: false, myName: "Anna", myBalanceCents: -360, playerCount: 5, winnerName: null, winnerBalanceCents: null }] } as unknown as HistoryService);
-    resetCollectionState({ status: "ready", collection: { coins: 340, welcome: false, daily: true, owned: new Set(), rewards: [], packs: { classica: 1, oro: 0 }, goalsReady: 2, tradesNews: 1, adventReady: 0 } } as unknown as CollectionState);
+    resetCollectionState({ status: "ready", collection: { coins: 340, welcome: false, daily: true, owned: new Set(), rewards: [], packs: { classica: 1, oro: 0 }, goalsReady: 2, tradesNews: 1 } } as unknown as CollectionState);
     render(<Home />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Anna");
     expect(screen.getByRole("link", { name: "340 gettoni: vai alle bustine" })).toHaveAttribute("href", "/bustine");

@@ -63,9 +63,9 @@ describe("barra in basso", () => {
     expect(collectionAlerts({ status: "loading" }).any).toBe(false);
     const ready = {
       status: "ready",
-      collection: { welcome: false, daily: true, packs: { classica: 1, oro: 0 }, rewards: [], goalsReady: 2, adventReady: 1, tradesNews: 1 },
+      collection: { welcome: false, daily: true, packs: { classica: 1, oro: 0 }, rewards: [], goalsReady: 2, tradesNews: 1 },
     } as unknown as Parameters<typeof collectionAlerts>[0];
-    expect(collectionAlerts(ready)).toEqual({ packs: 3, goals: 2, trades: 1, any: true });
+    expect(collectionAlerts(ready)).toEqual({ packs: 2, goals: 2, trades: 1, any: true });
   });
 });
 

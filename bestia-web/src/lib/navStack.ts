@@ -83,7 +83,6 @@ export function labelFor(path: string): string {
   if (path === "/bustine") return "Bustine";
   if (path === "/armadietto") return "Armadietto";
   if (path === "/obiettivi") return "Obiettivi";
-  if (path === "/calendario") return "Calendario";
   if (path === "/account") return "Profilo";
   if (path === "/statistiche" || path === "/mercante/statistiche" || path === "/biliardo/statistiche") return "Statistiche";
   if (path === "/mercante") return "Mercante";
@@ -108,7 +107,6 @@ const ARIA: Record<string, string> = {
   Bustine: "Torna alle bustine",
   Armadietto: "Torna all'armadietto",
   Obiettivi: "Torna agli obiettivi",
-  Calendario: "Torna al calendario",
   Profilo: "Torna al profilo",
   Partita: "Torna alla partita",
   Mercante: "Torna al Mercante in Fiera",

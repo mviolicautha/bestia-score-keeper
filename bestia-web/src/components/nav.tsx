@@ -63,16 +63,16 @@ export function tabOf(path: string | null): Tab | null {
   if (!path) return null;
   if (path === "/" || path === "/storico" || path === "/bestia" || path === "/mercante" || path === "/biliardo" || path === "/sparatutto") return "home";
   if (path === "/compagnie" || path.startsWith("/compagnie/")) return "compagnie";
-  if (["/bustine", "/armadietto", "/obiettivi", "/calendario"].includes(path)) return "collezione";
+  if (["/bustine", "/armadietto", "/obiettivi"].includes(path)) return "collezione";
   if (["/account", "/statistiche", "/mercante/statistiche", "/biliardo/statistiche"].includes(path)) return "profilo";
   return null;
 }
 
-/** Quante cose aspettano nella collezione: bustine gratis o vinte, premi, caselle, scambi. */
+/** Quante cose aspettano nella collezione: bustine gratis o vinte, premi, scambi. */
 export function collectionAlerts(s: CollectionState): { packs: number; goals: number; trades: number; any: boolean } {
   if (s.status !== "ready") return { packs: 0, goals: 0, trades: 0, any: false };
   const c = s.collection;
-  const packs = (c.welcome ? 1 : 0) + (c.daily ? 1 : 0) + (c.packs?.classica ?? 0) + (c.packs?.oro ?? 0) + (c.adventReady ?? 0);
+  const packs = (c.welcome ? 1 : 0) + (c.daily ? 1 : 0) + (c.packs?.classica ?? 0) + (c.packs?.oro ?? 0);
   const goals = c.goalsReady ?? 0;
   const trades = c.tradesNews ?? 0;
   return { packs, goals, trades, any: packs + goals + trades > 0 || (c.rewards?.length ?? 0) > 0 };
