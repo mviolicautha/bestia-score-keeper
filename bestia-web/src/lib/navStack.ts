@@ -73,7 +73,8 @@ export function previousOf(current: string, snap: string): string | null {
 
 /** Il nome di una pagina, per l'etichetta del tasto indietro. */
 export function labelFor(path: string): string {
-  if (path === "/") return "Partite";
+  if (path === "/") return "Home";
+  if (path === "/bestia") return "Bestia";
   if (path === "/storico") return "Storico";
   if (path === "/compagnie") return "Compagnie";
   if (/^\/compagnie\/[^/]+\/statistiche(\/|$)/.test(path)) return "Statistiche";
@@ -97,7 +98,8 @@ export function labelFor(path: string): string {
 }
 
 const ARIA: Record<string, string> = {
-  Partite: "Torna alle partite",
+  Home: "Torna alla home",
+  Bestia: "Torna alla Bestia",
   Storico: "Torna allo storico",
   Compagnie: "Torna alle compagnie",
   Compagnia: "Torna alla compagnia",
@@ -115,7 +117,7 @@ const ARIA: Record<string, string> = {
   Stanza: "Torna alla stanza",
 };
 
-/** Etichetta per chi usa lo screen reader ("Torna alle partite"). */
+/** Etichetta per chi usa lo screen reader ("Torna alla home"). */
 export const backAria = (label: string) => ARIA[label] ?? "Torna indietro";
 
 /** Solo per i test. */

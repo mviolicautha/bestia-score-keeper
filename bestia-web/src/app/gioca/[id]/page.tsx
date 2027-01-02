@@ -161,7 +161,7 @@ function PlayerView({
       {/* a schermo intero quello che resta sotto non si deve poter toccare, nemmeno con la tastiera o il lettore di schermo */}
       <div inert={full} className="contents">
         <header className="flex items-center gap-1">
-          <BackLink fallback="/" variant="icon" />
+          <BackLink fallback="/bestia" variant="icon" />
           <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white/70">{title}</h1>
         </header>
 

@@ -23,7 +23,9 @@ senza configurazione l'app salva tutto in locale.
 | `src/engine/` | **Motore di gioco puro** (TypeScript, nessuna dipendenza): regole, soldi in centesimi, statistiche, "chi paga chi". Coperto da test. Riutilizzabile anche in un'app nativa. |
 | `src/lib/repository.ts` | Salvataggio delle partite. Oggi in `localStorage`; domani una seconda implementazione con Supabase, stessa interfaccia. |
 | `src/lib/useGame.ts` | Hook React: carica la partita, valida ogni azione con il motore, gestisce annulla. |
-| `src/app/page.tsx` | Elenco partite e creazione. |
+| `src/app/page.tsx` | La home: partite in corso di tutti i giochi, le copertine da cui si sceglie il gioco, codice, TV, collezione, compagnie, ultime partite. |
+| `src/home/` | I giochi della home (`giochi.tsx`, copertine in `public/giochi`: inquadrature delle scene 3D) e le loro partite messe insieme (`partite.ts`). |
+| `src/app/bestia/` | Le partite di Bestia: elenco e creazione. |
 | `src/app/partita/[id]/` | Schermata del master: giocatori, passa, gioca mano (vincitori → bestie), società, messa, cronologia, fine partita. |
 | `src/app/tv/[id]/` | Vista da proiettare: classifica, andamento, piatto, ultime mani; a fine partita mostra chi paga chi. |
 | `src/app/mercante/` | L'altro gioco, il Mercante in Fiera: partite, banco di chi conduce (`[id]`), telefono del giocatore (`g/[code]`), TV (`tv/[code]`), `statistiche`. |

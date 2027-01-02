@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import Home from "@/app/page";
+import BestiaHome from "@/app/bestia/page";
 import { setOnlineForTests, type OnlineService } from "@/lib/online";
 import { route } from "@/test/setup-next";
 import GroupPage from "./page";
@@ -50,8 +50,8 @@ it("nella compagnia 'Guarda' c'è solo accanto alla partita in cui non gioco", a
   expect(screen.getByRole("link", { name: /Conduco io/ })).toHaveAttribute("href", "/partita/Conduco io");
 });
 
-it("nella home la partita in diretta della compagnia si apre per guardarla", async () => {
-  render(<Home />);
+it("tra le partite di Bestia quella in diretta della compagnia si apre per guardarla", async () => {
+  render(<BestiaHome />);
   const card = await screen.findByRole("link", { name: /In diretta · Amici/ });
   expect(card).toHaveAttribute("href", "/guarda/KX7P2");
   expect(card).toHaveTextContent("Guarda");

@@ -38,7 +38,7 @@ export default function HistoryPage() {
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <BackLink fallback="/" />
+      <BackLink fallback="/bestia" />
       <h1 className="mb-6 text-3xl font-black">Le mie partite</h1>
 
       {!history ? (

@@ -42,7 +42,7 @@ export default function WatchPage() {
         <div>
           <p className="text-lg font-bold text-white">Nessuna partita con il codice {normalizeCode(code)}</p>
           <p className="mt-2">Controlla il codice con il master e la connessione.</p>
-          <Link href="/" className="mt-5 inline-block rounded-2xl bg-gold-400 px-5 py-3 font-bold text-night-950">
+          <Link href="/bestia" className="mt-5 inline-block rounded-2xl bg-gold-400 px-5 py-3 font-bold text-night-950">
             Torna alle partite
           </Link>
         </div>
@@ -97,7 +97,7 @@ function Watch({ online }: { online: OnlineGame }) {
         {/* a schermo intero quello che resta sotto non si deve poter toccare */}
         <div inert={full} className="contents">
           <header className="flex items-center gap-1">
-            <BackLink fallback="/" variant="icon" />
+            <BackLink fallback="/bestia" variant="icon" />
             <div className="min-w-0 flex-1">
               <h1 className="truncate font-bold">{title}</h1>
               <p className="truncate text-xs text-white/55">

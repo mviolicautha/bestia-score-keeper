@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setOnlineForTests } from "@/lib/online";
+import { setStoreForTests, type MercanteStore } from "@/mercante/store";
 import { route } from "@/test/setup-next";
 import { fakeOnline } from "@/test/fakeOnline";
 import ShortTvPage from "./page";
@@ -18,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setOnlineForTests(null);
+  setStoreForTests(null);
 });
 
 describe("link corto della vista TV (/t/[code])", () => {
@@ -28,6 +30,14 @@ describe("link corto della vista TV (/t/[code])", () => {
     render(<ShortTvPage />);
     await waitFor(() => expect(route.pushed).toEqual([`/tv/${GAME.id}`]));
     expect(online.calls.findGameByCode).toHaveBeenCalledWith("KX7P2");
+  });
+
+  it("apre anche quella del Mercante e del biliardo", async () => {
+    setOnlineForTests(fakeOnline({ ...GAME }, "u-tv").service);
+    setStoreForTests({ open: async () => "m1" } as unknown as MercanteStore);
+    route.code = "mm7p2";
+    render(<ShortTvPage />);
+    await waitFor(() => expect(route.pushed).toEqual(["/mercante/tv/MM7P2"]));
   });
 
   it("con un codice sbagliato lo dice e propone di scriverne un altro", async () => {

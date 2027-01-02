@@ -144,7 +144,7 @@ export default function GamePage() {
       <Centered>
         <div>
           <p>{game.error ?? "Partita non trovata."}</p>
-          <Link href="/" className="mt-4 inline-block rounded-2xl bg-gold-400 px-5 py-3 font-bold text-night-950">
+          <Link href="/bestia" className="mt-4 inline-block rounded-2xl bg-gold-400 px-5 py-3 font-bold text-night-950">
             Torna alle partite
           </Link>
         </div>
@@ -302,7 +302,7 @@ export default function GamePage() {
     <div className="mx-auto flex min-h-dvh max-w-2xl flex-col">
       {/* Barra in alto */}
       <header className="flex items-center gap-1 px-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <BackLink fallback="/" variant="icon" />
+        <BackLink fallback="/bestia" variant="icon" />
         <h1 className="min-w-0 flex-1 truncate text-sm font-semibold text-white/70">{game.meta?.title ?? "Partita"}</h1>
         <IconButton label="Annulla ultima azione" disabled={!game.canUndo || phase.step !== "idle"} onClick={undo}>
           <Undo2 size={21} className="text-amber-300" />

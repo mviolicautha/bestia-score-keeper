@@ -38,18 +38,19 @@ describe("tasto indietro", () => {
 
 describe("barra in basso", () => {
   it("si mostra solo sulle pagine principali, con la scheda giusta accesa", () => {
-    expect(tabOf("/")).toBe("partite");
-    expect(tabOf("/storico")).toBe("partite");
+    expect(tabOf("/")).toBe("home");
+    expect(tabOf("/bestia")).toBe("home");
+    expect(tabOf("/storico")).toBe("home");
     expect(tabOf("/compagnie/abc/vetrina/m1")).toBe("compagnie");
     expect(tabOf("/obiettivi")).toBe("collezione");
     expect(tabOf("/statistiche")).toBe("profilo");
-    expect(tabOf("/mercante")).toBe("partite");
+    expect(tabOf("/mercante")).toBe("home");
     expect(tabOf("/mercante/statistiche")).toBe("profilo");
     expect(tabOf("/mercante/g/KX7P2")).toBeNull();
-    expect(tabOf("/biliardo")).toBe("partite");
+    expect(tabOf("/biliardo")).toBe("home");
     expect(tabOf("/biliardo/statistiche")).toBe("profilo");
     expect(tabOf("/biliardo/g/KX7P2")).toBeNull();
-    expect(tabOf("/sparatutto")).toBe("partite");
+    expect(tabOf("/sparatutto")).toBe("home");
     expect(tabOf("/sparatutto/gioca")).toBeNull();
     expect(tabOf("/partita/abc")).toBeNull();
     expect(tabOf("/gioca/abc")).toBeNull();

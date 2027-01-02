@@ -16,9 +16,9 @@ vi.mock("next/navigation", async () => {
 vi.mock("next/link", async () => ({ default: (await import("@/test/setup-next")).LinkMock }));
 
 const world = vi.hoisted(() => ({ username: "anna", keeper: false, published: false, publish: 0, watchers: new Set<() => void>() }));
-vi.mock("@/lib/useAccount", () => {
+vi.mock("@/lib/useAccount", async (original) => {
   const accounts = {};
-  return { restartApp: () => {}, useAccount: () => ({ account: { username: world.username, userId: "u", character: null }, reload: async () => {}, accounts }) };
+  return { ...(await original<object>()), restartApp: () => {}, useAccount: () => ({ account: { username: world.username, userId: "u", character: null }, reload: async () => {}, accounts }) };
 });
 vi.mock("@/lib/releases", () => ({
   getReleases: () => ({

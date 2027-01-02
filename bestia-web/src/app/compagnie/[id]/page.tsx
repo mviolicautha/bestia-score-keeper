@@ -122,7 +122,7 @@ export default function GroupPage() {
 
       <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-white/40">Nuova partita</p>
       <div className="grid grid-cols-2 gap-2">
-        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Bestia" onClick={() => router.push(`/?compagnia=${g.id}`)}>
+        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Bestia" onClick={() => router.push(`/bestia?compagnia=${g.id}`)}>
           <Spade size={20} /> Bestia
         </Button>
         <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Mercante in Fiera" onClick={() => router.push(`/mercante?compagnia=${g.id}`)}>

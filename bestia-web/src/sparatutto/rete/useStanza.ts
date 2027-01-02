@@ -78,3 +78,9 @@ export function useStanza(code: string, who: { name: string; character: Characte
   }, []);
   return { session: now, view: useSyncExternalStore(now?.subscribe ?? never, now?.view ?? nothing, nothing) };
 }
+
+/** L'ultima stanza di questo telefono, se la sua partita si può ancora riprendere. */
+export function lastRoom(): { code: string; at: number } | null {
+  const k = read(local, KEPT), at = Number(k?.at);
+  return typeof k?.code === "string" && Date.now() - at < GAME_MS ? { code: k.code, at } : null;
+}

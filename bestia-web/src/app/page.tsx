@@ -1,36 +1,34 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- copertine WebP già della misura giusta */
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ChevronRight, Crown, Eye, Plus, Share, Trash2, X } from "lucide-react";
-import { useAccount } from "@/lib/useAccount";
-import { getGroups, type GroupSummary } from "@/lib/groups";
-import { formatCents, replay, type GameState } from "@/engine";
-import { getRepository, type GameMeta } from "@/lib/repository";
-import { Button, Sheet } from "@/components/Sheet";
-import { ConfirmDialog, type ConfirmRequest } from "@/components/ui";
-import { isSupabaseConfigured } from "@/lib/supabase";
-import { getOnline, type GameToWatch, type PlayingGame } from "@/lib/online";
-import { useGamesToWatch } from "@/lib/useGamesToWatch";
-import { getHistory, type HistoryEntry } from "@/lib/history";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Bot, ChevronRight, Share, Tv, UserRoundPlus, Users, X } from "lucide-react";
+import { formatCents } from "@/engine/money";
 import { CodeEntry } from "@/components/CodeEntry";
+import { CoinBalance } from "@/components/CoinBalance";
 import { Disclaimer } from "@/components/Disclaimer";
-import { GameSwitch } from "@/components/GameSwitch";
 import { FestiveLights, Snowfall } from "@/components/Festive";
-import { useFestive } from "@/lib/season";
-import { leaderOf } from "@/lib/gameView";
+import { MemberFace } from "@/components/groupUi";
+import { PackArt } from "@/components/PackOpening";
+import { collectionAlerts } from "@/components/nav";
 import { WrappedCard } from "@/components/wrapped/WrappedCard";
-import { inWrappedSeason } from "@/lib/wrapped";
+import { coverOf, GAMES, type GameId } from "@/home/giochi";
+import { useHomeGames, type DoneRow, type LiveRow } from "@/home/partite";
+import { hasLook } from "@/lib/avatar/catalog";
+import { useCollection, type Collection } from "@/lib/avatar/collection";
+import { formatWait, msToNextDaily, PACKS, progressOf } from "@/lib/avatar/packs";
+import { getGroups, type GroupSummary } from "@/lib/groups";
+import { useFestive } from "@/lib/season";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { useWrappedOnHome } from "@/lib/useWrapped";
 
-const BET_STEP = 30;
+/** Quante righe si vedono prima di "Mostra le altre". */
+const LIVE_SHOWN = 2;
+const DONE_SHOWN = 4;
+
 const INSTALL_HINT_KEY = "bestia:install-hint-dismissed";
-
-interface GameCard extends GameMeta {
-  state: GameState | null;
-}
-
 /** Su iPhone/iPad Safari non mostra un pulsante "Installa": suggeriamo come fare. */
 function shouldShowInstallHint(): boolean {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -43,418 +41,192 @@ function shouldShowInstallHint(): boolean {
   return ios && !standalone;
 }
 const noSubscribe = () => () => {};
-
-async function loadCards(): Promise<GameCard[]> {
-  const repo = getRepository();
-  const games = await repo.listGames();
-  return Promise.all(
-    games.map(async (g) => {
-      try {
-        const events = await repo.loadEvents(g.id);
-        return { ...g, state: replay(events.map((e) => e.event)).state };
-      } catch {
-        return { ...g, state: null };
-      }
-    }),
-  );
+function greeting(): string {
+  const hour = new Date().getHours();
+  return hour >= 5 && hour < 13 ? "Buongiorno" : hour >= 13 && hour < 18 ? "Buon pomeriggio" : "Buonasera";
 }
 
-interface PlayingCard extends PlayingGame {
-  state: GameState | null;
-}
-
-/** Le partite di altri master in cui sono seduto, con lo stato rigiocato dagli eventi. */
-async function loadPlaying(): Promise<PlayingCard[]> {
-  const online = getOnline();
-  if (!online) return [];
-  const list = await online.playingGames();
-  const repo = getRepository();
-  return Promise.all(
-    list.map(async (g) => {
-      try {
-        const events = await repo.loadEvents(g.id);
-        return { ...g, state: replay(events.map((e) => e.event)).state };
-      } catch {
-        return { ...g, state: null };
-      }
-    }),
-  );
-}
-
+/** La home: cosa c'è in corso, i giochi tra cui scegliere, e tutto il resto dell'app a un tocco. */
 export default function Home() {
-  const router = useRouter();
-  const [games, setGames] = useState<GameCard[] | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [title, setTitle] = useState("");
-  const [bet, setBet] = useState(BET_STEP);
-  const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
-  const [installDismissed, setInstallDismissed] = useState(false);
-  const installHint = useSyncExternalStore(noSubscribe, shouldShowInstallHint, () => false);
-  // compagnie in cui si può creare la partita (solo con un account)
   const { account } = useAccount();
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
-  const [groupId, setGroupId] = useState<string>("");
-  const registered = !!account?.username;
-  const [playing, setPlaying] = useState<PlayingCard[]>([]);
-  // le compagnie sono solo di chi ha un account
-  const watchable = useGamesToWatch(registered);
-  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
-  useEffect(() => {
-    let alive = true;
-    loadPlaying().then(
-      (list) => alive && setPlaying(list),
-      () => {
-        /* senza rete restano solo le partite che conduci */
-      },
-    );
-    return () => {
-      alive = false;
-    };
-  }, []);
-  useEffect(() => {
-    const service = getHistory();
-    if (!service || !registered) return;
-    let alive = true;
-    service.myHistory().then(
-      (list) => alive && setHistory(list),
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, [registered]);
-  useEffect(() => {
-    const service = getGroups();
-    if (!service || !registered) return;
-    let alive = true;
-    service.listMine().then(
-      (list) => {
-        if (!alive) return;
-        setGroups(list);
-        // /?compagnia=<id>: arrivo da "Nuova partita" nella pagina di una compagnia
-        const wanted = new URLSearchParams(window.location.search).get("compagnia");
-        if (wanted && list.some((g) => g.id === wanted)) {
-          setGroupId(wanted);
-          setCreating(true);
-        }
-        // tolto dall'indirizzo: tornando indietro dalla partita creata non si riapre il modulo
-        if (wanted) router.replace("/", { scroll: false });
-      },
-      () => {},
-    );
-    return () => {
-      alive = false;
-    };
-  }, [registered, router]);
-  const wrappedOut = useWrappedOnHome();
-  // solo le compagnie con cui in questa stagione ho giocato (o condotto) almeno una serata
-  const wrappedGroups = wrappedOut ? groups.filter((g) => history?.some((h) => h.groupId === g.id && inWrappedSeason(h.endedAt))) : [];
-  const showInstall = installHint && !installDismissed;
+  const registered = account === undefined ? undefined : !!account?.username;
+  const games = useHomeGames(registered);
+  const groups = useMyGroups(!!registered);
+  const collection = useCollection();
   const festive = useFestive().active;
-
-  const refresh = useCallback(() => loadCards().then(setGames), []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  const defaultTitle = `Bestia del ${new Date().toLocaleDateString("it-IT")}`;
-
-  async function create() {
-    const id = await getRepository().createGame(title.trim() || defaultTitle, bet, groupId || null);
-    router.push(`/partita/${id}`);
-  }
-
-  function dismissInstall() {
-    setInstallDismissed(true);
-    try {
-      localStorage.setItem(INSTALL_HINT_KEY, "1");
-    } catch {
-      /* storage non disponibile */
-    }
-  }
-
-  const inProgress = games?.filter((g) => g.status !== "ended") ?? [];
-  const ended = endedRows(games?.filter((g) => g.status === "ended") ?? [], history);
-  const live = inProgress.length + playing.length;
+  const wrappedOut = useWrappedOnHome();
+  const hello = useSyncExternalStore(noSubscribe, greeting, () => "Ciao");
+  const name = tableNameOf(account), ready = collection.status === "ready" ? collection.collection : null;
+  // solo le compagnie con cui in questa stagione ho giocato (o condotto) almeno una serata
+  const wrapped = wrappedOut ? (groups ?? []).filter((g) => games.seasonGroups.includes(g.id)) : [];
+  const groupName = (r: { group?: string | null; groupId?: string | null }) => r.group ?? groups?.find((g) => g.id === r.groupId)?.name;
+  const { live, done } = games;
 
   return (
-    <main className="relative z-10 mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.5rem,env(safe-area-inset-top))]">
+    <main className="relative z-10 mx-auto min-h-dvh max-w-lg px-4 pb-10 pt-[max(1.25rem,env(safe-area-inset-top))] md:max-w-4xl">
       {festive && <Snowfall />}
       {festive && <FestiveLights />}
-      <GameSwitch current="bestia" page="partite" className="mb-5" />
-      <header className="mb-6 flex items-center gap-3">
+      <header className="mb-5 flex items-center gap-3">
+        {name ? (
+          <Link href="/account" aria-label="Il tuo profilo" className="rounded-full transition hover:brightness-110">
+            <MemberFace name={name} character={account?.character ?? null} size="lg" />
+          </Link>
+        ) : (
+          <img src="/icons/icon-192.png" alt="" width={56} height={56} className="size-14 rounded-2xl" />
+        )}
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">{festive ? "❄ Bestia · Buone feste" : "♠ Bestia"}</p>
-          <h1 className="truncate text-2xl font-black leading-tight">Partite</h1>
+          <p className="text-sm text-white/60">{festive ? "❄ Buone feste" : hello}</p>
+          <h1 className="truncate text-2xl font-black leading-tight">{name ?? "Bestia"}</h1>
         </div>
-      </header>
-
-      {showInstall && (
-        <div className="mb-5 flex items-start gap-3 rounded-2xl bg-blue-500/10 p-4 text-sm ring-1 ring-blue-400/30">
-          <Share size={20} className="mt-0.5 shrink-0 text-blue-300" />
-          <p className="flex-1 text-white/80">
-            Per usarla come un&apos;app: tocca <strong>Condividi</strong> in Safari e poi{" "}
-            <strong>Aggiungi alla schermata Home</strong>.
-          </p>
-          <button onClick={dismissInstall} className="rounded-full p-1 text-white/50 hover:bg-white/10" aria-label="Nascondi suggerimento">
-            <X size={18} />
-          </button>
-        </div>
-      )}
-
-      {wrappedGroups.map((g) => (
-        <WrappedCard key={g.id} groupId={g.id} name={groups.length > 1 ? g.name : undefined} className="mb-5" />
-      ))}
-
-      {/* La partita in corso è il motivo per cui si apre l'app: sta in cima, in grande. */}
-      {live + watchable.length > 0 && (
-        <section aria-label="In corso" className="mb-3 space-y-3">
-          {playing.map((g) => (
-            <PlayingGameCard key={g.id} game={g} />
-          ))}
-          {inProgress.map((g) => (
-            <LiveCard key={g.id} game={g} onDelete={askDelete} />
-          ))}
-          {watchable.map((g) => (
-            <WatchCard key={g.id} game={g} />
-          ))}
-        </section>
-      )}
-
-      {/* Un solo bottone dorato per schermata: se c'è già una partita in corso, "Nuova" fa un passo indietro. */}
-      {live > 0 ? (
-        <button
-          onClick={() => setCreating(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/25 py-3.5 font-bold text-white/85 transition hover:border-gold-400/60 hover:text-white active:scale-[0.98]"
-        >
-          <Plus size={20} /> Nuova partita
-        </button>
-      ) : (
-        <Button className="flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={() => setCreating(true)}>
-          <Plus size={22} /> Nuova partita
-        </Button>
-      )}
-
-      {isSupabaseConfigured && <CodeEntry className="mt-3" />}
-
-      {games?.length === 0 && playing.length === 0 && watchable.length === 0 && (
-        <p className="mt-10 text-center text-white/45">
-          Nessuna partita ancora.
-          <br />
-          Creane una e aggiungi i giocatori.
-        </p>
-      )}
-
-      {ended.length > 0 && <EndedList rows={ended} withHistory={!!history} onDelete={askDelete} />}
-
-      <p className="mt-10 text-center text-xs text-white/35">
-        {isSupabaseConfigured
-          ? "Qui trovi le partite che conduci e quelle in cui sei seduto; quelle in diretta delle tue compagnie le puoi guardare. Per le altre, inquadra il QR o inserisci il codice."
-          : "Le partite sono salvate su questo dispositivo. Account, inviti e storico condiviso arriveranno con il backend."}
-      </p>
-      <Disclaimer className="mt-6" />
-
-      <Sheet open={creating} onClose={() => setCreating(false)} title="Nuova partita">
-        <label className="block text-sm text-white/60" htmlFor="title">
-          Nome della serata
-        </label>
-        <input
-          id="title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={defaultTitle}
-          className="mt-1 w-full rounded-xl bg-night-900 px-4 py-3 outline-none ring-1 ring-white/10 focus:ring-gold-400"
-        />
-        {groups.length > 0 && (
-          <>
-            <label className="mt-5 block text-sm text-white/60" htmlFor="group">
-              Compagnia
-            </label>
-            <select
-              id="group"
-              value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
-              className="mt-1 w-full rounded-xl bg-night-900 px-4 py-3 outline-none ring-1 ring-white/10 focus:ring-gold-400"
-            >
-              <option value="">Nessuna: partita al volo</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-white/40">
-              {groupId ? "La vedranno tutti i membri: i giocatori si scelgono tra loro." : "La vedi solo tu e chi ha il codice."}
-            </p>
-          </>
-        )}
-        <p className="mt-5 text-sm text-white/60">Messa del mazziere</p>
-        <div className="mt-1 flex items-center justify-between rounded-xl bg-night-900 p-2 ring-1 ring-white/10">
-          <Button variant="secondary" className="w-14" disabled={bet <= BET_STEP} onClick={() => setBet(bet - BET_STEP)} aria-label="Diminuisci messa">
-            −
-          </Button>
-          <span className="tabular text-3xl font-black text-gold-400">{formatCents(bet)}</span>
-          <Button variant="secondary" className="w-14" onClick={() => setBet(bet + BET_STEP)} aria-label="Aumenta messa">
-            +
-          </Button>
-        </div>
-        <p className="mt-2 text-xs text-white/40">A multipli di 0,30 € così il piatto si divide sempre in tre.</p>
-        <Button className="mt-6 w-full" onClick={create}>
-          Crea e aggiungi giocatori
-        </Button>
-      </Sheet>
-
-      <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
-    </main>
-  );
-
-  function askDelete(g: { id: string; title: string }) {
-    setConfirm({
-      title: "Eliminare la partita?",
-      message: `"${g.title}" verrà eliminata da questo dispositivo. Non si può annullare.`,
-      confirmLabel: "Elimina",
-      danger: true,
-      onConfirm: async () => {
-        await getRepository().deleteGame(g.id);
-        refresh();
-      },
-    });
-  }
-}
-
-/** Partita in corso: card grande con piatto in evidenza e "Riprendi". */
-function LiveCard({ game: g, onDelete }: { game: GameCard; onDelete: (g: GameCard) => void }) {
-  const s = g.state;
-  const leader = leaderOf(s);
-  return (
-    <div className="relative rounded-3xl bg-night-800 ring-1 ring-gold-400/30">
-      <Link href={`/partita/${g.id}`} className="block p-4 pr-12">
-        <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-gain">
-          <span className="h-2 w-2 rounded-full bg-gain" aria-hidden />
-          In corso · conduci tu
-        </span>
-        <span className="mt-2 block truncate text-lg font-bold">{g.title}</span>
-        <span className="block truncate text-xs text-white/50">
-          {s ? `${s.players.length} giocatori · ${s.handsPlayed} mani` : "Dati non leggibili"}
-          {leader && leader.balanceCents > 0 && ` · in testa ${leader.name}`}
-        </span>
-        {s && (
-          <span className="mt-3 -mr-8 flex items-end justify-between gap-3">
-            <span>
-              <span className="block text-xs text-white/50">
-                Piatto{s.split && ` · mano ${s.split.current + 1} di ${s.split.hands.length}`}
-              </span>
-              <span className="tabular block text-3xl font-black leading-none text-gold-400">{formatCents(s.potCents)}</span>
-            </span>
-            <span className="rounded-xl bg-gold-400 px-4 py-2.5 font-bold text-night-950">Riprendi</span>
-          </span>
-        )}
-      </Link>
-      <button
-        onClick={() => onDelete(g)}
-        className="absolute right-2 top-2 rounded-full p-2 text-white/30 hover:bg-white/10 hover:text-red-400"
-        aria-label={`Elimina ${g.title}`}
-      >
-        <Trash2 size={18} />
-      </button>
-    </div>
-  );
-}
-
-/** Una partita terminata nell'elenco: condotta da me (dal repository) o giocata (dallo storico). */
-interface EndedRow {
-  id: string;
-  title: string;
-  date: string;
-  meta: string;
-  href: string;
-  master: boolean;
-  /** A destra: il mio saldo se ho giocato, altrimenti chi ha vinto. */
-  name: string | null;
-  balanceCents: number | null;
-}
-
-const LIST_LIMIT = 5;
-
-function endedRows(mine: GameCard[], history: HistoryEntry[] | null): EndedRow[] {
-  const rows: EndedRow[] = mine.map((g) => {
-    const s = g.state;
-    const leader = leaderOf(s);
-    return {
-      id: g.id,
-      title: g.title,
-      date: g.updatedAt,
-      meta: s ? `${s.players.length} giocatori · ${s.handsPlayed} mani` : "Dati non leggibili",
-      href: `/partita/${g.id}`,
-      master: true,
-      name: leader && leader.balanceCents > 0 ? leader.name : null,
-      balanceCents: leader && leader.balanceCents > 0 ? leader.balanceCents : null,
-    };
-  });
-  const known = new Set(rows.map((r) => r.id));
-  for (const h of history ?? []) {
-    if (h.isMaster || known.has(h.gameId)) continue;
-    rows.push({
-      id: h.gameId,
-      title: h.title,
-      date: h.endedAt,
-      meta: `${h.groupName ? `${h.groupName} · ` : ""}${h.playerCount} giocatori`,
-      href: `/gioca/${h.gameId}`,
-      master: false,
-      name: h.myBalanceCents !== null ? "tu" : null,
-      balanceCents: h.myBalanceCents,
-    });
-  }
-  return rows.sort((a, b) => b.date.localeCompare(a.date));
-}
-
-/** Partite terminate: righe compatte; con l'account le ultime, e il resto nello storico. */
-function EndedList({ rows, withHistory, onDelete }: { rows: EndedRow[]; withHistory: boolean; onDelete: (g: { id: string; title: string }) => void }) {
-  const shown = withHistory ? rows.slice(0, LIST_LIMIT) : rows;
-  return (
-    <section className="mt-8">
-      <div className="mb-1 flex items-baseline justify-between gap-3">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-white/40">Terminate</h2>
-        {withHistory && (
-          <Link href="/storico" className="flex items-center gap-0.5 text-sm font-semibold text-gold-400 hover:underline">
-            Tutte e il tuo saldo <ChevronRight size={16} />
+        {ready && (
+          <Link href="/bustine" aria-label={`${ready.coins} gettoni: vai alle bustine`} className="shrink-0 rounded-full transition hover:brightness-110">
+            <CoinBalance coins={ready.coins} />
           </Link>
         )}
+      </header>
+
+      <InstallHint />
+      {wrapped.map((g) => (
+        <WrappedCard key={g.id} groupId={g.id} name={(groups?.length ?? 0) > 1 ? g.name : undefined} className="mb-5" />
+      ))}
+
+      {live.length > 0 && <Live rows={live} groupName={groupName} />}
+
+      <section aria-labelledby="giochi">
+        <h2 id="giochi" className="mb-3 text-xl font-black">A cosa si gioca?</h2>
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {GAMES.map((g) => (
+            <li key={g.id}>
+              <Cover game={g} live={live.filter((r) => r.game === g.id && r.action !== "Guarda").length} />
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {isSupabaseConfigured && (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <CodeEntry label="Ho un codice" />
+          <Link href="/tv" className="flex items-center justify-center gap-2 rounded-2xl bg-night-800 py-3.5 font-bold text-white/85 ring-1 ring-white/10 transition hover:text-white hover:ring-gold-400/50 active:scale-[0.98]">
+            <Tv size={19} /> Sulla TV
+          </Link>
+        </div>
+      )}
+
+      <div className="mt-8 grid grid-cols-1 gap-8 md:grid-cols-2">
+        {registered === false && isSupabaseConfigured && <SignUp />}
+        {ready && <Collected collection={ready} character={hasLook(account?.character)} />}
+        {registered && groups && <Groups groups={groups} />}
+        <section aria-labelledby="soli">
+          <Title id="soli">Da soli, contro il computer</Title>
+          <ul className="grid grid-cols-3 gap-2">
+            {GAMES.flatMap((g) => g.solo ? [(
+              <li key={g.id}>
+                <Link href={g.solo.href} className="flex flex-col items-center gap-1.5 rounded-2xl bg-night-800 px-1 py-3 text-sm font-bold text-white/85 ring-1 ring-white/5 transition hover:bg-night-700">
+                  <span className="relative text-gold-400 [&>svg]:size-6">
+                    {g.icon}
+                    <Bot size={13} aria-hidden className="absolute -bottom-1.5 -right-3 text-white/50 [&&]:size-3.5" />
+                  </span>
+                  {g.solo.label}
+                </Link>
+              </li>
+            )] : [])}
+          </ul>
+        </section>
+        {done.length > 0 && <Done rows={done} groupName={groupName} history={!!registered} />}
       </div>
-      <ul className="divide-y divide-white/5">
-        {shown.map((g) => (
-          <li key={g.id} className="flex items-center">
-            <Link href={g.href} className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-1">
+
+      {!isSupabaseConfigured && <p className="mt-10 text-center text-xs text-white/35">Le partite sono salvate solo su questo dispositivo.</p>}
+      <Disclaimer className="mt-8" />
+    </main>
+  );
+}
+
+const Title = ({ id, children, more }: { id: string; children: React.ReactNode; more?: { href: string; label: string } }) => (
+  <div className="mb-2 flex items-baseline justify-between gap-3">
+    <h2 id={id} className="text-lg font-black">{children}</h2>
+    {more && (
+      <Link href={more.href} className="flex shrink-0 items-center gap-0.5 text-sm font-semibold text-gold-400 hover:underline">
+        {more.label} <ChevronRight size={16} aria-hidden />
+      </Link>
+    )}
+  </div>
+);
+
+/** La copertina di un gioco: si tocca e si va alle sue partite. */
+function Cover({ game: g, live }: { game: (typeof GAMES)[number]; live: number }) {
+  return (
+    <Link href={g.href} className="group relative block aspect-[4/5] overflow-hidden rounded-3xl bg-night-800 shadow-lg ring-1 ring-white/10 transition hover:ring-gold-400/70 active:scale-[0.98]">
+      <img src={coverOf(g.id)} alt="" width={512} height={640} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105 motion-reduce:transition-none" />
+      <span aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-night-950 from-15% via-night-950/75 to-transparent" />
+      {live > 0 && (
+        <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full bg-night-950/85 px-2.5 py-1 text-xs font-bold text-gain">
+          <span aria-hidden className="h-2 w-2 rounded-full bg-gain" /> {live} in corso
+        </span>
+      )}
+      <span className="absolute inset-x-0 bottom-0 p-3">
+        <span className="block text-lg font-black leading-tight tracking-tight">{g.name}</span>
+        <span className="mt-0.5 block text-[13px] leading-snug text-white/75">{g.about}</span>
+      </span>
+    </Link>
+  );
+}
+
+const Thumb = ({ game, className }: { game: GameId; className: string }) => <img src={coverOf(game)} alt="" className={`shrink-0 rounded-xl object-cover ${className}`} />;
+const nameOf = (id: GameId) => GAMES.find((g) => g.id === id)!.name;
+type GroupName = (r: { group?: string | null; groupId?: string | null }) => string | undefined;
+
+/** Le partite in corso di tutti i giochi: spesso sono il motivo per cui si apre l'app, quindi stanno in cima. */
+function Live({ rows, groupName }: { rows: LiveRow[]; groupName: GroupName }) {
+  const [all, setAll] = useState(false);
+  const hidden = all ? 0 : rows.length - LIVE_SHOWN;
+  return (
+    <section aria-labelledby="in-corso" className="mb-6">
+      <h2 id="in-corso" className="mb-2 flex items-center gap-2 text-lg font-black">
+        <span aria-hidden className="h-2.5 w-2.5 rounded-full bg-gain" /> In corso
+      </h2>
+      <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+        {(all ? rows : rows.slice(0, LIVE_SHOWN)).map((r) => (
+          <li key={r.key}>
+            <Link href={r.href} className={`flex items-center gap-3 rounded-2xl bg-night-800 p-2 pr-3 ring-1 transition hover:bg-night-700 ${r.action === "Guarda" ? "ring-white/10" : "ring-gold-400/40"}`}>
+              <Thumb game={r.game} className="h-14 w-14" />
               <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 font-semibold">
-                  <span className="truncate">{g.title}</span>
-                  {g.master && withHistory && <Crown size={13} className="shrink-0 text-gold-400" aria-label="condotta da te" />}
-                </span>
-                <span className="block truncate text-xs text-white/45">
-                  {new Date(g.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" })} · {g.meta}
+                <span className="block truncate font-bold">{r.title}</span>
+                <span className="block truncate text-xs text-white/55">{[nameOf(r.game), r.note, groupName(r)].filter(Boolean).join(" · ")}</span>
+              </span>
+              <span className={`shrink-0 rounded-xl px-3 py-2 text-sm font-bold ${r.action === "Guarda" ? "bg-night-600" : "bg-gold-400 text-night-950"}`}>{r.action}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 && (
+        <button type="button" onClick={() => setAll(true)} className="mt-1 min-h-10 w-full text-sm font-semibold text-white/60 hover:text-white">
+          {hidden === 1 ? "Mostra l'altra" : `Mostra le altre ${hidden}`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Le ultime partite finite, di tutti i giochi insieme. */
+function Done({ rows, groupName, history }: { rows: DoneRow[]; groupName: GroupName; history: boolean }) {
+  return (
+    <section aria-labelledby="ultime">
+      <Title id="ultime" more={history ? { href: "/statistiche", label: "Statistiche" } : undefined}>Ultime partite</Title>
+      <ul className="divide-y divide-white/5">
+        {rows.slice(0, DONE_SHOWN).map((r) => (
+          <li key={r.key}>
+            <Link href={r.href} className="flex items-center gap-3 py-2.5">
+              <Thumb game={r.game} className="h-10 w-10" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{r.title}</span>
+                <span className="block truncate text-xs text-white/50">
+                  {[nameOf(r.game), new Date(r.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" }), groupName(r)].filter(Boolean).join(" · ")}
                 </span>
               </span>
-              {g.balanceCents !== null && (
-                <span className="shrink-0 text-right text-xs">
-                  <span className="block max-w-[6rem] truncate text-white/70">{g.name}</span>
-                  <span className={`tabular font-bold ${g.balanceCents > 0 ? "text-gain" : g.balanceCents < 0 ? "text-loss" : "text-white/60"}`}>
-                    {formatCents(g.balanceCents, { signed: true })}
-                  </span>
-                </span>
+              {r.cents != null && (
+                <span className={`tabular shrink-0 font-bold ${r.cents > 0 ? "text-gain" : r.cents < 0 ? "text-loss" : "text-white/60"}`}>{formatCents(r.cents, { signed: true })}</span>
               )}
             </Link>
-            {g.master ? (
-              <button
-                onClick={() => onDelete(g)}
-                className="ml-1 rounded-full p-2 text-white/25 hover:bg-white/10 hover:text-red-400"
-                aria-label={`Elimina ${g.title}`}
-              >
-                <Trash2 size={16} />
-              </button>
-            ) : (
-              <span className="ml-1 w-8" aria-hidden />
-            )}
           </li>
         ))}
       </ul>
@@ -462,52 +234,128 @@ function EndedList({ rows, withHistory, onDelete }: { rows: EndedRow[]; withHist
   );
 }
 
-/** Partita in diretta di una mia compagnia in cui non gioco: la guardo e basta. */
-function WatchCard({ game: g }: { game: GameToWatch }) {
+/** La collezione: la bustina da aprire (o tra quanto arriva), a che punto è l'album e cosa c'è da riscuotere. */
+function Collected({ collection: c, character }: { collection: Collection; character: boolean }) {
+  const alerts = collectionAlerts({ status: "ready", collection: c }), { owned: have, total } = progressOf(c.owned);
+  const pack = PACKS[c.welcome ? "benvenuto" : !c.daily && c.packs?.oro ? "oro" : !c.daily && c.packs?.classica ? "classica" : "giornaliera"];
+  const toOpen = alerts.packs - (c.adventReady ?? 0);
+  const news = [
+    c.adventReady ? { href: "/calendario", text: c.adventReady === 1 ? "Una casella del calendario" : `${c.adventReady} caselle del calendario` } : null,
+    alerts.goals ? { href: "/obiettivi", text: alerts.goals === 1 ? "Un premio da riscuotere" : `${alerts.goals} premi da riscuotere` } : null,
+    alerts.trades ? { href: "/armadietto?tab=scambi", text: alerts.trades === 1 ? "Una novità negli scambi" : `${alerts.trades} novità negli scambi` } : null,
+    character ? null : { href: "/account", text: "Crea il tuo personaggio" },
+  ].filter((n) => n !== null);
   return (
-    <Link href={`/guarda/${g.code}`} className="flex items-center gap-3 rounded-3xl bg-night-800 p-4 ring-1 ring-white/10 hover:bg-night-700">
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-gain">
-          <span className="h-2 w-2 shrink-0 rounded-full bg-gain" aria-hidden />
-          <span className="truncate">In diretta{g.groupName && ` · ${g.groupName}`}</span>
+    <section aria-labelledby="collezione">
+      <Title id="collezione" more={{ href: "/armadietto", label: "Armadietto" }}>La tua collezione</Title>
+      <Link href="/bustine" className={`flex items-center gap-4 rounded-3xl bg-night-800 p-4 ring-1 transition hover:bg-night-700 ${toOpen ? "ring-gold-400/50" : "ring-white/5"}`}>
+        <PackArt pack={pack} className={`w-16 shrink-0 text-[9px] ${toOpen ? "animate-pack-float motion-reduce:animate-none" : "opacity-50 grayscale"}`} />
+        <span className="min-w-0 flex-1">
+          <span className="block font-bold leading-tight">{toOpen > 1 ? `${toOpen} bustine da aprire` : toOpen ? `${pack.name} da aprire` : "Bustina del giorno già aperta"}</span>
+          {!toOpen && <span className="block text-sm text-white/55">La prossima tra {formatWait(msToNextDaily())}</span>}
+          <span className="mt-2.5 block h-2 overflow-hidden rounded-full bg-night-600">
+            <span className="block h-full rounded-full bg-gold-400" style={{ width: `${(100 * have) / Math.max(1, total)}%` }} />
+          </span>
+          <span className="mt-1 block text-xs text-white/55">{have} pezzi su {total}</span>
         </span>
-        <span className="mt-1 block truncate text-lg font-bold">{g.title}</span>
-      </span>
-      <span className="flex shrink-0 items-center gap-1.5 rounded-xl bg-felt-600 px-4 py-2.5 font-bold">
-        <Eye size={18} /> Guarda
-      </span>
-    </Link>
+        <ChevronRight size={20} aria-hidden className="shrink-0 text-white/30" />
+      </Link>
+      {news.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-2">
+          {news.map((n) => (
+            <li key={n.href}>
+              <Link href={n.href} className="flex min-h-10 items-center rounded-full bg-gold-400/10 px-3.5 text-sm font-semibold text-gold-400 ring-1 ring-gold-400/30 hover:bg-gold-400/20">{n.text}</Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
-/** Partita di un altro master in cui sono seduto: in evidenza il mio saldo, e "Rientra". */
-function PlayingGameCard({ game: g }: { game: PlayingCard }) {
-  const s = g.state;
-  const me = s?.players.find((p) => p.id === g.playerId);
-  const bal = me?.balanceCents ?? 0;
+function Groups({ groups }: { groups: GroupSummary[] }) {
   return (
-    <Link href={`/gioca/${g.id}`} className="block rounded-3xl bg-night-800 p-4 ring-1 ring-gain/30">
-      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-gain">
-        <span className="h-2 w-2 shrink-0 rounded-full bg-gain" aria-hidden />
-        <span className="truncate">Giochi tu{g.groupName ? ` · ${g.groupName}` : ""}</span>
-      </span>
-      <span className="mt-2 block truncate text-lg font-bold">{g.title}</span>
-      {s && (
-        <span className="block truncate text-xs text-white/50">
-          {s.players.length} giocatori · {s.handsPlayed} mani · piatto {formatCents(s.potCents)}
-        </span>
+    <section aria-labelledby="compagnie" className="min-w-0">
+      <Title id="compagnie" more={groups.length > 0 ? { href: "/compagnie", label: "Tutte" } : undefined}>Le tue compagnie</Title>
+      {groups.length === 0 ? (
+        <Link href="/compagnie" className="flex items-center gap-4 rounded-3xl bg-night-800 p-4 ring-1 ring-white/5 transition hover:bg-night-700">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-night-600 text-gold-400"><Users size={24} aria-hidden /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">Crea la tua compagnia</span>
+            <span className="block text-sm text-white/55">Partite condivise, classifiche e scambi con i soliti amici.</span>
+          </span>
+          <ChevronRight size={20} aria-hidden className="shrink-0 text-white/30" />
+        </Link>
+      ) : (
+        <ul className="space-y-2">
+          {groups.slice(0, 3).map((g) => (
+            <li key={g.id}>
+              <Link href={`/compagnie/${g.id}`} className="flex items-center gap-3 rounded-2xl bg-night-800 p-3 ring-1 ring-white/5 transition hover:bg-night-700">
+                <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-felt-600 font-black">{g.name.trim().charAt(0).toUpperCase()}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{g.name}</span>
+                  <span className="block text-xs text-white/55">{g.memberCount} {g.memberCount === 1 ? "membro" : "membri"}</span>
+                </span>
+                <ChevronRight size={18} aria-hidden className="shrink-0 text-white/30" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
-      <span className="mt-3 flex items-end justify-between gap-3">
-        <span>
-          <span className="block text-xs text-white/50">{me ? "Il tuo saldo" : "Partita in corso"}</span>
-          {me && (
-            <span className={`tabular block text-3xl font-black leading-none ${bal > 0 ? "text-gain" : bal < 0 ? "text-loss" : "text-white/70"}`}>
-              {formatCents(bal, { signed: true })}
-            </span>
-          )}
-        </span>
-        <span className="rounded-xl bg-night-600 px-4 py-2.5 font-bold text-white">Rientra</span>
-      </span>
-    </Link>
+    </section>
   );
+}
+
+const SignUp = () => (
+  <Link href="/account" className="flex items-center gap-4 self-start rounded-3xl bg-gold-400/10 p-4 ring-1 ring-gold-400/40 transition hover:bg-gold-400/15">
+    <PackArt pack={PACKS.benvenuto} className="w-16 shrink-0 text-[9px]" />
+    <span className="min-w-0 flex-1">
+      <span className="flex items-center gap-1.5 font-bold"><UserRoundPlus size={18} aria-hidden /> Entra o crea un account</span>
+      <span className="mt-0.5 block text-sm text-white/65">Il tuo personaggio, le compagnie, le statistiche e subito una bustina di benvenuto.</span>
+    </span>
+    <ChevronRight size={20} aria-hidden className="shrink-0 text-white/30" />
+  </Link>
+);
+
+function InstallHint() {
+  const [dismissed, setDismissed] = useState(false);
+  const wanted = useSyncExternalStore(noSubscribe, shouldShowInstallHint, () => false);
+  if (!wanted || dismissed) return null;
+  const dismiss = () => {
+    setDismissed(true);
+    try {
+      localStorage.setItem(INSTALL_HINT_KEY, "1");
+    } catch {
+      /* storage non disponibile */
+    }
+  };
+  return (
+    <div className="mb-5 flex items-start gap-3 rounded-2xl bg-blue-500/10 p-4 text-sm ring-1 ring-blue-400/30">
+      <Share size={20} className="mt-0.5 shrink-0 text-blue-300" aria-hidden />
+      <p className="flex-1 text-white/80">
+        Per usarla come un&apos;app: tocca <strong>Condividi</strong> in Safari e poi <strong>Aggiungi alla schermata Home</strong>.
+      </p>
+      <button onClick={dismiss} className="rounded-full p-1 text-white/50 hover:bg-white/10" aria-label="Nascondi suggerimento">
+        <X size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** Le mie compagnie. null: non ancora lette (o senza rete). */
+function useMyGroups(registered: boolean): GroupSummary[] | null {
+  const [groups, setGroups] = useState<GroupSummary[] | null>(null);
+  useEffect(() => {
+    const service = getGroups();
+    if (!service || !registered) return;
+    let alive = true;
+    service.listMine().then(
+      (list) => alive && setGroups(list),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [registered]);
+  return groups;
 }
