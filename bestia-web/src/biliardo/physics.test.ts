@@ -147,6 +147,17 @@ describe("come su un tavolo vero", () => {
     expect(far / (2 * HALF_L)).toBeLessThan(2.3);
   });
 
+  it("la bianca che arriva piano alla sponda ma gira forte ci si appoggia, non ne schizza via", () => {
+    // Prende quasi in pieno la 1, le lascia la velocità e si tiene il rotolamento: alla sponda ci arriva piano.
+    const x = HALF_L - R - 0.06, s = strike({ 0: [x - 0.5, 0], 1: [x, 0.02] }, { dir: [1, 0], speed: 3, spin: [0, 1] }), row = s.numbers.length * FIELDS;
+    const hit = s.knocks.find((k) => k.kind === "sponda" && k.ball === 0)!, at = Math.floor(hit.t / FRAME);
+    const speed = (i: number) => (s.frames[(i + 1) * row] - s.frames[i * row]) / FRAME;
+    expect(hit.force).toBeLessThan(1.2);
+    // Il rotolamento che le resta la frena e la riporta verso la sponda.
+    expect(speed(at + 2)).toBeLessThan(0);
+    expect(speed(at + 12)).toBeGreaterThan(speed(at + 2) + 0.1);
+  });
+
   it("nessun urto regala energia, e chi gira da fermo non fa aspettare", () => {
     for (let g = 1; g <= 25; g++) {
       const s = strike(rack(dice(g)), { dir: unit([Math.cos(g), Math.sin(g)]), speed: 6, spin: [0.8, 0.4] }), row = s.numbers.length * FIELDS, energy: number[] = [];
