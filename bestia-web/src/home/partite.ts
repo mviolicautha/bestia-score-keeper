@@ -23,7 +23,12 @@ export interface Row {
   note?: string;
 }
 export interface LiveRow extends Row { action: "Riprendi" | "Rientra" | "Guarda" }
-export interface DoneRow extends Row { /** Il mio saldo, se ho giocato. */ cents?: number | null }
+export interface DoneRow extends Row {
+  /** Il mio saldo, se ho giocato. */
+  cents?: number | null;
+  /** Il risultato, nei giochi senza soldi. */
+  score?: string | null;
+}
 export interface HomeGames {
   live: LiveRow[];
   done: DoneRow[];
@@ -64,8 +69,9 @@ const PARTS: ((registered: boolean) => Promise<Part>)[] = [
     return split(list.map((g) => ({ key: g.id, game: "mercante", title: g.title, href: g.mine ? `/mercante/${g.id}` : `/mercante/g/${g.code}`, date: g.updatedAt, groupId: g.groupId, ended: g.ended, action: g.mine ? "Riprendi" : g.playing === false ? "Guarda" : "Rientra" })));
   },
   async () => {
-    const list = await (await (await import("@/biliardo/store")).getStore()).list();
-    return split(list.map((g) => ({ key: g.id, game: "biliardo", title: g.title, href: `/biliardo/g/${g.code}`, date: g.updatedAt, groupId: g.groupId, ended: g.ended, action: g.playing === false && !g.mine ? "Guarda" : "Rientra" })));
+    const [{ getStore }, { scoreText, versus }] = await Promise.all([import("@/biliardo/store"), import("@/biliardo/incontro")]);
+    const list = await (await getStore()).list();
+    return split(list.map((g) => ({ key: g.id, game: "biliardo", title: g.match ? versus(g.match.teams) : g.title, score: g.match && scoreText(g.match), note: (g.match && scoreText(g.match)) ?? undefined, href: `/biliardo/g/${g.code}`, date: g.updatedAt, groupId: g.groupId, ended: g.ended, action: g.playing === false && !g.mine ? "Guarda" : "Rientra" })));
   },
   async () => {
     const room = (await import("@/sparatutto/rete/useStanza")).lastRoom();
@@ -73,7 +79,7 @@ const PARTS: ((registered: boolean) => Promise<Part>)[] = [
   },
 ];
 
-function split(rows: (LiveRow & { ended: boolean })[]): Part {
+function split(rows: (LiveRow & DoneRow & { ended: boolean })[]): Part {
   return { live: rows.filter((r) => !r.ended), done: rows.filter((r) => r.ended) };
 }
 

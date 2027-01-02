@@ -10,7 +10,7 @@ import { useCallback, useSyncExternalStore } from "react";
  */
 
 /** Le poche cose che si vedono appena si apre l'app. Devono essere JSON puro (niente Set, Map o Date). */
-const ON_DISK: ReadonlySet<string> = new Set(["account", "album", "compagnie", "home"]);
+const ON_DISK: ReadonlySet<string> = new Set(["account", "album", "biliardo:incontri", "compagnie", "home"]);
 /** Il numero va aumentato se cambia la forma di uno di questi dati: quelli vecchi si buttano. */
 const PREFIX = "bestia:visto:1:";
 

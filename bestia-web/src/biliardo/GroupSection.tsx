@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { ChevronRight } from "lucide-react";
 import { useKept } from "@/lib/kept";
+import { RigaPartita } from "./RigaPartita";
 import { getStore, type GameInfo } from "./store";
 
 const NONE: GameInfo[] = [];
@@ -33,14 +34,7 @@ export function BiliardoGroupSection({ groupId }: { groupId: string }) {
         {games.map((g) => (
           <li key={g.id}>
             <Link href={`/biliardo/g/${g.code}`} className="flex items-center gap-3 rounded-2xl bg-night-800 p-3 pl-4 ring-1 ring-white/5 hover:bg-night-700">
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{g.title}</span>
-                <span className="block text-xs text-white/45">
-                  {g.ended ? "Terminata" : "In corso"}
-                  {" · "}
-                  {new Date(g.updatedAt).toLocaleDateString("it-IT", { day: "numeric", month: "short" })}
-                </span>
-              </span>
+              <RigaPartita game={g} />
               {!g.ended && <span className="size-2 shrink-0 rounded-full bg-gain" aria-label="in corso" />}
               <ChevronRight size={18} className="shrink-0 text-white/30" />
             </Link>

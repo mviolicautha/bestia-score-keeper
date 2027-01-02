@@ -221,6 +221,7 @@ function Done({ rows, groupName, history }: { rows: DoneRow[]; groupName: GroupN
                   {[nameOf(r.game), new Date(r.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" }), groupName(r)].filter(Boolean).join(" · ")}
                 </span>
               </span>
+              {r.score && <span className="tabular shrink-0 font-bold text-white/80">{r.score}</span>}
               {r.cents != null && (
                 <span className={`tabular shrink-0 font-bold ${r.cents > 0 ? "text-gain" : r.cents < 0 ? "text-loss" : "text-white/60"}`}>{formatCents(r.cents, { signed: true })}</span>
               )}
