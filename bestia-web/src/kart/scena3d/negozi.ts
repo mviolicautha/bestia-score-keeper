@@ -49,13 +49,15 @@ function fit(c: C, text: string, x: number, y: number, w: number, h: number, lin
 
 /** I disegni dei negozi di un paese, e dove stanno dentro la vetrina, l'insegna, la bandiera e la tenda di ognuno. */
 export function shopArt(own: Own, shops: readonly Shop[]) {
-  const plates = painted(2048, 2048, (c) => shops.forEach((shop, i) => {
+  // Grandi quanto serve ai negozi che ci sono.
+  const up = Math.max(1, Math.ceil(shops.length / 4)), across = Math.max(1, Math.ceil(shops.length / 8));
+  const plates = painted(2048, up * 128, (c) => shops.forEach((shop, i) => {
     const [name] = shop, [back, ink] = colorsOf(shop), x = (i % 4) * 512, y = Math.floor(i / 4) * 128;
     c.fillStyle = back; c.fillRect(x, y, 512, 128); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x, y, 512, 44);
     c.strokeStyle = ink; c.lineWidth = 4; c.strokeRect(x + 8, y + 8, 496, 112);
     c.fillStyle = ink; c.textAlign = "center"; c.textBaseline = "middle"; fit(c, name.toLocaleUpperCase("it"), x + 256, y + 67, 466, 100, 2, 78);
   }), own);
-  const blades = painted(2048, 2048, (c) => shops.forEach((shop, i) => {
+  const blades = painted(2048, across * 256, (c) => shops.forEach((shop, i) => {
     const [name] = shop, [back, ink] = colorsOf(shop), x = (i % 8) * 256, y = Math.floor(i / 8) * 256, top = emblemOf(shop);
     c.fillStyle = back; c.fillRect(x, y, 256, 256); c.fillStyle = ink; c.fillRect(x + 8, y + 8, 240, 84);
     c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = back; fit(c, top, x + 128, y + 54, 220, 90, 1, 72);
@@ -67,8 +69,8 @@ export function shopArt(own: Own, shops: readonly Shop[]) {
   return {
     plates, blades, windows, cloth,
     frontOf: (i: number) => cell(GENRES.indexOf(genreOf(shops[i][1])), 4, ROWS),
-    plateOf: (i: number) => cell(i, 4, 16),
-    bladeOf: (i: number) => cell(i, 8, 8),
+    plateOf: (i: number) => cell(i, 4, up),
+    bladeOf: (i: number) => cell(i, 8, across),
     /** La tenda: solo dove di solito c'è. */
     clothOf: (i: number): UV | null => { const k = CLOTHS.indexOf(genreOf(shops[i][1])); return k < 0 || i % 4 === 3 ? null : [0, 1 - (k + 0.96) / CLOTHS.length, 1, 1 - (k + 0.04) / CLOTHS.length]; },
   };

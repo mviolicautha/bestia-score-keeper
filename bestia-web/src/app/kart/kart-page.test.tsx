@@ -3,7 +3,8 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadChoice } from "@/kart/partita";
+import { World } from "@/kart/mondo";
+import { DEFAULT, loadChoice, loadRace, saveChoice, saveRace, setupOf } from "@/kart/partita";
 import { setGroupsForTests, type GroupService } from "@/lib/groups";
 import { route } from "@/test/setup-next";
 import KartHome from "./page";
@@ -60,4 +61,17 @@ it("si sceglie il Parterre, con i giri che ci si possono fare", async () => {
   await user.click(laps.getByRole("button", { name: "1" }));
   await user.click(screen.getByRole("button", { name: "In pista!" }));
   expect(loadChoice()).toMatchObject({ track: "parterre", laps: 1 });
+});
+
+it("una gara rimasta a metà si riprende; cominciandone un'altra si butta", async () => {
+  const choice = { ...DEFAULT, people: [{ name: "Anna" }] }, w = new World(setupOf(choice));
+  for (let i = 0; i < 60 * 8; i++) w.step(1 / 60, { steer: 0, gas: true, brake: false, drift: false, use: false });
+  saveChoice(choice);
+  saveRace(w);
+  render(<KartHome />);
+  await user.click(await screen.findByRole("button", { name: /Riprendi la gara interrotta/ }));
+  expect(route.pushed).toEqual(["/kart/gioca"]);
+  expect(loadRace(loadChoice())).not.toBeNull();
+  await user.click(screen.getByRole("button", { name: "In pista!" }));
+  expect(loadRace(loadChoice())).toBeNull();
 });
