@@ -63,6 +63,7 @@ export type WorldEvent =
   | { type: "botto"; who: number; hard: number; at: readonly [number, number, number] } | { type: "frontale"; who: number; other: number; hard: number } | { type: "urto"; who: number; other: number }
   | { type: "colpito"; who: number; by: number; what: ItemId } | { type: "multa"; who: number; by: number } | { type: "rotto"; at: readonly [number, number, number]; kind: Ball["kind"] };
 
+export type Saved = ReturnType<World["save"]>;
 export class World {
   phase: "via" | "gara" | "fine" = "via";
   clock = COUNT;
@@ -91,6 +92,19 @@ export class World {
       };
     });
     this.brains = this.karts.map((k) => new Brain(k, setup.skill, random));
+  }
+  /** La gara com'è adesso, da riprendere se la pagina si ricarica. */
+  save() {
+    const { setup, phase, clock, time, karts, balls, slicks, next } = this;
+    return { setup, phase, clock, time, karts, balls, slicks, next, crates: this.crates.map((c) => c.back), brains: this.brains.map((b) => b.save()) };
+  }
+  static from({ setup, karts, crates, brains, ...rest }: Saved, random?: () => number) {
+    const w = new World(setup, random);
+    Object.assign(w, rest);
+    karts.forEach((k, i) => Object.assign(w.karts[i], k));
+    crates.forEach((back, i) => { w.crates[i].back = back; });
+    brains.forEach((b, i) => w.brains[i].load(b));
+    return w;
   }
   get me() { return this.karts[this.mine]; }
   get top() { return ENGINES[this.setup.engine].top; }

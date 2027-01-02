@@ -29,6 +29,9 @@ export class Brain {
     this.mood = (random() - 0.5) * 0.035;
     this.clock = random() * 20;
   }
+  /** Lo stato da mettere via e da riprendere. */
+  save() { const { launch, lane, mood, clock, wait, off, drift, sly, stuck, back } = this; return { launch, lane, mood, clock, wait, off, drift, sly, stuck, back }; }
+  load(s: ReturnType<Brain["save"]>) { Object.assign(this, s); }
   /** Quanto va forte adesso: chi è lontano da chi gioca rallenta o si fa sotto, così la gara resta aperta. */
   pace(w: World): number {
     const ahead = this.k.run - w.me.run;

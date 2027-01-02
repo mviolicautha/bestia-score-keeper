@@ -11,7 +11,7 @@ import { coatOf } from "@/kart/colori";
 import { SKILLS, type Skill } from "@/kart/computer";
 import { ENGINES, type Engine } from "@/kart/mondo";
 import { ALL, ITEMS } from "@/kart/oggetti";
-import { lapKey, lineup, loadChoice, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Tally } from "@/kart/partita";
+import { dropRace, lapKey, lineup, loadChoice, loadRace, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Tally } from "@/kart/partita";
 import { TRACK_IDS, TRACKS, type TrackId } from "@/kart/piste";
 import { clockOf, planOf } from "@/kart/Schermo";
 import { isEmpty, type CharacterConfig } from "@/lib/avatar/catalog";
@@ -30,6 +30,8 @@ export default function KartHome() {
   const { account } = useAccount();
   const [choice, setChoice] = useState<Choice | null>(null);
   const [tally, setTally] = useState<Tally | null>(null);
+  /** La gara rimasta a metà, se la pagina si era chiusa. */
+  const [halted, setHalted] = useState<string | null>(null);
   const [friends, setFriends] = useState<GroupMember[]>([]);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +43,8 @@ export default function KartHome() {
       const last = loadChoice(), mine = tableNameOf(account), others = last.people.filter((p) => !sameName(p.name, mine));
       setChoice({ ...last, people: mine ? [{ name: mine, character: account?.character ?? null }, ...others].slice(0, MAX) : last.people.length ? last.people : [{ name: "Tu" }] });
       setTally(loadTally());
+      const race = loadRace(last);
+      setHalted(race && `${TRACKS[last.track].name}, giro ${race.me.lap} di ${last.laps}`);
     });
   }, [account]);
 
@@ -101,7 +105,8 @@ export default function KartHome() {
         ); })}
       </div>
 
-      <Button className="mt-5 flex w-full items-center justify-center gap-2 py-4 text-lg" disabled={!people.length} onClick={() => { saveChoice(choice); router.push("/kart/gioca"); }}>
+      {halted && <Button variant="secondary" className="mt-5 w-full" onClick={() => router.push("/kart/gioca")}>Riprendi la gara interrotta<span className="block text-xs font-semibold text-white/60">{halted}</span></Button>}
+      <Button className="mt-5 flex w-full items-center justify-center gap-2 py-4 text-lg" disabled={!people.length} onClick={() => { dropRace(); saveChoice(choice); router.push("/kart/gioca"); }}>
         <Flag size={22} /> In pista!
       </Button>
 

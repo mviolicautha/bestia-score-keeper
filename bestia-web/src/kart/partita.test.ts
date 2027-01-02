@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { Controls } from "./comandi";
 import { World } from "./mondo";
-import { DEFAULT, lapKey, lineup, loadChoice, loadTally, saveChoice, saveResult, setupOf } from "./partita";
+import { DEFAULT, dropRace, lapKey, lineup, loadChoice, loadRace, loadTally, saveChoice, saveRace, saveResult, setupOf } from "./partita";
 
 beforeEach(() => window.localStorage.clear());
 const people = [{ name: "Anna" }, { name: "Gino" }];
@@ -64,4 +64,30 @@ it("con le dita il gas è sempre giù, e durante il conto alla rovescia lo dà i
   c.release();
   c.use();
   expect([c.intent().use, c.intent().use]).toEqual([true, false]);
+});
+
+describe("gara interrotta", () => {
+  const choice = { ...DEFAULT, track: "parterre" as const, people, laps: 1, size: 4 }, go = { steer: 0.1, gas: true, brake: false, drift: false, use: false };
+  const halfway = () => { const w = new World(setupOf(choice)); for (let i = 0; i < 60 * 25; i++) w.step(1 / 60, go); return w; };
+  it("si riprende identica: stessi posti, stesse casse, e da lì va avanti uguale", () => {
+    const w = halfway();
+    saveRace(w);
+    const back = loadRace(choice)!;
+    expect(back.save()).toEqual(w.save());
+    const same = [w, back].map((x) => World.from(JSON.parse(JSON.stringify(x.save())), () => 0.4));
+    for (const x of same) for (let i = 0; i < 300; i++) x.step(1 / 60, go);
+    expect(same[1].save()).toEqual(same[0].save());
+  });
+  it("non si riprende se è vecchia, di un'altra scelta, di un'altra versione, buttata via o appena al via", () => {
+    saveRace(new World(setupOf(choice)));
+    expect(loadRace(choice)).toBeNull();
+    saveRace(halfway());
+    expect(loadRace({ ...choice, laps: 2 })).toBeNull();
+    const raw = window.localStorage.getItem("kart:in-corso")!, kept = JSON.parse(raw);
+    for (const bad of [{ ...kept, at: Date.now() - 31 * 60_000 }, { ...kept, lap: 5 }, { ...kept, race: { ...kept.race, karts: kept.race.karts.map(() => ({ x: 1 })) } }, { at: Date.now() }]) { window.localStorage.setItem("kart:in-corso", JSON.stringify(bad)); expect(loadRace(choice)).toBeNull(); }
+    window.localStorage.setItem("kart:in-corso", raw);
+    expect(loadRace(choice)).not.toBeNull();
+    dropRace();
+    expect(loadRace(choice)).toBeNull();
+  });
 });

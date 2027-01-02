@@ -4,6 +4,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 export type Own = { dispose: () => void }[];
 
+/** Una volta dati alla scheda grafica i numeri non servono più: si buttano, che sui telefoni la memoria è poca. */
+function handOver(g: THREE.BufferGeometry) {
+  g.computeBoundingSphere();
+  for (const a of Object.values(g.attributes)) (a as THREE.BufferAttribute).onUpload(function (this: THREE.BufferAttribute) { this.array = new Float32Array(0); });
+}
+
 export class Batch {
   private readonly parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
   add(material: THREE.Material, g: THREE.BufferGeometry, place?: THREE.Matrix4) {
@@ -19,6 +25,7 @@ export class Batch {
     for (const [material, list] of this.parts) {
       const g = mergeGeometries(list)!, m = new THREE.Mesh(g, material);
       list.forEach((x) => x.dispose());
+      handOver(g);
       own.push(g);
       m.castShadow = cast && !material.transparent;
       m.receiveShadow = true;
@@ -50,7 +57,7 @@ export const upward = (g: THREE.BufferGeometry) => {
   return g;
 };
 
-/** Una texture disegnata al momento. Passata alla scheda grafica il disegno si butta: tenerlo raddoppia la memoria, e un telefono che la finisce spegne la scena. */
+/** Una texture disegnata al momento. Data alla scheda grafica, il foglio si svuota: se la scena va persa si rifà da capo. */
 export function painted(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, own: Own, repeat?: readonly [number, number]) {
   const canvas = document.createElement("canvas");
   canvas.width = w;

@@ -11,7 +11,7 @@ import { unlock } from "@/lib/sounds";
 import { Controls } from "./comandi";
 import { ENGINES, sparkOf, World, type Setup, type WorldEvent } from "./mondo";
 import { ITEMS } from "./oggetti";
-import { saveResult } from "./partita";
+import { dropRace, saveRace, saveResult } from "./partita";
 import { TRACKS } from "./piste";
 import { portraits } from "./ritratti";
 import { clockOf, hudOf, ItemSlot, MiniMap, Results, type Hud } from "./Schermo";
@@ -28,12 +28,14 @@ const watchTouch = (fn: () => void) => {
 };
 /** La gara avanza a passi di al massimo così tanto (secondi). */
 const STEP = 1 / 60;
+/** Ogni quanto si mette via la gara (millisecondi). */
+const KEEP = 2000;
 const TURBO = ["", "Turbo!", "Turbone!", "Turbo bestiale!"];
 type Turnable = ScreenOrientation & { lock?: (how: string) => Promise<void> };
 
-/** La gara a tutto schermo, in verticale o in orizzontale. Cambiando `setup` va rifatta da capo (chiave nuova). */
-export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; onAgain: () => void }) {
-  const [world] = useState(() => new World(setup));
+/** La gara a tutto schermo, in verticale o in orizzontale. Cambiando `setup` va rifatta da capo (chiave nuova). Con `saved` si riprende una gara interrotta. */
+export function Gioco({ setup, saved = null, exit, onAgain }: { setup: Setup; saved?: World | null; exit: string; onAgain: () => void }) {
+  const [world] = useState(() => saved ?? new World(setup));
   const [controls] = useState(() => new Controls(world));
   const [motor] = useState(() => new Motor()), [music] = useState(() => new Music());
   const scene = useRef<Scene | null>(null);
@@ -41,7 +43,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
   const [failed, setFailed] = useState(false);
   const [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
   const [going, setGoing] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(!!saved), [back, setBack] = useState(!!saved);
   const [hud, setHud] = useState<Hud>(() => hudOf(world));
   const [caption, setCaption] = useState<{ id: number; text: string } | null>(null);
   const [record, setRecord] = useState({ lap: false, total: false });
@@ -107,13 +109,14 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     else if (e.type === "multa") { if (mine) { if (on) sounds.fine(); haptic(60); flash.current?.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: 420, easing: "ease-out" }); say(`Multa! Autovelox di ${world.karts[e.by].name}`); } }
     else if (e.type === "fine") {
       setRecord(saveResult(world));
+      dropRace();
       if (on) sounds[world.me.place <= 3 || alone ? "win" : "end"]();
       controls.release();
     }
   };
 
   // --- Il tempo che passa ---
-  const shown = useRef("");
+  const shown = useRef(""), kept = useRef(0);
   const tick = useEffectEvent((now: number, dt: number) => {
     const live = (going || world.phase === "fine") && !failed && lit, before = Math.ceil(world.clock), { me } = world;
     if (live) {
@@ -123,6 +126,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     const events = world.take();
     if (live && world.phase === "via" && Math.ceil(world.clock) !== before && world.clock <= 3 && audio === "on") sounds.tick();
     events.forEach(react);
+    if (live && now - kept.current > KEEP) { kept.current = now; saveRace(world); }
     // In pausa si ridisegna lo stesso: lo schermo si può girare.
     scene.current?.frame(now, live || !started ? dt : 0, events, started ? "gara" : "giro");
     const spark = me.drift ? sparkOf(me.charge) : 0;
@@ -169,8 +173,9 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     return () => clearTimeout(t);
   }, [over]);
 
-  const pause = useEffectEvent(() => { controls.release(); setGoing(false); });
-  const resume = () => { void unlock(); setStarted(true); setGoing(true); };
+  const pause = useEffectEvent(() => { controls.release(); setGoing(false); saveRace(world); });
+  const resume = () => { void unlock(); setStarted(true); setGoing(true); setBack(false); };
+  const again = () => { dropRace(); onAgain(); };
   useEffect(() => {
     if (!going || over) return;
     const key = (on: boolean) => (e: KeyboardEvent) => {
@@ -235,15 +240,16 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
       {lit && !going && !over && (
         <section aria-label={started ? "Pausa" : "Si comincia"} className={`absolute inset-0 grid overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] ${started ? "place-items-center bg-black/55" : "items-end justify-items-center bg-gradient-to-t from-black/55 to-transparent landscape:items-center landscape:justify-items-end"}`}>
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 landscape:max-w-sm">
-            <h1 className="text-center text-2xl font-black">{started ? "Pausa" : TRACKS[setup.track].title}</h1>
+            <h1 className="text-center text-2xl font-black">{back ? "Gara interrotta" : started ? "Pausa" : TRACKS[setup.track].title}</h1>
+            {back && <p className="text-center text-sm text-white/60">{TRACKS[setup.track].name}, giro {hud.lap} di {hud.laps}: la pagina si era chiusa, riparti da dov&apos;eri.</p>}
             {!started && <p className="text-center text-sm text-white/60">{setup.laps === 1 ? "1 giro" : `${setup.laps} giri`} · {ENGINES[setup.engine].label} · {alone ? "a tempo" : `${world.karts.length} kart`}</p>}
             <Button autoFocus className="mt-3 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "Alla griglia!"}</Button>
             <Help touch={touch} />
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" aria-pressed={audio === "on"} onClick={() => setAudio(audio === "on" ? "off" : "on")} className={toggle}>{audio === "on" ? <Volume2 size={18} /> : <VolumeX size={18} />} Suoni {audio === "on" ? "accesi" : "spenti"}</button>
               <button type="button" aria-pressed={tune === "on"} onClick={() => setTune(tune === "on" ? "off" : "on")} className={toggle}><Music2 size={18} /> Musica {tune === "on" ? "accesa" : "spenta"}</button>
-              {started && <Button variant="secondary" onClick={onAgain}>Ricomincia</Button>}
-              <Link href={exit} className={`grid min-h-12 place-items-center rounded-2xl bg-night-700 px-3 text-sm font-bold ${started ? "" : "col-span-2"}`}>{started ? "Esci" : "Indietro"}</Link>
+              {started && <Button variant="secondary" onClick={again}>Ricomincia</Button>}
+              <Link href={exit} onClick={dropRace} className={`grid min-h-12 place-items-center rounded-2xl bg-night-700 px-3 text-sm font-bold ${started ? "" : "col-span-2"}`}>{started ? "Esci" : "Indietro"}</Link>
             </div>
           </div>
         </section>
@@ -261,7 +267,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
           <p className="mt-1 text-center text-sm text-white/70">Giro migliore {clockOf(Math.min(...world.me.laps), 2)}{record.lap ? <b className="text-gold-400"> · giro record!</b> : record.total ? <b className="text-gold-400"> · gara record!</b> : null}</p>
           {!alone && <div className="mt-3"><Results hud={hud} faces={faces} /></div>}
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <Button onClick={onAgain}>Rivincita</Button>
+            <Button onClick={again}>Rivincita</Button>
             <Link href={exit} className="grid place-items-center rounded-2xl bg-night-600 px-4 text-center font-bold">Cambia gara</Link>
           </div>
         </section>
