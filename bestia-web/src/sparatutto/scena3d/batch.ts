@@ -50,7 +50,7 @@ export const upward = (g: THREE.BufferGeometry) => {
   return g;
 };
 
-/** Una texture disegnata al momento. */
+/** Una texture disegnata al momento. Passata alla scheda grafica il disegno si butta: tenerlo raddoppia la memoria, e un telefono che la finisce spegne la scena. */
 export function painted(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, own: Own, repeat?: readonly [number, number]) {
   const canvas = document.createElement("canvas");
   canvas.width = w;
@@ -59,6 +59,7 @@ export function painted(w: number, h: number, draw: (c: CanvasRenderingContext2D
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  t.onUpdate = () => { canvas.width = canvas.height = 0; };
   if (repeat) {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(...repeat);

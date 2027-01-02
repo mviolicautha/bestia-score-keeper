@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { Music2, Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/Sheet";
 import { haptic } from "@/components/ui";
+import { useCharacterLookup } from "@/lib/avatar/overrides";
 import { usePref } from "@/lib/prefs";
 import { unlock } from "@/lib/sounds";
 import { Controls } from "./comandi";
@@ -12,6 +13,7 @@ import { ENGINES, sparkOf, World, type Setup, type WorldEvent } from "./mondo";
 import { ITEMS } from "./oggetti";
 import { saveResult } from "./partita";
 import { TRACKS } from "./piste";
+import { portraits } from "./ritratti";
 import { clockOf, hudOf, ItemSlot, MiniMap, Results, type Hud } from "./Schermo";
 import { Track3D } from "./scena3d";
 import type { Scene } from "./scena3d/scena";
@@ -48,6 +50,17 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
   const touch = useSyncExternalStore(watchTouch, () => window.matchMedia(coarse).matches, () => false);
   const lines = useRef<HTMLDivElement>(null), flash = useRef<HTMLDivElement>(null), next = useRef(0), level = useRef(0);
   const over = hud.phase === "fine", alone = world.karts.length < 2;
+  /** Le facce della classifica si preparano mentre si legge il cartello iniziale. */
+  const [faces, setFaces] = useState<(string | null)[]>([]), lookup = useCharacterLookup();
+  const meet = useEffectEvent(() => portraits(world.karts.map((k) => lookup(k.name))));
+  useEffect(() => {
+    if (!lit || alone) return;
+    let alive = true;
+    void meet().then((f) => alive && setFaces(f));
+    return () => { alive = false; };
+  }, [lit, alone]);
+  /** La classifica aspetta che si sia visto l'arrivo (e che il pollice lasci i comandi). */
+  const [listed, setListed] = useState(false);
 
   useEffect(() => { controls.setAuto(touch); }, [controls, touch]);
   useEffect(() => () => { motor.stop(); music.stop(); }, [motor, music]);
@@ -150,6 +163,12 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
     return () => clearTimeout(t);
   }, [slow]);
 
+  useEffect(() => {
+    if (!over) return;
+    const t = setTimeout(() => setListed(true), 1900);
+    return () => clearTimeout(t);
+  }, [over]);
+
   const pause = useEffectEvent(() => { controls.release(); setGoing(false); });
   const resume = () => { void unlock(); setStarted(true); setGoing(true); };
   useEffect(() => {
@@ -174,7 +193,7 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
   const playing = going && !over, toggle = "flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-night-700 px-3 text-sm font-bold aria-[pressed=false]:text-white/50";
   return (
     <main className="fixed inset-0 z-40 select-none overflow-hidden bg-night-950 text-white [-webkit-touch-callout:none]" onContextMenu={(e) => e.preventDefault()}>
-      {!failed && <Track3D world={world} onScene={(s) => { scene.current = s; setLit(!!s); }} onFail={() => setFailed(true)} onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))} />}
+      {!failed && <Track3D world={world} onScene={(s) => { scene.current = s; setLit(!!s); if (!s) setGoing(false); }} onFail={() => setFailed(true)} onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))} />}
       <div ref={lines} aria-hidden className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-200 [background:repeating-conic-gradient(from_0deg_at_50%_45%,rgba(255,255,255,.3)_0deg_.7deg,transparent_.7deg_7deg)] [mask-image:radial-gradient(closest-side_at_50%_45%,transparent_62%,#000_120%)] motion-reduce:hidden" />
       <div ref={flash} aria-hidden className="pointer-events-none absolute inset-0 bg-white opacity-0" />
 
@@ -230,11 +249,17 @@ export function Gioco({ setup, exit, onAgain }: { setup: Setup; exit: string; on
         </section>
       )}
 
-      {over && (
+      {over && !listed && (
+        <div role="status" className="pointer-events-none absolute inset-x-4 top-[20%] animate-pop-in text-center font-black drop-shadow-[0_3px_4px_rgba(0,0,0,.8)] motion-reduce:animate-none">
+          <p className="text-4xl">Traguardo!</p>
+          <p className={`tabular text-6xl italic ${hud.place === 1 ? "text-gold-400" : ""}`}>{alone ? clockOf(world.me.done!, 2) : `${hud.place}°`}</p>
+        </div>
+      )}
+      {over && listed && (
         <section aria-label="Fine della gara" className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto max-h-[60dvh] max-w-md animate-pop-in overflow-y-auto rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-gold-400/40 motion-reduce:animate-none landscape:left-auto landscape:right-[max(0.75rem,env(safe-area-inset-right))] landscape:max-h-[94dvh] landscape:w-[min(46vw,26rem)]">
           <h1 className={`text-center text-3xl font-black ${hud.place === 1 ? "text-gold-400" : ""}`}>{alone ? clockOf(world.me.done!, 2) : hud.place === 1 ? "Hai vinto!" : hud.place <= 3 ? `Sul podio: ${hud.place}°!` : `Sei arrivato ${hud.place}°`}</h1>
           <p className="mt-1 text-center text-sm text-white/70">Giro migliore {clockOf(Math.min(...world.me.laps), 2)}{record.lap ? <b className="text-gold-400"> · giro record!</b> : record.total ? <b className="text-gold-400"> · gara record!</b> : null}</p>
-          {!alone && <div className="mt-3"><Results hud={hud} /></div>}
+          {!alone && <div className="mt-3"><Results hud={hud} faces={faces} /></div>}
           <div className="mt-4 grid grid-cols-2 gap-2">
             <Button onClick={onAgain}>Rivincita</Button>
             <Link href={exit} className="grid place-items-center rounded-2xl bg-night-600 px-4 text-center font-bold">Cambia gara</Link>

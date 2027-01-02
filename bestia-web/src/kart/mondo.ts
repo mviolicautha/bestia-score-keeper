@@ -169,7 +169,7 @@ export class World {
     // --- Gas ---
     const fx = sin(k.yaw), fz = cos(k.yaw), hill = (surface(k.x + fx * 2, k.z + fz * 2, { s: -99, d: 99 }) - surface(k.x - fx * 2, k.z - fz * 2, { s: -99, d: 99 })) / 4;
     const pace = k === this.me && k.done === null ? 1 : this.brains[k.id].pace(this);
-    const top = this.top * pace * (1 - clamp(hill, -0.24, 0.24) * 0.9) * (k.boost > 0 ? 1.36 : k.star > 0 ? 1.18 : 1) * (k.fined > 0 && k.star <= 0 ? 0.58 : 1) * (k.done === null ? 1 : 0.75);
+    const top = this.top * pace * (1 - clamp(hill, -0.24, 0.24) * 0.9) * (k.boost > 0 ? 1.36 : k.star > 0 ? 1.18 : 1) * (k.fined > 0 && k.star <= 0 ? 0.58 : 1) * (k.done === null ? 1 : 0.6);
     if (spinning) k.v *= exp(-dt * 2.6);
     else if (k.boost > 0 && !want.brake) k.v += min(max(0, top - k.v), 46 * dt) - max(0, k.v - top) * dt;
     else if (want.brake) k.v = k.v > 0 ? max(0, k.v - 30 * dt) : max(-5.5, k.v - 9 * dt);
@@ -341,7 +341,5 @@ export class World {
     const far = (k: Kart) => (k.done === null ? k.run : 1e9 - k.done);
     [...this.karts].sort((a, b) => far(b) - far(a)).forEach((k, i) => { k.place = i + 1; });
   }
-  /** Quanto ci mette, per chi non è ancora arrivato: si conta dal passo che ha tenuto. */
-  timeOf(k: Kart): number { return k.done ?? (this.time * this.setup.laps * this.track.LAP) / max(1, k.run); }
 }
 

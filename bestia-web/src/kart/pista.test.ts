@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as camucia from "./camucia/paese";
 import * as cortona from "./cortona/paese";
 import * as parterre from "./parterre/paese";
-import { AHEAD, framing, seen, WIDE } from "./inquadratura";
+import { AHEAD, framing, GATE, seen, WIDE } from "./inquadratura";
 import { TRACK_IDS, TRACKS } from "./piste";
 
 const TOWNS = { camucia, cortona, parterre };
@@ -76,6 +76,9 @@ describe("verticale e orizzontale", () => {
     for (const aspect of Object.values(SCREENS)) expect(seen(aspect)).toBeCloseTo(WIDE, 6);
     // E anche più vicino e più lontano la differenza resta piccola.
     for (const ahead of [10, AHEAD * 2]) { const all = Object.values(SCREENS).map((a) => seen(a, ahead)); expect(Math.max(...all) / Math.min(...all)).toBeLessThan(1.09); }
+  });
+  it("la camera passa sotto l'arco della partenza, anche in verticale: a ogni giro, senza attraversarlo", () => {
+    for (const aspect of Object.values(SCREENS)) expect(framing(aspect).up).toBeLessThan(GATE - 0.6);
   });
   it("la strada davanti prende in altezza circa gli stessi punti", () => {
     const tall = (w: number, h: number) => { const f = framing(w / h), px = h / 2 / Math.tan((f.fov * Math.PI) / 360); return px * f.up * (1 / (f.back + 6) - 1 / (f.back + 26)); };
