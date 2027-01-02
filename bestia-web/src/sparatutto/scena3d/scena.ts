@@ -3,10 +3,10 @@ import * as THREE from "three";
 import type { Assets, Look } from "@/components/tavolo3d/characters3d";
 import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
-import { cast, clear, floor } from "../arena";
-import { chest, HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
+import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
 import { createArms } from "./armi3d";
 import { painted } from "./batch";
+import { createCamucia } from "./chinon";
 import { createEffects } from "./effetti";
 import { edge, fovOf } from "./lente";
 import { createSquare } from "./piazza";
@@ -25,6 +25,7 @@ const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
 
 const UP = new THREE.Vector3(0, 1, 0), slant = new THREE.Vector3();
 export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
+  const { cast, clear, floor } = world.arena;
   /** Cambiando misura la tela si svuota: in pausa nessuno la ridisegnerebbe. */
   let redraw = () => {};
   const own: { dispose: () => void }[] = [];
@@ -35,12 +36,14 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   };
   const view = createView(el, () => shape()), { scene, camera, renderer } = view;
   view.light("bassa");
+  const square = world.setup.map === "chinon" ? createCamucia(own) : createSquare(own), { fog, far, env } = square.air;
   camera.near = 0.08;
-  camera.far = 160;
+  camera.far = far;
   scene.background = null;
-  scene.fog = new THREE.Fog("#f3b98c", 30, 120);
-  scene.environmentIntensity = 0.42;
-  const square = createSquare(own), arms = createArms(own), effects = createEffects(own);
+  scene.fog = new THREE.Fog(fog[0], fog[1], fog[2]);
+  scene.environmentIntensity = env;
+  if ("mirror" in square) scene.environment = square.mirror(renderer);
+  const arms = createArms(own), effects = createEffects(own, floor);
   scene.add(square.group, effects.group);
 
   // Un cerchio ai piedi dice subito da che parte sta.
@@ -49,7 +52,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const friend = (f: Fighter) => f === world.me || !world.foes(world.me, f);
   const inkOf = (f: Fighter) => (world.setup.mode === "squadre" ? TEAMS[f.team].color : f === world.me ? ME : FOE);
   const people = world.fighters.map((f) => {
-    const s = new Shooter(arms), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
+    const s = new Shooter(arms, floor), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
     own.push(m);
     ring.position.y = 0.02;
     scene.add(s.group, ring);
@@ -107,8 +110,8 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     const wide = el.clientWidth, high = el.clientHeight;
     people.forEach(({ f, s }, i) => {
       const tag = tags[i];
-      const side = world.phase !== "fine" && world.me.out <= 0 && f.out <= 0 && world.foes(world.me, f) ? edge(v3(chest(f), v).applyMatrix4(camera.matrixWorldInverse), camera.aspect) : null;
-      const near = side && clear(camera.position.toArray(), chest(f));
+      const side = world.phase !== "fine" && world.me.out <= 0 && f.out <= 0 && world.foes(world.me, f) ? edge(v3(world.chest(f), v).applyMatrix4(camera.matrixWorldInverse), camera.aspect) : null;
+      const near = side && clear(camera.position.toArray(), world.chest(f));
       tag.arrow.style.opacity = near ? "0.9" : "0";
       if (near) tag.arrow.style.transform = `translate(${wide / 2 + side[0] * (wide / 2 - 20)}px, ${high / 2 - side[1] * (high / 2 - 20)}px) rotate(${Math.abs(side[0]) < 1 ? (side[1] > 0 ? 0 : 180) : side[0] > 0 ? 90 : -90}deg)`;
       tag.shown = world.target === f ? 0.7 : Math.max(0, tag.shown - dt);
@@ -245,7 +248,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (s) m.position.set(s.x, s.y, s.z);
     });
     effects.update(dt);
-    square.update(v.set(world.me.x, 0, world.me.z));
+    square.update(v.set(world.me.x, 0, world.me.z), camera);
   };
 
   view.resize();

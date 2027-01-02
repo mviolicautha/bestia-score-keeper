@@ -6,9 +6,10 @@
  * il resto: vita, punti, rientri, roba da raccogliere e chi è mosso dal computer. Gli altri hanno comunque tutto, così
  * l'arbitro può cambiare in ogni momento (`promote`, `demote`).
  */
-import { BASES, cast, clamp, clear, floor, inside, push, SPAWNS, touch, type Vec } from "./arena";
+import { clamp, touch, type Arena, type Vec } from "./arena";
 import { ARSENAL, HEADSHOT, LOB, WEAPONS, type WeaponId } from "./armi";
 import { Brain, type Skill } from "./computer";
+import { MAPS, type MapId } from "./mappe";
 
 export type Mode = "squadre" | "tutti";
 export const TEAMS = [{ name: "Spade", color: "#4f9dff" }, { name: "Coppe", color: "#ff5f57" }] as const;
@@ -22,6 +23,8 @@ export interface Setup {
   goal: number;
   seconds: number;
   skill: Skill;
+  /** In che piazza; se non si dice, quella di Cortona. */
+  map?: MapId;
 }
 
 /** Quello che uno vuole fare adesso. */
@@ -75,17 +78,11 @@ const RUN = 4.9, BODY = 0.34, HEAL = 50, GUN_UP = 1.38;
 /** Dove si colpisce una persona: altezza e raggio; la prima è la testa. */
 const SHAPE = [[1.62, 0.2], [1.22, 0.27], [0.88, 0.26], [0.45, 0.2]] as const;
 const ROLLED = [[0.62, 0.2], [0.5, 0.42]] as const;
-const PADS: readonly [Goods, number, number][] = [
-  ["mitra", -13.6, 1.4], ["mitra", 12.4, -1.2], ["doppietta", 2.6, -11.6], ["doppietta", 4.4, 12.6],
-  // In cima alla scalinata, davanti al portale: ci si arriva allo scoperto.
-  ["bombarda", -13.4, -13],
-  ["panino", -20.2, 7.6], ["panino", 17.6, 17], ["panino", 20.4, -18.6], ["panino", -9.4, -20.2],
-];
 const BACK: Record<Goods, number> = { mitra: 14, doppietta: 14, bombarda: 24, panino: 16 };
 const { sin, cos, hypot, max, min, exp } = Math;
 
 /** Entrando si guarda dove c'è più piazza davanti. */
-function facing(x: number, z: number): number {
+function facing({ cast, floor, inside }: Arena, x: number, z: number): number {
   let best = 0, yaw = 0;
   for (let i = 0; i < 32; i++) {
     const a = (i / 16) * Math.PI, free = cast([x, floor(x, z) + 1, z], [sin(a), 0, cos(a)], 40);
@@ -96,12 +93,11 @@ function facing(x: number, z: number): number {
   return yaw;
 }
 export const aimOf = (yaw: number, pitch: number): Vec => [sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)];
-/** La testa o il petto di uno, per mirare. */
-export const chest = (f: Fighter, y = 1.15): Vec => [f.x, floor(f.x, f.z) + (f.rolling > 0 ? 0.5 : y), f.z];
 
 export class World {
+  readonly arena: Arena;
   readonly fighters: Fighter[];
-  readonly pads: Pad[] = PADS.map(([what, x, z]) => ({ what, x, z, back: what === "bombarda" ? 10 : 0 }));
+  readonly pads: Pad[];
   shells: Shell[] = [];
   events: WorldEvent[] = [];
   phase: "via" | "gioco" | "fine" = "via";
@@ -117,16 +113,20 @@ export class World {
   claims: Claim[] = [];
 
   constructor(readonly setup: Setup, readonly random: () => number = Math.random, readonly mine = 0, public boss = true) {
-    const placed = [0, 0];
+    this.arena = MAPS[setup.map ?? "repubblica"].arena;
+    const { bases, pads, spawns } = this.arena, placed = [0, 0];
+    this.pads = pads.map(([what, x, z]) => ({ what, x, z, back: what === "bombarda" ? 10 : 0 }));
     this.fighters = setup.fighters.map(({ name, team, human }, id) => {
-      const [x, z] = setup.mode === "squadre" ? BASES[team][placed[team]++ % 4] : SPAWNS[id % SPAWNS.length];
+      const [x, z] = setup.mode === "squadre" ? bases[team][placed[team]++ % 4] : spawns[id % spawns.length];
       return {
-        id, name, team, x, z, vx: 0, vz: 0, yaw: facing(x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
+        id, name, team, x, z, vx: 0, vz: 0, yaw: facing(this.arena, x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
         reloading: 0, wait: 0, rolling: 0, rollX: 0, rollZ: 0, rest: 0, fired: 9, hurt: 99, kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, streak: 0, best: 0,
-        brain: !boss || human || id === mine ? null : new Brain(setup.skill, random), far: id !== mine && (!boss || !!human),
+        brain: !boss || human || id === mine ? null : new Brain(this.arena.paths(), setup.skill, random), far: id !== mine && (!boss || !!human),
       };
     });
   }
+  /** La testa o il petto di uno, per mirare. */
+  chest(f: Fighter, y = 1.15): Vec { return [f.x, this.arena.floor(f.x, f.z) + (f.rolling > 0 ? 0.5 : y), f.z]; }
   get me() { return this.fighters[this.mine]; }
   /** Da adesso decide questo telefono. `here`: chi si muove ancora dal suo; gli altri li prende il computer. */
   promote(here: (id: number) => boolean) {
@@ -143,7 +143,7 @@ export class World {
   drive(id: number, human: boolean) {
     const f = this.fighters[id];
     f.far = human && id !== this.mine;
-    f.brain = human ? null : f.brain ?? new Brain(this.setup.skill, this.random);
+    f.brain = human ? null : f.brain ?? new Brain(this.arena.paths(), this.setup.skill, this.random);
   }
   foes(a: Fighter, b: Fighter) { return a !== b && (this.setup.mode === "tutti" || a.team !== b.team); }
   score(team: Team) { return this.fighters.reduce((n, f) => n + (f.team === team ? f.kills : 0), 0); }
@@ -165,9 +165,9 @@ export class World {
 
   /** Da dove guarda chi gioca: la camera sta dietro alla spalla destra, e si avvicina se ha un muro alle spalle. */
   eye(f: Fighter, { yaw, pitch }: { yaw: number; pitch: number } = f): { at: Vec; dir: Vec; pivot: Vec } {
-    const { side, up, back } = this.view, dir = aimOf(yaw, pitch), head: Vec = [f.x, floor(f.x, f.z) + 1.62, f.z];
+    const { side, up, back } = this.view, dir = aimOf(yaw, pitch), head: Vec = [f.x, this.arena.floor(f.x, f.z) + 1.62, f.z];
     const go = (from: Vec, d: Vec, long: number): Vec => {
-      const free = max(0, cast(from, d, long + 0.2) - 0.2);
+      const free = max(0, this.arena.cast(from, d, long + 0.2) - 0.2);
       const k = min(long, free);
       return [from[0] + d[0] * k, from[1] + d[1] * k, from[2] + d[2] * k];
     };
@@ -179,7 +179,7 @@ export class World {
   /** Il punto sotto il mirino: la mira si aggancia un filo a chi ci passa vicino. */
   private sight(f: Fighter): Vec {
     const { pivot, dir } = this.eye(f), reach = WEAPONS[f.weapon].reach;
-    let long = cast(pivot, dir, reach), best = this.assist, pull: Vec | null = null;
+    let long = this.arena.cast(pivot, dir, reach), best = this.assist, pull: Vec | null = null;
     this.target = null;
     for (const o of this.fighters) {
       if (!this.foes(f, o) || o.out > 0) continue;
@@ -189,14 +189,14 @@ export class World {
     if (!this.target)
       for (const o of this.fighters) {
         if (!this.foes(f, o) || o.out > 0) continue;
-        const c = chest(o), v: Vec = [c[0] - pivot[0], c[1] - pivot[1], c[2] - pivot[2]], d = hypot(...v), off = Math.acos(clamp((v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / d, -1, 1)) - 0.28 / d;
-        if (off < best && d < reach && clear(pivot, c)) { best = off; pull = c; this.target = o; }
+        const c = this.chest(o), v: Vec = [c[0] - pivot[0], c[1] - pivot[1], c[2] - pivot[2]], d = hypot(...v), off = Math.acos(clamp((v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2]) / d, -1, 1)) - 0.28 / d;
+        if (off < best && d < reach && this.arena.clear(pivot, c)) { best = off; pull = c; this.target = o; }
       }
     return pull ?? [pivot[0] + dir[0] * long, pivot[1] + dir[1] * long, pivot[2] + dir[2] * long];
   }
   private meets(o: Fighter, from: Vec, dir: Vec): { at: number; head: boolean } | null {
     let at = Infinity, head = false;
-    const feet = floor(o.x, o.z);
+    const feet = this.arena.floor(o.x, o.z);
     (o.rolling > 0 ? ROLLED : SHAPE).forEach(([y, r], i) => {
       const t = touch(from, dir, [o.x, feet + y, o.z], r);
       if (t < at) { at = t; head = i === 0; }
@@ -236,8 +236,8 @@ export class World {
       const k = a.far ? 0 : b.far ? 1 : 0.5;
       a.x -= nx * gap * k; a.z -= nz * gap * k;
       b.x += nx * gap * (1 - k); b.z += nz * gap * (1 - k);
-      if (!a.far) push(a, BODY);
-      if (!b.far) push(b, BODY);
+      if (!a.far) this.arena.push(a, BODY);
+      if (!b.far) this.arena.push(b, BODY);
     }));
     this.fly(dt);
     for (const p of this.pads) {
@@ -332,7 +332,7 @@ export class World {
     }
     f.x += f.vx * dt;
     f.z += f.vz * dt;
-    push(f, BODY);
+    this.arena.push(f, BODY);
 
     // Armi.
     if (i.swap) this.draw(f, i.swap);
@@ -365,7 +365,7 @@ export class World {
   }
 
   private shoot(f: Fighter, pellets: number) {
-    const w = WEAPONS[f.weapon], out: Vec = aimOf(f.yaw, f.pitch), from: Vec = [f.x - cos(f.yaw) * 0.16, floor(f.x, f.z) + GUN_UP, f.z + sin(f.yaw) * 0.16];
+    const w = WEAPONS[f.weapon], out: Vec = aimOf(f.yaw, f.pitch), from: Vec = [f.x - cos(f.yaw) * 0.16, this.arena.floor(f.x, f.z) + GUN_UP, f.z + sin(f.yaw) * 0.16];
     let dir = out;
     if (!f.brain) {
       // Il colpo parte dall'arma ma va dove guarda il mirino.
@@ -384,7 +384,7 @@ export class World {
     const yaw = Math.atan2(dir[0], dir[2]), pitch = Math.asin(clamp(dir[1], -1, 1));
     for (let n = 0; n < pellets; n++) {
       const turn = this.random() * Math.PI * 2, wide = Math.sqrt(this.random()) * w.spread, d = aimOf(yaw + cos(turn) * wide, pitch + sin(turn) * wide);
-      let long = cast(from, d, w.reach), hit: { o: Fighter; head: boolean } | null = null;
+      let long = this.arena.cast(from, d, w.reach), hit: { o: Fighter; head: boolean } | null = null;
       const wall = long < w.reach;
       for (const o of this.fighters) {
         if (!this.foes(f, o) || o.out > 0) continue;
@@ -413,7 +413,7 @@ export class World {
       s.age += dt;
       s.vy -= LOB.gravity * dt;
       const v = hypot(s.vx, s.vy, s.vz), long = v * dt, from: Vec = [s.x, s.y, s.z], dir: Vec = [s.vx / v, s.vy / v, s.vz / v], by = this.fighters[s.by];
-      let go = cast(from, dir, long), stop = go < long || s.age > 4;
+      let go = this.arena.cast(from, dir, long), stop = go < long || s.age > 4;
       for (const o of this.fighters) {
         if (o.out > 0 || !this.foes(by, o)) continue;
         const t = this.meets(o, from, dir);
@@ -434,8 +434,8 @@ export class World {
     let any = false;
     for (const o of this.fighters) {
       if (o.out > 0 || (o !== by && !this.foes(by, o))) continue;
-      const c = chest(o, 0.95), d = hypot(c[0] - at[0], c[1] - at[1], c[2] - at[2]);
-      if (d > wide || !clear([at[0], at[1] + 0.1, at[2]], c)) continue;
+      const c = this.chest(o, 0.95), d = hypot(c[0] - at[0], c[1] - at[1], c[2] - at[2]);
+      if (d > wide || !this.arena.clear([at[0], at[1] + 0.1, at[2]], c)) continue;
       if (o !== by) any = true;
       this.harm(o, by, w.damage * (1 - 0.75 * clamp((d - 0.8) / (wide - 0.8), 0, 1)) * (o === by ? 0.45 : 1), "bombarda", false, c);
     }
@@ -470,9 +470,9 @@ export class World {
   /** Rientra dove gli avversari sono più lontani, meglio se non lo vedono. */
   private enter(f: Fighter) {
     const foes = this.fighters.filter((o) => o.out <= 0 && this.foes(f, o));
-    let best = -Infinity, at = SPAWNS[0];
-    for (const s of SPAWNS) {
-      const near = min(30, ...foes.map((o) => hypot(o.x - s[0], o.z - s[1]))), seen = foes.some((o) => clear(chest(o, 1.5), [s[0], floor(...s) + 1.2, s[1]]));
+    let best = -Infinity, at = this.arena.spawns[0];
+    for (const s of this.arena.spawns) {
+      const near = min(30, ...foes.map((o) => hypot(o.x - s[0], o.z - s[1]))), seen = foes.some((o) => this.arena.clear(this.chest(o, 1.5), [s[0], this.arena.floor(...s) + 1.2, s[1]]));
       const busy = this.fighters.some((o) => o !== f && o.out <= 0 && hypot(o.x - s[0], o.z - s[1]) < 1.2);
       const worth = near - (seen ? 9 : 0) - (busy ? 40 : 0) + this.random() * 6;
       if (worth > best) { best = worth; at = s; }
@@ -481,7 +481,7 @@ export class World {
   }
   private place(f: Fighter, x: number, z: number) {
     Object.assign(f, {
-      x, z, vx: 0, vz: 0, yaw: facing(x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
+      x, z, vx: 0, vz: 0, yaw: facing(this.arena, x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
       weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
     } satisfies Partial<Fighter>);
     f.brain?.reset();

@@ -1,13 +1,13 @@
 /** Scie dei colpi, fiammate, scintille, gettoni che volano e scoppi. Tutto già pronto all'inizio: giocando non si crea niente. */
 import * as THREE from "three";
-import { floor } from "../arena";
+import type { Arena } from "../arena";
 import { painted, type Own } from "./batch";
 
 const BITS = 320, TRACES = 48, FLASHES = 10, PUFFS = 28;
 const Z = new THREE.Vector3(0, 0, 1), { random, max, min } = Math;
 type V = THREE.Vector3;
 
-export function createEffects(own: Own) {
+export function createEffects(own: Own, floor: Arena["floor"]) {
   const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), hidden = new THREE.Matrix4().makeScale(0, 0, 0), e = new THREE.Euler();
 

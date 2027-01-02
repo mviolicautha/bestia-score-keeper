@@ -6,6 +6,7 @@
  */
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
 import { SKILLS, type Skill } from "../computer";
+import { MAP_IDS, type MapId } from "../mappe";
 import { COUNTDOWN, World, type Claim, type Intent, type Mode, type Team, type WorldEvent } from "../mondo";
 import { GOALS, lineup, MAX, MINUTES, sameName, SIZES } from "../partita";
 import type { Msg, Wire } from "./filo";
@@ -13,7 +14,7 @@ import { dumpOf, isLife, isPose, lifeOf, poseOf, restore, setLife, setPose, type
 import { Trail } from "./scia";
 
 export interface Seat { id: string; name: string; character: CharacterConfig | null; team?: Team }
-export interface Rules { mode: Mode; size: number; goal: number; minutes: number; skill: Skill }
+export interface Rules { map: MapId; mode: Mode; size: number; goal: number; minutes: number; skill: Skill }
 /** Uno in campo; `seat`: chi lo comanda, null per quelli del bar. */
 export interface Player { name: string; team: Team; character: CharacterConfig | null; seat: string | null }
 export interface Match { n: number; rules: Rules; players: Player[] }
@@ -56,7 +57,7 @@ const faceIn = (v: unknown) => { const c = normalize(v as CharacterConfig); retu
 const teamIn = (v: unknown): { team?: Team } => (v === 0 || v === 1 ? { team: v } : {});
 export function rulesIn(v: unknown): Rules {
   const r = (v ?? {}) as Partial<Rules>, mode: Mode = r.mode === "tutti" ? "tutti" : "squadre";
-  return { mode, size: one(SIZES, r.size, 6), goal: one(GOALS[mode], r.goal, GOALS[mode][1]), minutes: one(MINUTES, r.minutes, 5), skill: one(Object.keys(SKILLS) as Skill[], r.skill, "sveglio") };
+  return { map: one(MAP_IDS, r.map, "repubblica"), mode, size: one(SIZES, r.size, 6), goal: one(GOALS[mode], r.goal, GOALS[mode][1]), minutes: one(MINUTES, r.minutes, 5), skill: one(Object.keys(SKILLS) as Skill[], r.skill, "sveglio") };
 }
 /** La stanza come arriva da fuori, rimessa in ordine; null se non si capisce. */
 export function roomIn(v: unknown): Room | null {
@@ -374,8 +375,8 @@ export class Session {
     this.arrived.clear();
     const mine = m?.players.findIndex((p) => p.seat === this.id) ?? -1;
     if (!m || mine < 0) return;
-    const lead = this.boss === this.id, { mode, goal, minutes, skill } = m.rules;
-    this.world = new World({ mode, goal, seconds: minutes * 60, skill, fighters: m.players.map((p) => ({ name: p.name, team: p.team, human: !!p.seat })) }, this.random, mine, lead);
+    const lead = this.boss === this.id, { map, mode, goal, minutes, skill } = m.rules;
+    this.world = new World({ map, mode, goal, seconds: minutes * 60, skill, fighters: m.players.map((p) => ({ name: p.name, team: p.team, human: !!p.seat })) }, this.random, mine, lead);
     this.trails = m.players.map(() => new Trail());
     this.odd = m.players.map(() => 0);
     this.ready = lead;

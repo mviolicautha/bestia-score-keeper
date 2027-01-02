@@ -16,7 +16,7 @@ import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { TEAMS, type Team } from "@/sparatutto/mondo";
 import { lineup, loadChoice, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Person, type Tally } from "@/sparatutto/partita";
-import { HoldPick, ModePick, RulesForm } from "@/sparatutto/Regole";
+import { HoldPick, MapPick, ModePick, RulesForm } from "@/sparatutto/Regole";
 import { canPlayOnline } from "@/sparatutto/rete/radio";
 import { newRoom } from "@/sparatutto/rete/useStanza";
 
@@ -111,7 +111,8 @@ export default function ShooterHome() {
       <h1 className="text-2xl font-black leading-tight">Sfida in piazza</h1>
       <p className="mt-1 text-sm text-white/60">In 3D, alle spalle del tuo personaggio. Da soli contro il computer, o con gli amici ognuno dal suo telefono.</p>
 
-      <ModePick className="mt-5" mode={mode} onPick={set} />
+      <MapPick className="mt-5" map={choice.map} onPick={set} />
+      <ModePick className="mt-3" mode={mode} onPick={set} />
       {/* Un computer non si gira. */}
       <HoldPick className="mt-4 hidden pointer-coarse:block" />
 
@@ -120,7 +121,7 @@ export default function ShooterHome() {
       </Button>
       {canPlayOnline && (
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <Button variant="secondary" className="flex items-center justify-center gap-2 text-sm" onClick={() => { const { goal, minutes, size, skill } = choice; router.push(`/sparatutto/s/${newRoom({ mode, goal, minutes, size, skill })}`); }}><Smartphone size={18} /> Ognuno dal suo</Button>
+          <Button variant="secondary" className="flex items-center justify-center gap-2 text-sm" onClick={() => { const { map, goal, minutes, size, skill } = choice; router.push(`/sparatutto/s/${newRoom({ map, mode, goal, minutes, size, skill })}`); }}><Smartphone size={18} /> Ognuno dal suo</Button>
           <Button variant="secondary" className="flex items-center justify-center gap-2 text-sm" onClick={() => setCode("")}><KeyRound size={18} /> Ho un codice</Button>
         </div>
       )}
@@ -174,6 +175,7 @@ export default function ShooterHome() {
           </dl>
         </section>
       )}
+      <p className="mt-7 text-center text-[11px] leading-snug text-white/35">Piante delle piazze: © <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a> (ODbL), Overture Maps. Quote del terreno: TINITALY 1.1, INGV (CC BY 4.0).</p>
     </main>
   );
 }

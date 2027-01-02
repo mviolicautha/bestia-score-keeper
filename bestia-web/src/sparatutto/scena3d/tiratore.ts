@@ -1,5 +1,5 @@
 /** Uno che gioca: il suo personaggio vestito come nel profilo, che corre, mira, fa la capriola e cade. */
-import { floor } from "../arena";
+import type { Arena } from "../arena";
 import * as THREE from "three";
 import { Character3D, type Assets, type ExprId, type Look } from "@/components/tavolo3d/characters3d";
 import { createBody, mix, WRIST_TO_PALM, type Body, type Stance, type V3 } from "@/components/tavolo3d/inpiedi";
@@ -55,7 +55,7 @@ export class Shooter {
   private flinch = 0;
   private shaded = true;
 
-  constructor(arms: Arms) {
+  constructor(arms: Arms, private readonly floor: Arena["floor"]) {
     this.guns = Object.fromEntries(ARSENAL.map((id) => [id, arms.gun(id)])) as Record<WeaponId, THREE.Group>;
     this.gun.add(...Object.values(this.guns), this.tip);
     this.tumble.add(this.gun);
@@ -93,7 +93,7 @@ export class Shooter {
     const over = this.ending !== null, down = over ? 0 : f.out > 0 ? RESPAWN - f.out : 0, lying = !over && f.out > 0;
     this.group.visible = !lying || down < LYING;
     if (!this.group.visible) return;
-    this.group.position.set(f.x, floor(f.x, f.z), f.z);
+    this.group.position.set(f.x, this.floor(f.x, f.z), f.z);
     this.tumble.visible = seen;
     if (!seen) return;
     this.group.rotation.y = f.yaw;
