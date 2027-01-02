@@ -48,6 +48,18 @@ export interface GroupTable {
   members: Record<string, string>;
 }
 
+/** Una riga della chat della partita. */
+export interface ChatMessage {
+  id: number;
+  name: string;
+  text: string;
+  at: string;
+  /** L'ho scritta io. */
+  mine: boolean;
+}
+/** Quanto può essere lungo un messaggio (lo dice anche 0028_biliardo_chat.sql). */
+export const CHAT_MAX = 200;
+
 /** La partita è andata avanti mentre si salvava. */
 export class ConflictError extends Error {}
 /** Quel giocatore è già collegato a un altro telefono. */
@@ -75,6 +87,10 @@ export interface BiliardoStore {
   /** Tutte le partite finite che vedo, o solo quelle di una compagnia. */
   finished(groupId?: string): Promise<FinishedGame[]>;
   subscribe(id: string | null, onChange: () => void): () => void;
+  /** Gli ultimi messaggi, dal più vecchio; null se qui la chat non c'è. */
+  chat(id: string): Promise<ChatMessage[] | null>;
+  say(id: string, text: string): Promise<void>;
+  subscribeChat(id: string, onChange: () => void): () => void;
 }
 
 /** Oltre questo tempo (ms) una richiesta è persa. */

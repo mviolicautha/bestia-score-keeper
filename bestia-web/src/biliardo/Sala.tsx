@@ -7,6 +7,7 @@ import { Button, Sheet } from "@/components/Sheet";
 import { Avatar, ConfirmDialog, Toast, haptic, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { usePref } from "@/lib/prefs";
 import { unlock } from "@/lib/sounds";
+import { Bubbles, ChatButton, ChatPanel } from "./Chiacchiere";
 import { Nudge, Power, Spin } from "./Comandi";
 import { nameOf, placed, sideOf, teamName, type BiliardoEvent, type BiliardoState, type Side } from "./engine";
 import { useLiveAim } from "./mira";
@@ -17,6 +18,7 @@ import { Scoreboard, spoken, tell } from "./Segnapunti";
 import { sounds } from "./suoni";
 import { rack } from "./table";
 import { settle, Top, turned, useClock, useTouch } from "./Tavolo";
+import { useChat } from "./useChat";
 import type { TableView } from "./vista";
 
 const VIEWS = [
@@ -28,7 +30,7 @@ type ViewId = (typeof VIEWS)[number]["id"];
 const IDS = VIEWS.map((v) => v.id);
 
 export interface SalaProps {
-  /** La partita a cui collegare la mira in diretta; null se non serve. */
+  /** La partita online, per la mira in diretta e la chat; null se si gioca su un dispositivo solo. */
   gameId: string | null;
   events: readonly BiliardoEvent[];
   /** Questo schermo tira per quel giocatore? */
@@ -75,6 +77,7 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
   const [audio, setAudio] = usePref("biliardo-suoni", "on", ["on", "off"] as const);
   const [spin, setSpin] = useState<Aim["spin"]>([0, 0]);
   const [open, setOpen] = useState(false);
+  const chat = useChat(gameId), [chatting, setChatting] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [caption, setCaption] = useState<(ReturnType<typeof tell> & object) | null>(null);
@@ -192,12 +195,20 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
             </button>
           )}
         </div>
-        <div role="group" aria-label="Da dove si guarda" className={`pointer-events-auto flex w-fit gap-1 rounded-full bg-night-950/70 p-1 ring-1 ring-white/10 ${tv ? "self-end" : ""}`}>
-          {VIEWS.filter((v) => v.id !== "occhi" || !watching).map(({ id, label, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => choose(id)} aria-pressed={seen === id} aria-label={label} title={label} className={`grid h-10 w-10 place-items-center rounded-full outline-none transition focus-visible:ring-4 focus-visible:ring-gold-400 ${seen === id ? "bg-gold-400 text-night-950" : "text-white/70 hover:bg-white/10"}`}>
-              <Icon size={19} />
-            </button>
-          ))}
+        <div className={`flex items-start gap-2 ${tv ? "justify-end" : ""}`}>
+          <div role="group" aria-label="Da dove si guarda" className="pointer-events-auto flex w-fit shrink-0 gap-1 rounded-full bg-night-950/70 p-1 ring-1 ring-white/10">
+            {VIEWS.filter((v) => v.id !== "occhi" || !watching).map(({ id, label, icon: Icon }) => (
+              <button key={id} type="button" onClick={() => choose(id)} aria-pressed={seen === id} aria-label={label} title={label} className={`grid h-10 w-10 place-items-center rounded-full outline-none transition focus-visible:ring-4 focus-visible:ring-gold-400 ${seen === id ? "bg-gold-400 text-night-950" : "text-white/70 hover:bg-white/10"}`}>
+                <Icon size={19} />
+              </button>
+            ))}
+          </div>
+          {!tv && chat.messages && (
+            <>
+              <div className="flex min-h-12 min-w-0 flex-1 flex-col items-end justify-center">{!chatting && <Bubbles list={chat.fresh.slice(-1)} onOpen={() => setChatting(true)} />}</div>
+              <ChatButton unread={chat.unread} onClick={() => setChatting(true)} />
+            </>
+          )}
         </div>
       </header>
 
@@ -231,6 +242,7 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
           <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-full px-3 font-bold text-gold-400">Ricarica</button>
         </div>
       )}
+      {tv && <div role="log" aria-label="Chat" className="pointer-events-none absolute bottom-[1em] left-[1em] flex w-[24em] max-w-[45%] flex-col items-start gap-[0.4em] text-[1.1em]"><Bubbles list={chat.fresh} /></div>}
       {corner && <div className="absolute bottom-[1em] right-[1em] w-[9em]">{corner}</div>}
 
       {s.phase !== "gioco" && phase === "mira" && (
@@ -271,6 +283,7 @@ export function Sala({ gameId, events, plays, play, exit, menu, tv = false, corn
           )}
         </div>
       </Sheet>
+      <ChatPanel chat={chat} s={s} open={chatting} onClose={() => setChatting(false)} />
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
       <Toast toast={toast} onDone={() => setToast(null)} />
     </main>
