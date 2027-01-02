@@ -15,11 +15,17 @@ class Bar {
   phones = new Map<string, Phone>();
   mail: { at: number; to: string; from: string; text: string }[] = [];
   random = dice(11);
+  private readonly last = new Map<string, number>();
   /** Chi non ha rete. */
   cut = new Set<string>();
   constructor(readonly delay = 40, readonly loss = 0.05, readonly direct = true) {}
   post(from: string, to: string | null, m: Msg, sure: boolean) {
-    for (const id of this.phones.keys()) if (id !== from && (to === null || to === id) && !this.cut.has(from) && !this.cut.has(id) && (sure || this.random() > this.loss)) this.mail.push({ at: this.now + this.delay * (0.7 + this.random() * 0.8), to: id, from, text: write(m) });
+    for (const id of this.phones.keys()) if (id !== from && (to === null || to === id) && !this.cut.has(from) && !this.cut.has(id) && (sure || this.random() > this.loss)) {
+      let at = this.now + this.delay * (0.7 + this.random() * 0.8);
+      // Quelli sicuri arrivano in ordine, come sul filo vero; quelli svelti possono scavalcarli.
+      if (sure) this.last.set(from + id, (at = Math.max(at, this.last.get(from + id) ?? 0)));
+      this.mail.push({ at, to: id, from, text: write(m) });
+    }
   }
   add(id: string, name: string, o: { founder?: Rules; saved?: Saved | null } = {}) {
     const p = new Phone(this, id, name, o);
@@ -145,6 +151,20 @@ it("l'arbitro va in crash: la partita continua da dov'era, lui torna e ritrova i
   expect(b.w.fighters[back.w.mine].brain).toBeNull();
 });
 
+it("un messaggio svelto di prima che arriva dopo il passaggio di mano non conta", () => {
+  const { bar, a, b, c } = trio();
+  a.s.begin();
+  bar.run(8);
+  const old = { k: "io", b: "a", term: 1, n: 2 };
+  a.s.hide(true);
+  a.frozen = true;
+  bar.run(0.2);
+  b.hear("a", old);
+  c.hear("a", old);
+  bar.run(0.2);
+  expect(bosses(b, c)).toEqual(["b", "b"]);
+  expect(b.v.ready).toBe(true);
+});
 it("l'arbitro blocca il telefono: passa la mano subito, e al ritorno non si riprende la partita", () => {
   const { bar, a, b, c } = trio();
   a.s.begin();

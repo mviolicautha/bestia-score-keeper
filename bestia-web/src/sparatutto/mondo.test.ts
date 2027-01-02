@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASES, blocked, cast, clear, Paths, push, SPAWNS, type Vec } from "./arena";
+import { BASES, blocked, cast, clear, floor, FOOT, ground, inside, Paths, place, push, SPAWNS, STAIR, type Vec } from "./arena";
 import { WEAPONS } from "./armi";
 import type { Skill } from "./computer";
 import { HP, RESPAWN, SAFE, still, World, type Intent, type Mode, type WorldEvent } from "./mondo";
@@ -26,8 +26,8 @@ function duel(far = 8, mode: Mode = "tutti") {
   const w = make(2, mode), [me, foe] = w.fighters;
   foe.brain!.think = () => still(Math.PI);
   run(w, 3.05);
-  Object.assign(me, { x: -8, z: -4, yaw: 0, safe: 0 });
-  Object.assign(foe, { x: -8, z: -4 + far, yaw: Math.PI, safe: 0 });
+  Object.assign(me, { x: 4, z: -9.5, yaw: 0, safe: 0 });
+  Object.assign(foe, { x: 4, z: -9.5 + far, yaw: Math.PI, safe: 0 });
   return { w, me, foe };
 }
 /** Mira al petto dell'altro partendo dalla camera. */
@@ -37,7 +37,7 @@ function at(w: World, y = 1.15): Partial<Intent> {
   for (let i = 0; i < 6; i++) {
     const { pivot } = w.eye(w.me, { yaw, pitch }), dx = foe.x - pivot[0], dz = foe.z - pivot[2];
     yaw = Math.atan2(dx, dz);
-    pitch = Math.atan2(y - pivot[1], Math.hypot(dx, dz));
+    pitch = Math.atan2(floor(foe.x, foe.z) + y - pivot[1], Math.hypot(dx, dz));
   }
   return { yaw, pitch };
 }
@@ -51,16 +51,34 @@ describe("piazza", () => {
       for (const [a, b] of SPAWNS) expect(paths.steps({ x: a, z: b })).toBeLessThan(Infinity);
     }
   });
-  it("muri e fontana fermano i colpi, il banco solo in basso", () => {
-    expect(cast([0, 1.4, 10], [0, 0, -1], 50)).toBeCloseTo(9.5);
-    expect(clear([-8.6, 0.5, 3], [-8.6, 0.5, 9])).toBe(false);
-    expect(clear([-8.6, 1.5, 3], [-8.6, 1.5, 9])).toBe(true);
-    expect(cast([5, 1, 5], [0, -1, 0], 50)).toBeCloseTo(1);
+  it("le facciate fermano i colpi, le transenne no, il banco solo in basso", () => {
+    const from = (x: number, y: number, z: number): Vec => [x, ground(x, z) + y, z];
+    expect(cast(from(-10, 1.4, 5), [0, 0, 1], 50)).toBeCloseTo(8.1, 1);
+    expect(cast(from(20.6, 3, 22.2), [0.8, 0.05, 0.6], 50)).toBe(50);
+    expect(clear(from(-10.5, 0.5, 0), from(-10.5, 0.5, 5))).toBe(false);
+    expect(clear(from(-10.5, 1.6, 0), from(-10.5, 1.6, 5))).toBe(true);
   });
-  it("nessuno passa attraverso le cose", () => {
-    const p = { x: 2, z: 0.1 };
+  it("il suolo segue la pendenza e i gradini: un colpo verso terra si ferma lì", () => {
+    const [x, z] = place(STAIR, 0, -STAIR.run / 2), [px, pz] = place(STAIR, 0, -STAIR.run - 1);
+    expect(floor(x, z)).toBeCloseTo(FOOT + STAIR.high / 2);
+    expect(floor(px, pz)).toBeCloseTo(FOOT + STAIR.high);
+    for (const [a, b] of [[x, z], [px, pz], [4, 0], [-15, 8]]) expect(cast([a, floor(a, b) + 3, b], [0, -1, 0], 50)).toBeCloseTo(3, 2);
+  });
+  it("sulla scalinata si sale a piedi, di lato ci sono i muretti", () => {
+    const w = make(2), me = w.me, [x, z] = place(STAIR, 0, 1.5);
+    run(w, 3.05);
+    Object.assign(me, { x, z });
+    run(w, 2.6, { yaw: STAIR.turn + Math.PI, ahead: 1 });
+    expect(floor(me.x, me.z)).toBeCloseTo(FOOT + STAIR.high, 1);
+    run(w, 3, { yaw: STAIR.turn + Math.PI / 2, ahead: 1 });
+    expect(floor(me.x, me.z)).toBeGreaterThan(FOOT + STAIR.high - 0.5);
+  });
+  it("nessuno passa attraverso le cose, né attraverso i muri", () => {
+    const p = { x: -9.8, z: 8.6 }, q = { x: -10, z: 13 };
     expect(push(p, 0.35)).toBe(true);
-    expect(Math.hypot(p.x, p.z)).toBeCloseTo(2.85);
+    expect(Math.hypot(p.x + 10, p.z - 8.6)).toBeCloseTo(0.85);
+    expect(push(q, 0.35)).toBe(true);
+    expect(blocked(q.x, q.z, 0.34)).toBe(false);
   });
 });
 
@@ -76,14 +94,14 @@ describe("sparare", () => {
   });
   it("dietro un riparo non si viene colpiti", () => {
     const { w, me, foe } = duel();
-    Object.assign(me, { x: -14, z: 1 });
-    Object.assign(foe, { x: -14, z: 7.5 });
+    Object.assign(me, { x: -10.5, z: -0.5 });
+    Object.assign(foe, { x: -10.5, z: 3.7 });
     w.assist = 0;
-    run(w, 1, () => ({ ...at(w, 0.8), fire: true }));
+    run(w, 1, () => ({ ...at(w, 0.55), fire: true }));
     expect(foe.hp).toBe(HP);
   });
   it("finito il caricatore si ricarica da solo", () => {
-    const { w, me } = duel(30);
+    const { w, me } = duel(20);
     run(w, WEAPONS.pistola.clip * WEAPONS.pistola.every + 0.2, { yaw: Math.PI, fire: true });
     expect(me.bag.pistola!.clip).toBe(0);
     expect(me.reloading).toBeGreaterThan(0);
@@ -174,7 +192,7 @@ describe("computer", () => {
       w.step(1 / 30, still());
       for (const f of w.fighters) {
         expect(Number.isFinite(f.x + f.z + f.yaw + f.pitch + f.hp)).toBe(true);
-        expect(Math.max(Math.abs(f.x), Math.abs(f.z))).toBeLessThan(24);
+        expect(inside(f.x, f.z)).toBe(true);
       }
       me.push([w.me.x, 0, w.me.z]);
       w.take();

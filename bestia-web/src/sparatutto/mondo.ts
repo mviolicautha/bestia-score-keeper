@@ -6,7 +6,7 @@
  * il resto: vita, punti, rientri, roba da raccogliere e chi è mosso dal computer. Gli altri hanno comunque tutto, così
  * l'arbitro può cambiare in ogni momento (`promote`, `demote`).
  */
-import { BASES, cast, clamp, clear, push, SPAWNS, touch, type Vec } from "./arena";
+import { BASES, cast, clamp, clear, floor, inside, push, SPAWNS, touch, type Vec } from "./arena";
 import { ARSENAL, HEADSHOT, LOB, WEAPONS, type WeaponId } from "./armi";
 import { Brain, type Skill } from "./computer";
 
@@ -76,15 +76,28 @@ const RUN = 4.9, BODY = 0.34, HEAL = 50, GUN_UP = 1.38;
 const SHAPE = [[1.62, 0.2], [1.22, 0.27], [0.88, 0.26], [0.45, 0.2]] as const;
 const ROLLED = [[0.62, 0.2], [0.5, 0.42]] as const;
 const PADS: readonly [Goods, number, number][] = [
-  ["mitra", -12, 0.6], ["mitra", 12, -0.6], ["doppietta", 4.4, -9.6], ["doppietta", -4.4, 9.6], ["bombarda", 0, 4.6],
-  ["panino", -16.6, -10.6], ["panino", 16.6, 10.6], ["panino", 11.5, -11.5], ["panino", -11.5, 11.5],
+  ["mitra", -13.6, 1.4], ["mitra", 12.4, -1.2], ["doppietta", 2.6, -11.6], ["doppietta", 4.4, 12.6],
+  // In cima alla scalinata, davanti al portale: ci si arriva allo scoperto.
+  ["bombarda", -13.4, -13],
+  ["panino", -20.2, 7.6], ["panino", 17.6, 17], ["panino", 20.4, -18.6], ["panino", -9.4, -20.2],
 ];
 const BACK: Record<Goods, number> = { mitra: 14, doppietta: 14, bombarda: 24, panino: 16 };
 const { sin, cos, hypot, max, min, exp } = Math;
 
+/** Entrando si guarda dove c'è più piazza davanti. */
+function facing(x: number, z: number): number {
+  let best = 0, yaw = 0;
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 16) * Math.PI, free = cast([x, floor(x, z) + 1, z], [sin(a), 0, cos(a)], 40);
+    let far = 0;
+    while (far < free && inside(x + sin(a) * far, z + cos(a) * far)) far += 0.5;
+    if (far > best) { best = far; yaw = a; }
+  }
+  return yaw;
+}
 export const aimOf = (yaw: number, pitch: number): Vec => [sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)];
 /** La testa o il petto di uno, per mirare. */
-export const chest = (f: Fighter, y = 1.15): Vec => [f.x, f.rolling > 0 ? 0.5 : y, f.z];
+export const chest = (f: Fighter, y = 1.15): Vec => [f.x, floor(f.x, f.z) + (f.rolling > 0 ? 0.5 : y), f.z];
 
 export class World {
   readonly fighters: Fighter[];
@@ -108,7 +121,7 @@ export class World {
     this.fighters = setup.fighters.map(({ name, team, human }, id) => {
       const [x, z] = setup.mode === "squadre" ? BASES[team][placed[team]++ % 4] : SPAWNS[id % SPAWNS.length];
       return {
-        id, name, team, x, z, vx: 0, vz: 0, yaw: Math.atan2(-x, -z), pitch: 0, hp: HP, out: 0, safe: SAFE, weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
+        id, name, team, x, z, vx: 0, vz: 0, yaw: facing(x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
         reloading: 0, wait: 0, rolling: 0, rollX: 0, rollZ: 0, rest: 0, fired: 9, hurt: 99, kills: 0, deaths: 0, heads: 0, shots: 0, hits: 0, streak: 0, best: 0,
         brain: !boss || human || id === mine ? null : new Brain(setup.skill, random), far: id !== mine && (!boss || !!human),
       };
@@ -152,7 +165,7 @@ export class World {
 
   /** Da dove guarda chi gioca: la camera sta dietro alla spalla destra, e si avvicina se ha un muro alle spalle. */
   eye(f: Fighter, { yaw, pitch }: { yaw: number; pitch: number } = f): { at: Vec; dir: Vec; pivot: Vec } {
-    const { side, up, back } = this.view, dir = aimOf(yaw, pitch), head: Vec = [f.x, 1.62, f.z];
+    const { side, up, back } = this.view, dir = aimOf(yaw, pitch), head: Vec = [f.x, floor(f.x, f.z) + 1.62, f.z];
     const go = (from: Vec, d: Vec, long: number): Vec => {
       const free = max(0, cast(from, d, long + 0.2) - 0.2);
       const k = min(long, free);
@@ -183,8 +196,9 @@ export class World {
   }
   private meets(o: Fighter, from: Vec, dir: Vec): { at: number; head: boolean } | null {
     let at = Infinity, head = false;
+    const feet = floor(o.x, o.z);
     (o.rolling > 0 ? ROLLED : SHAPE).forEach(([y, r], i) => {
-      const t = touch(from, dir, [o.x, y, o.z], r);
+      const t = touch(from, dir, [o.x, feet + y, o.z], r);
       if (t < at) { at = t; head = i === 0; }
     });
     return at < Infinity ? { at, head } : null;
@@ -351,7 +365,7 @@ export class World {
   }
 
   private shoot(f: Fighter, pellets: number) {
-    const w = WEAPONS[f.weapon], out: Vec = aimOf(f.yaw, f.pitch), from: Vec = [f.x - cos(f.yaw) * 0.16, GUN_UP, f.z + sin(f.yaw) * 0.16];
+    const w = WEAPONS[f.weapon], out: Vec = aimOf(f.yaw, f.pitch), from: Vec = [f.x - cos(f.yaw) * 0.16, floor(f.x, f.z) + GUN_UP, f.z + sin(f.yaw) * 0.16];
     let dir = out;
     if (!f.brain) {
       // Il colpo parte dall'arma ma va dove guarda il mirino.
@@ -458,7 +472,7 @@ export class World {
     const foes = this.fighters.filter((o) => o.out <= 0 && this.foes(f, o));
     let best = -Infinity, at = SPAWNS[0];
     for (const s of SPAWNS) {
-      const near = min(30, ...foes.map((o) => hypot(o.x - s[0], o.z - s[1]))), seen = foes.some((o) => clear([o.x, 1.5, o.z], [s[0], 1.2, s[1]]));
+      const near = min(30, ...foes.map((o) => hypot(o.x - s[0], o.z - s[1]))), seen = foes.some((o) => clear(chest(o, 1.5), [s[0], floor(...s) + 1.2, s[1]]));
       const busy = this.fighters.some((o) => o !== f && o.out <= 0 && hypot(o.x - s[0], o.z - s[1]) < 1.2);
       const worth = near - (seen ? 9 : 0) - (busy ? 40 : 0) + this.random() * 6;
       if (worth > best) { best = worth; at = s; }
@@ -467,7 +481,7 @@ export class World {
   }
   private place(f: Fighter, x: number, z: number) {
     Object.assign(f, {
-      x, z, vx: 0, vz: 0, yaw: Math.atan2(-x, -z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
+      x, z, vx: 0, vz: 0, yaw: facing(x, z), pitch: 0, hp: HP, out: 0, safe: SAFE, hurt: 99, fired: 9, wait: 0, reloading: 0, rest: 0, rolling: 0,
       weapon: "pistola", bag: { pistola: { clip: WEAPONS.pistola.clip, rest: Infinity } },
     } satisfies Partial<Fighter>);
     f.brain?.reset();

@@ -39,7 +39,7 @@ export interface View {
   /** Il proprio personaggio risponde ai comandi. */
   ready: boolean;
 }
-interface Peer { /** Millisecondi da quando non si sente, contati solo mentre si è svegli. */ quiet: number; /** Da quando non manda la sua posizione. */ still: number; follows: string | null }
+interface Peer { /** Millisecondi da quando non si sente, contati solo mentre si è svegli. */ quiet: number; /** Da quando non manda la sua posizione. */ still: number; follows: string | null; /** Fino a quale turno ha comandato, prima di lasciare. */ ceded?: number }
 interface Options { id: string; name: string; character?: CharacterConfig | null; wire: (hear: (from: string, m: Msg) => void) => Wire; /** Chi crea la stanza dice come si gioca. */ founder?: Rules; saved?: Saved | null; save?: (s: Saved) => void; random?: () => number; clock?: () => number }
 
 const POSE_MS = 50, WORLD_MS = 66, HERE_MS = 1000, SHOUT_MS = 3000, SAVE_MS = 2000;
@@ -142,7 +142,8 @@ export class Session {
   /** Parla uno che dice di essere l'arbitro: true se lo si segue. */
   private obey(from: string, m: Msg): boolean {
     const term = Number(m.term), n = Number(m.n);
-    if (!Number.isFinite(term) || !Number.isFinite(n)) return false;
+    // Ha già passato la mano: questo l'aveva detto prima, ed è arrivato in ritardo.
+    if (!Number.isFinite(term) || !Number.isFinite(n) || term <= (this.peers.get(from)?.ceded ?? 0)) return false;
     if (from === this.boss) {
       if (term < this.term) return false;
       this.term = term;
@@ -432,6 +433,7 @@ export class Session {
         else if (m.what === "basta" && (!w || w.phase === "fine")) this.end();
         return;
       case "passo":
+        p.ceded = Number(m.term) || 0;
         if (!boss || typeof m.to !== "string") return;
         if (m.to === this.id) { if (!this.hidden && this.room && (!this.world || this.ready)) this.claim(this.term + 1); }
         else { this.follow(m.to, this.term + 1, this.crowd); if (this.peers.has(m.to)) this.peers.get(m.to)!.quiet = 0; }

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { Assets, Look } from "@/components/tavolo3d/characters3d";
 import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
-import { cast } from "../arena";
+import { cast, floor } from "../arena";
 import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
 import { createArms } from "./armi3d";
 import { painted } from "./batch";
@@ -22,6 +22,7 @@ const { damp, lerp } = THREE.MathUtils;
 const v3 = (p: readonly [number, number, number], to = new THREE.Vector3()) => to.set(p[0], p[1], p[2]);
 const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
 
+const UP = new THREE.Vector3(0, 1, 0), slant = new THREE.Vector3();
 export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
   const own: { dispose: () => void }[] = [];
   const shape = () => {
@@ -69,10 +70,11 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const pads = world.pads.map((p) => {
     const m = new THREE.MeshBasicMaterial({ map: glow, color: p.what === "panino" ? "#8dffb5" : p.what === "bombarda" ? "#ff8d5c" : "#ffd76a", transparent: true, depthWrite: false }), base = new THREE.Mesh(disc, m), goods = arms.goods(p.what);
     own.push(m);
-    base.position.set(p.x, 0.025, p.z);
-    goods.position.set(p.x, 0.75, p.z);
+    const ground = floor(p.x, p.z);
+    base.position.set(p.x, ground + 0.05, p.z);
+    goods.position.set(p.x, ground + 0.75, p.z);
     scene.add(base, goods);
-    return { p, m, goods, size: 1 };
+    return { p, m, goods, ground, size: 1 };
   });
   const round = new THREE.Mesh(new THREE.SphereGeometry(0.085, 16, 12), new THREE.MeshStandardMaterial({ color: "#22201e", emissive: "#ff6a1f", emissiveIntensity: 0.7 }));
   own.push(round.geometry, round.material);
@@ -122,15 +124,16 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       star ??= world.leaders().includes(me) ? me : world.leaders().reduce((a, b) => (b.kills > a.kills ? b : a));
       const far = camera.aspect < 1 ? 4.2 : 3.4, { x, z, yaw } = star;
       // Di fronte, o dal primo lato senza un muro in mezzo.
-      if (!ended) front = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI].map((d) => yaw + d).find((d) => [-0.5, 0, 0.5].every((k) => cast([x, 1.4, z], [Math.sin(d + k), 0, Math.cos(d + k)], far + 0.3) > far + 0.2)) ?? yaw;
+      if (!ended) front = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI].map((d) => yaw + d).find((d) => [-0.5, 0, 0.5].every((k) => cast([x, floor(x, z) + 1.4, z], [Math.sin(d + k), 0, Math.cos(d + k)], far + 0.3) > far + 0.2)) ?? yaw;
       ended += dt;
       const a = front + Math.sin(ended * 0.35) * 0.5;
-      w.set(star.x + Math.sin(a) * far, 1.75, star.z + Math.cos(a) * far);
+      const feet = floor(star.x, star.z);
+      w.set(star.x + Math.sin(a) * far, feet + 1.75, star.z + Math.cos(a) * far);
       const k = 1 - Math.exp(-dt * 2.6);
       camera.position.lerp(w, k);
       // In orizzontale a destra c'è il tabellone: chi ha vinto sta a sinistra.
       const off = camera.aspect < 1 ? 0 : 0.95;
-      lookTo.lerp(v.set(star.x + Math.cos(a) * off, camera.aspect < 1 ? 0.55 : 0.95, star.z - Math.sin(a) * off), k);
+      lookTo.lerp(v.set(star.x + Math.cos(a) * off, feet + (camera.aspect < 1 ? 0.55 : 0.95), star.z - Math.sin(a) * off), k);
       camera.lookAt(lookTo);
       return;
     }
@@ -142,12 +145,12 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     Object.assign(world.view, { side, up, back });
     v3(eye.at, at);
     v3(eye.dir, dir);
-    at.y = Math.max(0.25, at.y);
+    at.y = Math.max(floor(at.x, at.z) + 0.25, at.y);
     camera.position.copy(at);
     if (shake > 0.002) camera.position.add(w.set(Math.sin(clock * 71), Math.sin(clock * 83), Math.sin(clock * 97)).multiplyScalar(shake * 0.06));
     camera.lookAt(lookTo.copy(camera.position).add(dir).setY(camera.position.y + dir.y + kick * 0.02));
     // Con le spalle al muro la camera finirebbe dentro alla testa.
-    people[world.mine].s.group.visible &&= at.distanceTo(w.set(me.x, 1.6, me.z)) > 0.75;
+    people[world.mine].s.group.visible &&= at.distanceTo(w.set(me.x, floor(me.x, me.z) + 1.6, me.z)) > 0.75;
   };
 
   const react = (e: WorldEvent) => {
@@ -167,7 +170,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       effects.hit(v3(e.at, v), e.head);
       if (e.who === world.mine) shake = Math.max(shake, 0.45);
     } else if (e.type === "fuori") {
-      effects.out(v.set(who!.f.x, 1.1, who!.f.z), inkOf(who!.f));
+      effects.out(v.set(who!.f.x, floor(who!.f.x, who!.f.z) + 1.1, who!.f.z), inkOf(who!.f));
       who!.gone = true;
     } else if (e.type === "scoppio") {
       effects.blow(v3(e.at, v));
@@ -205,12 +208,15 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
         void assets.fit(lookOf(f.name, f.id)).then((look) => { if (alive && p.name === f.name) s.dress(assets, look); });
       }
       // Largo: anche l'ombra di chi è appena fuori si deve vedere.
-      near.center.set(f.x, 1, f.z);
+      const feet = floor(f.x, f.z);
+      near.center.set(f.x, feet + 1, f.z);
       s.update(f, dt, all || lens.intersectsSphere(near));
       s.shade(near.center.distanceTo(camera.position) < 14);
-      if (p.gone && !s.group.visible) { p.gone = false; effects.vanish(v.set(f.x, 0.2, f.z)); }
+      if (p.gone && !s.group.visible) { p.gone = false; effects.vanish(v.set(f.x, feet + 0.2, f.z)); }
       ring.visible = f.out <= 0 && s.group.visible;
-      ring.position.set(f.x, 0.02, f.z);
+      ring.position.set(f.x, feet + 0.06, f.z);
+      // Sui gradini e in pendenza il cerchio si appoggia al suolo.
+      ring.quaternion.setFromUnitVectors(UP, slant.set(floor(f.x - 0.3, f.z) - floor(f.x + 0.3, f.z), 0.6, floor(f.x, f.z - 0.3) - floor(f.x, f.z + 0.3)).normalize());
       // Intoccabile: il cerchio pulsa.
       ring.scale.setScalar(f.safe > 0 ? 1.25 + 0.2 * Math.sin(clock * 12) : 1);
     }
@@ -220,7 +226,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       x.goods.visible = x.size > 0.02;
       x.goods.scale.setScalar(Math.max(0.01, x.size));
       x.goods.rotation.y = clock * 1.5 + i;
-      x.goods.position.y = 0.78 + Math.sin(clock * 2.2 + i) * 0.07;
+      x.goods.position.y = x.ground + 0.78 + Math.sin(clock * 2.2 + i) * 0.07;
       x.m.opacity = 0.2 + 0.55 * x.size;
     });
     shells.forEach((m, i) => {
@@ -229,7 +235,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (s) m.position.set(s.x, s.y, s.z);
     });
     effects.update(dt);
-    square.update(dt, v.set(world.me.x, 0, world.me.z));
+    square.update(v.set(world.me.x, 0, world.me.z));
   };
 
   view.resize();

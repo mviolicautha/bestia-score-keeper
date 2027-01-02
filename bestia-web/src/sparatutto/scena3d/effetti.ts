@@ -1,5 +1,6 @@
 /** Scie dei colpi, fiammate, scintille, gettoni che volano e scoppi. Tutto già pronto all'inizio: giocando non si crea niente. */
 import * as THREE from "three";
+import { floor } from "../arena";
 import { painted, type Own } from "./batch";
 
 const BITS = 320, TRACES = 48, FLASHES = 10, PUFFS = 28;
@@ -141,7 +142,8 @@ export function createEffects(own: Own) {
         b.life -= dt;
         b.v.y -= 9.8 * dt;
         b.at.addScaledVector(b.v, dt);
-        if (b.at.y < b.size) { b.at.y = b.size; b.v.set(b.v.x * 0.55, Math.abs(b.v.y) * 0.4, b.v.z * 0.55); }
+        const low = floor(b.at.x, b.at.z) + b.size;
+        if (b.at.y < low) { b.at.y = low; b.v.set(b.v.x * 0.55, Math.abs(b.v.y) * 0.4, b.v.z * 0.55); }
         const k = b.size * min(1, (b.life / b.long) * 3);
         bits.setMatrixAt(i, b.life > 0 ? m.compose(b.at, q.setFromEuler(e.set(b.spin.x + b.life * 9, b.spin.y, b.spin.z + b.life * 7)), s.setScalar(k)) : hidden);
         bits.instanceMatrix.needsUpdate = true;

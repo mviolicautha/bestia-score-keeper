@@ -1,4 +1,5 @@
 /** Uno che gioca: il suo personaggio vestito come nel profilo, che corre, mira, fa la capriola e cade. */
+import { floor } from "../arena";
 import * as THREE from "three";
 import { Character3D, type Assets, type ExprId, type Look } from "@/components/tavolo3d/characters3d";
 import { createBody, mix, WRIST_TO_PALM, type Body, type Stance, type V3 } from "@/components/tavolo3d/inpiedi";
@@ -83,7 +84,7 @@ export class Shooter {
   /** Bocca dell'arma, nella piazza. */
   muzzle(to = new THREE.Vector3()) { return this.tip.getWorldPosition(to); }
   face(to = new THREE.Vector3()) {
-    return this.body ? this.tumble.localToWorld(to.copy(this.body.at("Head")).setY(this.body.at("Head").y + 0.13 - PIVOT)) : to.copy(this.group.position).setY(1.65);
+    return this.body ? this.tumble.localToWorld(to.copy(this.body.at("Head")).setY(this.body.at("Head").y + 0.13 - PIVOT)) : to.copy(this.group.position).setY(this.group.position.y + 1.65);
   }
 
   /** `seen`: false se è fuori dall'inquadratura, e allora ci si risparmia di muoverlo e disegnarlo. */
@@ -92,7 +93,7 @@ export class Shooter {
     const over = this.ending !== null, down = over ? 0 : f.out > 0 ? RESPAWN - f.out : 0, lying = !over && f.out > 0;
     this.group.visible = !lying || down < LYING;
     if (!this.group.visible) return;
-    this.group.position.set(f.x, 0, f.z);
+    this.group.position.set(f.x, floor(f.x, f.z), f.z);
     this.tumble.visible = seen;
     if (!seen) return;
     this.group.rotation.y = f.yaw;
