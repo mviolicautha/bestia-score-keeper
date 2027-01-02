@@ -19,6 +19,7 @@ import { hasLook } from "@/lib/avatar/catalog";
 import { useCollection, type Collection } from "@/lib/avatar/collection";
 import { formatWait, msToNextDaily, PACKS, progressOf } from "@/lib/avatar/packs";
 import { getGroups, type GroupSummary } from "@/lib/groups";
+import { useKept } from "@/lib/kept";
 import { useFestive } from "@/lib/season";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
@@ -67,12 +68,15 @@ export default function Home() {
           <Link href="/account" aria-label="Il tuo profilo" className="rounded-full transition hover:brightness-110">
             <MemberFace name={name} character={account?.character ?? null} size="lg" />
           </Link>
+        ) : account === undefined ? (
+          // non si sa ancora di chi è il telefono: meglio un posto vuoto che l'icona che poi cambia
+          <span aria-hidden className="size-14 shrink-0 rounded-full bg-night-800" />
         ) : (
           <img src="/icons/icon-192.png" alt="" width={56} height={56} className="size-14 rounded-2xl" />
         )}
         <div className="min-w-0 flex-1">
           <p className="text-sm text-white/60">{festive ? "❄ Buone feste" : hello}</p>
-          <h1 className="truncate text-2xl font-black leading-tight">{name ?? "Bestia"}</h1>
+          <h1 className="truncate text-2xl font-black leading-tight">{name ?? (account === undefined ? <span className="inline-block h-6 w-32 rounded-lg bg-night-800 align-middle"><span className="sr-only">Bestia</span></span> : "Bestia")}</h1>
         </div>
         {ready && (
           <Link href="/bustine" aria-label={`${ready.coins} gettoni: vai alle bustine`} className="shrink-0 rounded-full transition hover:brightness-110">
@@ -337,7 +341,7 @@ function InstallHint() {
 
 /** Le mie compagnie. null: non ancora lette (o senza rete). */
 function useMyGroups(registered: boolean): GroupSummary[] | null {
-  const [groups, setGroups] = useState<GroupSummary[] | null>(null);
+  const [groups, setGroups] = useKept<GroupSummary[] | null>("compagnie", null);
   useEffect(() => {
     const service = getGroups();
     if (!service || !registered) return;
@@ -349,6 +353,6 @@ function useMyGroups(registered: boolean): GroupSummary[] | null {
     return () => {
       alive = false;
     };
-  }, [registered]);
+  }, [registered, setGroups]);
   return groups;
 }

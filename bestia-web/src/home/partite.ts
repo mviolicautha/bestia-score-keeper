@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { formatCents } from "@/engine/money";
 import { loadMine, loadPlaying } from "@/lib/bestiaGames";
 import { getHistory } from "@/lib/history";
+import { keep, recall, useKept } from "@/lib/kept";
 import { getOnline } from "@/lib/online";
 import { getRepository } from "@/lib/repository";
 import { onWake } from "@/lib/resilience";
@@ -84,19 +85,16 @@ const merge = (parts: Parts): HomeGames => {
   };
 };
 
-/** Una risposta per ogni voce di PARTS; undefined: non ancora arrivata. */
-type Parts = readonly (Part | undefined)[];
-/** Quelle dell'ultima volta: tornando sulla home la pagina non salta mentre si rileggono. */
-let last: Parts = [];
-/** Solo per i test. */
-export const forgetHome = () => void (last = []);
+/** Una risposta per ogni voce di PARTS; null: non ancora arrivata. */
+type Parts = readonly (Part | null)[];
+const NONE: Parts = [];
 
 /**
  * Le partite di tutti i giochi, in corso e finite. Arrivano man mano che i giochi rispondono: uno lento non fa aspettare
  * gli altri, e di uno che non risponde restano quelle di prima. `registered` undefined: non si sa ancora.
  */
 export function useHomeGames(registered: boolean | undefined): HomeGames {
-  const [parts, setParts] = useState(last);
+  const [parts] = useKept("home", NONE);
   useEffect(() => {
     if (registered === undefined) return;
     let alive = true;
@@ -105,8 +103,8 @@ export function useHomeGames(registered: boolean | undefined): HomeGames {
         part(registered).then(
           (found) => {
             if (!alive) return;
-            last = PARTS.map((_, k) => (k === i ? found : last[k]));
-            setParts(last);
+            const last = recall<Parts>("home") ?? NONE;
+            keep<Parts>("home", PARTS.map((_, k) => (k === i ? found : (last[k] ?? null))));
           },
           () => {
             /* senza rete restano quelle di prima */

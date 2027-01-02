@@ -4,16 +4,18 @@ import { useEffect, useMemo, useState } from "react";
 import { careerOf, type BiliardoCareer, type Versus } from "@/biliardo/stats";
 import { getStore, type FinishedGame } from "@/biliardo/store";
 import { GameSwitch } from "@/components/GameSwitch";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
 import { Heading, Stat, pct } from "@/components/statsUi";
+import { useKept } from "@/lib/kept";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
 
 /** Le mie statistiche del biliardo. Quelle di Bestia e Mercante stanno a parte. */
 export default function BiliardoStatsPage() {
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [games, setGames] = useState<FinishedGame[] | null>(null);
+  const [games, setGames] = useKept<FinishedGame[] | null>("statistiche:biliardo", null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ export default function BiliardoStatsPage() {
     return () => {
       alive = false;
     };
-  }, [registered]);
+  }, [registered, setGames]);
 
   const career = useMemo(() => (games ? careerOf(games, tableNameOf(account)) : null), [games, account]);
 
@@ -39,15 +41,15 @@ export default function BiliardoStatsPage() {
       <GameSwitch current="biliardo" page="statistiche" className="mb-6" />
 
       {account === undefined ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : account === null ? (
         <p className="text-white/60">Le statistiche funzionano solo con il backend online.</p>
       ) : !registered ? (
         <AccountRequired next="/biliardo/statistiche" text="Le statistiche si calcolano dalle partite del tuo account, lo stesso degli altri giochi." />
-      ) : error ? (
+      ) : error && !career ? (
         <p className="text-sm text-red-300">{error}</p>
       ) : !career ? (
-        <p className="text-white/45">Rigioco le tue partite…</p>
+        <Loading label="Rigioco le tue partite…" />
       ) : career.matches === 0 ? (
         <p className="mt-10 text-center text-white/45">
           Ancora nessuna partita finita di biliardo.

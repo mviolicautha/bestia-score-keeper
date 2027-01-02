@@ -127,7 +127,7 @@ export default function GamePage() {
   const shareCharacter = useShareCharacters(game.state, onlineInfo);
   // bustine: il master veste il suo personaggio con il suo album, gli altri con i pezzi liberi
   const collection = useCollection();
-  const { account, accounts } = useAccount();
+  const { account, accounts, reload } = useAccount();
   // nomi di comodo che il master dà ai giocatori: li vede solo lui, su questo telefono
   const aliases = useAliases();
 
@@ -138,7 +138,7 @@ export default function GamePage() {
   /** Tocchi su "Annulla" ancora da eseguire. */
   const undosLeft = useRef(0);
 
-  if (game.loading) return <Centered>Caricamento…</Centered>;
+  if (game.loading) return <Centered><span className="late">Caricamento…</span></Centered>;
   if (game.error || !game.state) {
     return (
       <Centered>
@@ -773,7 +773,7 @@ export default function GamePage() {
                   void getGroups()
                     ?.setMemberCharacter(member.id, getCharacter(who))
                     .then(() => gameGroup?.reload(), () => {});
-                if (mine) void accounts?.setCharacter(getCharacter(who)).catch(() => {});
+                if (mine) void accounts?.setCharacter(getCharacter(who)).then(reload, () => {});
                 notify(`Personaggio di ${who} salvato`, "success");
               }}
             />

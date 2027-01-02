@@ -7,7 +7,9 @@ import { BackLink } from "@/components/nav";
 import { GROUPS } from "@/lib/achievements";
 import { getGroups, type GroupMember } from "@/lib/groups";
 import { getShowcase, rarityLabel, type Showcase } from "@/lib/showcase";
+import { useKept } from "@/lib/kept";
 import { useAccount } from "@/lib/useAccount";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, MemberFace, messageOf } from "@/components/groupUi";
 import { Character, CROPS } from "@/components/Character";
 import { hasLook } from "@/lib/avatar/catalog";
@@ -18,7 +20,7 @@ export default function ShowcasePage() {
   const { id, member } = useParams<{ id: string; member: string }>();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [data, setData] = useState<{ showcase: Showcase; member: GroupMember | null } | null>(null);
+  const [data, setData] = useKept<{ showcase: Showcase; member: GroupMember | null } | null>(`vetrina:${member}`, null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -31,7 +33,7 @@ export default function ShowcasePage() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [id, member]);
+  }, [id, member, setData]);
 
   useEffect(() => {
     if (registered) void Promise.resolve().then(load);
@@ -41,10 +43,10 @@ export default function ShowcasePage() {
       <BackLink fallback={`/compagnie/${id}`} />
       {account !== undefined && !registered ? (
         <AccountRequired next={`/compagnie/${id}/vetrina/${member}`} />
-      ) : error ? (
+      ) : error && !data ? (
         <p className="text-sm text-red-300">{error}</p>
       ) : !data ? (
-        <p className="text-white/45">Caricamento…</p>
+        <Loading />
       ) : (
         <Board showcase={data.showcase} member={data.member} />
       )}

@@ -21,25 +21,28 @@ import { GameSwitch } from "@/components/GameSwitch";
 import { FestiveLights, Snowfall } from "@/components/Festive";
 import { useFestive } from "@/lib/season";
 import { leaderOf } from "@/lib/gameView";
+import { useKept } from "@/lib/kept";
 
 const BET_STEP = 30;
+const NO_GROUPS: GroupSummary[] = [];
+const NO_PLAYING: PlayingCard[] = [];
 
 export default function BestiaHome() {
   const router = useRouter();
-  const [games, setGames] = useState<GameCard[] | null>(null);
+  const [games, setGames] = useKept<GameCard[] | null>("partite:bestia", null);
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [bet, setBet] = useState(BET_STEP);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
   // compagnie in cui si può creare la partita (solo con un account)
   const { account } = useAccount();
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groups, setGroups] = useKept<GroupSummary[]>("compagnie", NO_GROUPS);
   const [groupId, setGroupId] = useState<string>("");
   const registered = !!account?.username;
-  const [playing, setPlaying] = useState<PlayingCard[]>([]);
+  const [playing, setPlaying] = useKept<PlayingCard[]>("partite:bestia:gioco", NO_PLAYING);
   // le compagnie sono solo di chi ha un account
   const watchable = useGamesToWatch(registered);
-  const [history, setHistory] = useState<HistoryEntry[] | null>(null);
+  const [history, setHistory] = useKept<HistoryEntry[] | null>("storico", null);
   useEffect(() => {
     let alive = true;
     loadPlaying().then(
@@ -51,7 +54,7 @@ export default function BestiaHome() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [setPlaying]);
   useEffect(() => {
     const service = getHistory();
     if (!service || !registered) return;
@@ -63,7 +66,7 @@ export default function BestiaHome() {
     return () => {
       alive = false;
     };
-  }, [registered]);
+  }, [registered, setHistory]);
   useEffect(() => {
     const service = getGroups();
     if (!service || !registered) return;
@@ -86,10 +89,10 @@ export default function BestiaHome() {
     return () => {
       alive = false;
     };
-  }, [registered, router]);
+  }, [registered, router, setGroups]);
   const festive = useFestive().active;
 
-  const refresh = useCallback(() => loadMine().then(setGames), []);
+  const refresh = useCallback(() => loadMine().then(setGames), [setGames]);
 
   useEffect(() => {
     refresh();

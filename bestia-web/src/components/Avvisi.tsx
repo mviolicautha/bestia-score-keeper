@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { BellRing, X } from "lucide-react";
 import { callFriends, usePush, usePushSite } from "@/lib/avvisi";
 import { getGroups, type GroupSummary } from "@/lib/groups";
+import { useKept } from "@/lib/kept";
 import { usePref } from "@/lib/prefs";
 import { useAccount } from "@/lib/useAccount";
 
@@ -75,11 +76,13 @@ export function PushSwitch() {
   );
 }
 
+const NO_GROUPS: GroupSummary[] = [];
+
 /** Nella stanza dello sparatutto, che non è di nessuna compagnia: si sceglie chi chiamare. */
 export function CallGroup({ code, className = "" }: { code: string; className?: string }) {
   const { account } = useAccount(), registered = !!account?.username;
   const ready = usePushSite();
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groups, setGroups] = useKept<GroupSummary[]>("compagnie", NO_GROUPS);
   const [told, setTold] = useState<Record<string, string>>({});
   useEffect(() => {
     const service = getGroups();
@@ -92,7 +95,7 @@ export function CallGroup({ code, className = "" }: { code: string; className?: 
     return () => {
       alive = false;
     };
-  }, [registered]);
+  }, [registered, setGroups]);
   if (!ready || groups.length === 0) return null;
   const call = async (g: GroupSummary) => {
     setTold((t) => ({ ...t, [g.id]: "Chiamo…" }));

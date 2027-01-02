@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronRight, Crown, Ellipsis, Eye, KeyRound, LogOut, Pencil, QrCode, RefreshCw, ShoppingBasket, Spade, Trash2, Trophy, Unlink, UserPlus } from "lucide-react";
-import { getGroups, type GroupDetail, type GroupGame, type GroupMember } from "@/lib/groups";
+import { getGroups, type GroupDetail, type GroupGame, type GroupMember, type GroupSummary } from "@/lib/groups";
 import { getHistory, type PlayerResult } from "@/lib/history";
+import { keep, recall, useKept } from "@/lib/kept";
 import { formatCents } from "@/engine";
 import { type Nickname } from "@/lib/stats";
 import { getStats } from "@/lib/statsData";
@@ -13,6 +14,7 @@ import { useAccount } from "@/lib/useAccount";
 import { useGamesToWatch } from "@/lib/useGamesToWatch";
 import { Button, Sheet } from "@/components/Sheet";
 import { InviteSheet } from "@/components/InviteSheet";
+import { Loading } from "@/components/Loading";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { AccountRequired, inputClass, MemberFace, messageOf } from "@/components/groupUi";
 import { BackLink } from "@/components/nav";
@@ -20,6 +22,9 @@ import { BiliardoGroupSection } from "@/biliardo/GroupSection";
 import { EightBall } from "@/components/EightBall";
 import { MercanteGroupSection } from "@/mercante/GroupSection";
 import { nicknamesFor } from "@/lib/gameView";
+
+const NO_RESULTS: Record<string, PlayerResult[]> = {};
+const NO_NICKNAMES: Record<string, Nickname> = {};
 
 /** Una compagnia: membri, invito e (per gli amministratori) la gestione. */
 export default function GroupPage() {
@@ -29,11 +34,11 @@ export default function GroupPage() {
   const { account } = useAccount();
   const registered = !!account?.username;
   const watchable = useGamesToWatch(registered);
-  const [group, setGroup] = useState<GroupDetail | null | undefined>(undefined);
-  const [games, setGames] = useState<GroupGame[] | null>(null);
-  const [results, setResults] = useState<Record<string, PlayerResult[]>>({});
+  const [group, setGroup] = useKept<GroupDetail | null | undefined>(`compagnia:${id}`, undefined);
+  const [games, setGames] = useKept<GroupGame[] | null>(`compagnia:${id}:partite`, null);
+  const [results, setResults] = useKept<Record<string, PlayerResult[]>>(`compagnia:${id}:risultati`, NO_RESULTS);
   /** Soprannomi dell'ultima serata terminata, per membro. */
-  const [nicknames, setNicknames] = useState<Record<string, Nickname>>({});
+  const [nicknames, setNicknames] = useKept<Record<string, Nickname>>(`compagnia:${id}:soprannomi`, NO_NICKNAMES);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [confirm, setConfirm] = useState<ConfirmRequest | null>(null);
@@ -56,7 +61,7 @@ export default function GroupPage() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [groups, id]);
+  }, [groups, id, setGroup, setGames, setResults, setNicknames]);
 
   useEffect(() => {
     if (!groups || !registered) return;
@@ -76,14 +81,14 @@ export default function GroupPage() {
   };
 
   if (!groups) return <Shell>Le compagnie funzionano solo con il backend online.</Shell>;
-  if (account === undefined) return <Shell>Caricamento…</Shell>;
+  if (account === undefined) return <Shell><Loading /></Shell>;
   if (!registered)
     return (
       <Shell>
         <AccountRequired next={`/compagnie/${id}`} />
       </Shell>
     );
-  if (group === undefined) return <Shell>{error ?? "Caricamento…"}</Shell>;
+  if (group === undefined) return <Shell>{error ?? <Loading />}</Shell>;
   if (group === null)
     return (
       <Shell>
@@ -308,6 +313,7 @@ export default function GroupPage() {
             onConfirm: async () => {
               try {
                 await groups.leave(g.id);
+                keep("compagnie", recall<GroupSummary[]>("compagnie")?.filter((x) => x.id !== g.id));
                 router.push("/compagnie");
               } catch (e) {
                 show(messageOf(e), "error");

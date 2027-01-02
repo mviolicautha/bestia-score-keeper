@@ -1,4 +1,4 @@
-import type { SupabaseClient, User } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type SupabaseClient, type User } from "@supabase/supabase-js";
 import type { CharacterConfig } from "./avatar/catalog";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "./supabase";
 
@@ -83,8 +83,11 @@ export class AccountService {
   /** L'account di questo telefono (l'ospite anonimo se non si è registrato o non è entrato). */
   async current(): Promise<Account> {
     const userId = await this.ensure();
-    const { data } = await this.sb.auth.getUser();
-    const { data: profile } = await this.sb.from("profiles").select("username, display_name, character").eq("id", userId).maybeSingle();
+    const { data, error } = await this.sb.auth.getUser();
+    // senza rete non si sa chi è: non va scambiato per un ospite (o per uno senza personaggio)
+    if (isAuthRetryableFetchError(error)) throw new AccountError("Nessuna connessione.", "offline");
+    const { data: profile, error: unread } = await this.sb.from("profiles").select("username, display_name, character").eq("id", userId).maybeSingle();
+    if (unread && !unread.code) throw new AccountError("Nessuna connessione.", "offline");
     const p = profile as { username: string | null; display_name: string | null; character: CharacterConfig | null } | null;
     return {
       userId,

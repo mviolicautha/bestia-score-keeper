@@ -8,5 +8,6 @@ export default defineConfig({
   test: {
     // Il motore gira in Node; i test dell'interfaccia dichiarano "@vitest-environment jsdom".
     environment: "node",
+    setupFiles: ["./src/test/setup-kept.ts"],
   },
 });

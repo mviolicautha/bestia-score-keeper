@@ -12,7 +12,13 @@ const nextConfig: NextConfig = {
   },
   // Sito privato tra amici: niente indicizzazione, anche per immagini, API e file statici.
   async headers() {
-    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
+    // Le figure non cambiano quasi mai: il telefono le tiene un giorno, e dopo le mostra lo stesso mentre le ricontrolla.
+    // Senza, a ogni apertura il personaggio aspetterebbe una risposta per ognuno dei suoi pezzi.
+    const pictures = [{ key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=2592000" }];
+    return [
+      { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+      ...["avatars", "speciali", "giochi", "bustine", "icons"].map((dir) => ({ source: `/${dir}/:path*`, headers: pictures })),
+    ];
   },
 };
 

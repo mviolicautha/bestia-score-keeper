@@ -21,6 +21,7 @@ import { useAccount } from "@/lib/useAccount";
 import { CoinBalance } from "@/components/CoinBalance";
 import { CharacterEditor } from "@/components/CharacterEditor";
 import { PackArt, PackOpening } from "@/components/PackOpening";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { Toast, type ToastMessage } from "@/components/ui";
 import { CollectionTabs } from "@/components/nav";
@@ -52,7 +53,7 @@ export default function PacksPage() {
       ) : state.status === "loading" ? (
         <>
           <h1 className="mb-6 text-3xl font-black">Bustine</h1>
-          <p className="text-white/45">Caricamento…</p>
+          <Loading />
         </>
       ) : state.status === "error" ? (
         <>

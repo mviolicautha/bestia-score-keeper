@@ -10,6 +10,7 @@ import { Album } from "@/components/Album";
 import { Character, cropAround } from "@/components/Character";
 import { CoinBalance } from "@/components/CoinBalance";
 import { Trades } from "@/components/Trades";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { ConfirmDialog, Toast, type ConfirmRequest, type ToastMessage } from "@/components/ui";
 import { CollectionTabs } from "@/components/nav";
@@ -38,7 +39,7 @@ export default function LockerPage() {
           ) : state.status === "guest" ? (
             <AccountRequired next="/armadietto" text="L'armadietto è legato al tuo account: crealo e ti aspetta subito una bustina di benvenuto." />
           ) : state.status === "loading" ? (
-            <p className="text-white/45">Caricamento…</p>
+            <Loading />
           ) : (
             <>
               <p className="text-sm text-red-300">{state.message}</p>

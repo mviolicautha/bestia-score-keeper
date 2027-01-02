@@ -11,7 +11,9 @@ import { getGroups, type GroupDetail } from "@/lib/groups";
 import { groupStatsOf, type GroupNight, type GroupPerson, type GroupRecord, type GroupStats, type Roast } from "@/lib/groupStats";
 import { getStats } from "@/lib/statsData";
 import { inStuff } from "@/lib/tvFacts";
+import { useKept } from "@/lib/kept";
 import { useAccount } from "@/lib/useAccount";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, MemberFace, messageOf } from "@/components/groupUi";
 
 const fmt = (cents: number, signed = false) => formatCents(cents, { signed });
@@ -25,7 +27,7 @@ export default function GroupStatsPage() {
   const { id } = useParams<{ id: string }>();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const [data, setData] = useState<{ group: GroupDetail; nights: GroupNight[] } | null>(null);
+  const [data, setData] = useKept<{ group: GroupDetail; nights: GroupNight[] } | null>(`statistiche:${id}:bestia`, null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -41,7 +43,7 @@ export default function GroupStatsPage() {
     } catch (e) {
       setError(messageOf(e));
     }
-  }, [id]);
+  }, [id, setData]);
 
   useEffect(() => {
     if (registered) void Promise.resolve().then(load);
@@ -59,10 +61,10 @@ export default function GroupStatsPage() {
       <div className="mt-6">
         {account !== undefined && !registered ? (
           <AccountRequired next={`/compagnie/${id}/statistiche`} text="Le statistiche della compagnia si vedono con un account." />
-        ) : error ? (
+        ) : error && !data ? (
           <p className="text-sm text-red-300">{error}</p>
         ) : !data || !stats ? (
-          <p className="text-white/45">Rigioco le serate della compagnia…</p>
+          <Loading label="Rigioco le serate della compagnia…" />
         ) : stats.nights === 0 ? (
           <p className="mt-10 text-center text-white/45">
             Ancora nessuna serata terminata.

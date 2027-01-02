@@ -250,6 +250,17 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Cambiando pagina il contenuto arriva con una dissolvenza breve. Non parte da zero (sarebbe un lampo vuoto) e alla fine
+   non lascia niente addosso: un'opacità che resta metterebbe i fogli a comparsa sotto la barra in basso. */
+@media (prefers-reduced-motion: no-preference) {
+  main { animation: page-in 0.18s ease-out; }
+}
+@keyframes page-in {
+  from { opacity: 0.35; }
+}
+/* Gli avvisi di attesa compaiono solo se si aspetta davvero. */
+.late { animation: fade-in 0.25s ease-out 0.2s both; }
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }

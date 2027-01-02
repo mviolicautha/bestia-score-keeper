@@ -17,13 +17,15 @@ import {
 import { applyGoalsClaim, refreshCollection, useCollection } from "@/lib/avatar/collection";
 import { formatWait } from "@/lib/avatar/packs";
 import { getGoals, GoalsError, readyIds, type GoalRow, type Goals } from "@/lib/goals";
+import { useKept } from "@/lib/kept";
 import { play, unlock } from "@/lib/sounds";
+import { Loading } from "@/components/Loading";
 import { AccountRequired, messageOf } from "@/components/groupUi";
 import { Toast, type ToastMessage } from "@/components/ui";
 import { CollectionTabs } from "@/components/nav";
 
 type PageState =
-  | { status: "loading"; note?: string }
+  | { status: "loading" }
   | { status: "off"; message: string }
   | { status: "guest" }
   | { status: "error"; message: string }
@@ -32,7 +34,8 @@ type PageState =
 /** Obiettivi una tantum e sfide della settimana, con i premi da riscuotere. */
 export default function GoalsPage() {
   const collection = useCollection();
-  const [pageState, setState] = useState<PageState>({ status: "loading", note: "Controllo le partite giocate…" });
+  const [goals, setGoals] = useKept<Goals | null>("obiettivi", null);
+  const [problem, setProblem] = useState<Exclude<PageState, { status: "ready" }> | null>(null);
 
   const load = useCallback(async (backfill: boolean) => {
     const svc = getGoals();
@@ -40,13 +43,14 @@ export default function GoalsPage() {
     try {
       // le partite condotte prima degli obiettivi: si completano le statistiche, poi si conta
       if (backfill) await svc.backfill().catch(() => 0);
-      setState({ status: "ready", goals: await svc.load() });
+      setGoals(await svc.load());
+      setProblem(null);
     } catch (e) {
-      if (e instanceof GoalsError && e.code === "account_required") setState({ status: "guest" });
-      else if (e instanceof GoalsError && e.code === "migration_missing") setState({ status: "off", message: e.message });
-      else setState({ status: "error", message: messageOf(e) });
+      if (e instanceof GoalsError && e.code === "account_required") setProblem({ status: "guest" });
+      else if (e instanceof GoalsError && e.code === "migration_missing") setProblem({ status: "off", message: e.message });
+      else setProblem({ status: "error", message: messageOf(e) });
     }
-  }, []);
+  }, [setGoals]);
 
   useEffect(() => {
     if (collection.status === "ready" || collection.status === "off" || collection.status === "error") void Promise.resolve().then(() => load(true));
@@ -57,18 +61,20 @@ export default function GoalsPage() {
     ? { status: "off", message: "Gli obiettivi funzionano solo con il backend online." }
     : collection.status === "guest"
       ? { status: "guest" }
-      : pageState;
+      : goals && problem?.status !== "guest" && problem?.status !== "off"
+        ? { status: "ready", goals }
+        : (problem ?? { status: "loading" });
 
   return (
     <main className="mx-auto min-h-dvh max-w-lg px-4 pb-12 pt-[max(1.5rem,env(safe-area-inset-top))]">
       <CollectionTabs current="obiettivi" />
 
       {state.status === "ready" ? (
-        <Board goals={state.goals} onChange={(goals) => setState({ status: "ready", goals })} reload={() => load(false)} />
+        <Board goals={state.goals} onChange={setGoals} reload={() => load(false)} />
       ) : (
         <>
           <h1 className="mb-4 text-3xl font-black">Obiettivi</h1>
-          {state.status === "loading" && <p className="text-white/45">{state.note ?? "Caricamento…"}</p>}
+          {state.status === "loading" && <Loading label="Controllo le partite giocate…" />}
           {state.status === "off" && <p className="text-white/60">{state.message}</p>}
           {state.status === "guest" && <AccountRequired next="/obiettivi" text="Gli obiettivi sono legati al tuo account: crealo e inizia a guadagnare bustine." />}
           {state.status === "error" && (
