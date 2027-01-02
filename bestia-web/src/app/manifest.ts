@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Bestia",
     short_name: "Bestia",
-    description: "Bestia, Mercante in Fiera, biliardo, sparatutto in piazza e kart: i giochi della compagnia, con i vostri personaggi.",
+    description: "Bestia, Mercante in Fiera, biliardo, sparatutto in piazza, kart e GTA Camucia: i giochi della compagnia, con i vostri personaggi.",
     lang: "it",
     start_url: "/",
     display: "standalone",

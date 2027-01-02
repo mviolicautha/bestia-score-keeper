@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/Sheet";
 import { haptic } from "@/components/ui";
@@ -19,14 +19,9 @@ import type { Session } from "./rete/stanza";
 import { sounds, type Place } from "./suoni";
 import { TouchControls } from "./Tocchi";
 import { HoldPick } from "./Regole";
-import { insets, turned, useHold, useTurn, type Turn } from "./verso";
+import { useMouseKeys, useTempo, useTouch } from "./useComandi";
+import { insets, useHold, useTurn } from "./verso";
 
-const coarse = "(pointer: coarse)";
-const watchTouch = (fn: () => void) => {
-  const m = window.matchMedia(coarse);
-  m.addEventListener("change", fn);
-  return () => m.removeEventListener("change", fn);
-};
 const never = () => () => {};
 const nothing = () => null;
 const STREAKS: Record<number, string> = { 2: "Due di fila!", 3: "Tripletta!", 5: "Inarrestabile!", 8: "Bestiale!", 12: "Leggenda della piazza!" };
@@ -34,16 +29,13 @@ const STREAKS: Record<number, string> = { 2: "Due di fila!", 3: "Tripletta!", 5:
 const STEP = 1 / 60;
 type Mark = { id: number; kind: "corpo" | "testa" | "fuori" };
 
-/** Chi fa da guida nel giro libero: dove ci si trova, e la mappa. */
-export interface GuideProps { world: World; touch: boolean; /** Quanto è girato lo schermo. */ turn: Turn }
-
 /**
  * La partita a tutto schermo. Cambiando `setup` va rifatta da capo (chiave nuova). Con `net` il mondo è quello della stanza:
- * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi. Con `guide` è GTA Camucia: niente punti, e al loro posto la guida.
+ * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi.
  */
-export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si esce apposta. */ onExit?: () => void; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World } | { world: World; guide: ComponentType<GuideProps> })) {
+export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si esce apposta. */ onExit?: () => void; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World })) {
   const net = "net" in from ? from.net : null;
-  const [world] = useState(() => ("world" in from ? from.world : new World(from.setup))), Guide = "guide" in from ? from.guide : null, roam = !!world.setup.roam;
+  const [world] = useState(() => ("world" in from ? from.world : new World(from.setup)));
   const { setup } = world;
   const link = useSyncExternalStore(net?.subscribe ?? never, net?.view ?? nothing, nothing);
   const [controls] = useState(() => new Controls(world));
@@ -62,7 +54,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
   const [count, setCount] = useState(0);
   const [audio, setAudio] = usePref("sparatutto-suoni", "on", ["on", "off"] as const);
   const [speed, setSpeed] = usePref<Speed>("sparatutto-mira", "media", Object.keys(SPEEDS) as Speed[]);
-  const touch = useSyncExternalStore(watchTouch, () => window.matchMedia(coarse).matches, () => false);
+  const touch = useTouch();
   const [hold] = useHold(), turn = useTurn(hold, touch);
   const area = useRef<HTMLDivElement>(null), hurts = useRef<HTMLDivElement>(null), red = useRef<HTMLDivElement>(null);
   const next = useRef(0);
@@ -110,7 +102,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
       if (!mine) return;
       if (on) sounds.pick(!isGun(e.what) && e.what !== "colpi" && e.what !== "giubbotto");
       setCaption({ id: next.current++, text: STUFF[e.what].says });
-    } else if (e.type === "via") { if (on) sounds.go(); setCaption({ id: next.current++, text: roam ? "Buon giro!" : "Via!" }); }
+    } else if (e.type === "via") { if (on) sounds.go(); setCaption({ id: next.current++, text: "Via!" }); }
     else if (e.type === "fine") {
       saveResult(world);
       const r = resultOf(world);
@@ -126,7 +118,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
 
   // --- Il tempo che passa ---
   const shown = useRef("");
-  const tick = useEffectEvent((now: number, dt: number) => {
+  useTempo((now, dt) => {
     const live = (going || !!net) && !failed, before = Math.ceil(world.clock), events: WorldEvent[] = [];
     if (live && net) events.push(...net.play(now, dt, controls.intent()));
     else if (live && world.phase !== "fine") {
@@ -144,25 +136,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
     if (live || world.phase === "fine") scene.current?.frame(now, dt, events);
     const h = hudOf(world), key = JSON.stringify(h);
     if (key !== shown.current) { shown.current = key; setHud(h); }
-  });
-  const broken = useEffectEvent(() => setFailed(true));
-  useEffect(() => {
-    let id = 0, last = performance.now();
-    const loop = (now: number) => {
-      id = requestAnimationFrame(loop);
-      const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
-      last = now;
-      try {
-        tick(now, dt);
-      } catch (e) {
-        console.error(e);
-        cancelAnimationFrame(id);
-        broken();
-      }
-    };
-    id = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(id);
-  }, []);
+  }, () => setFailed(true));
   useEffect(() => {
     const t = setTimeout(() => setNotes((n) => n.slice(1)), 4200);
     return () => clearTimeout(t);
@@ -178,11 +152,6 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
     return () => clearTimeout(t);
   }, [slow]);
 
-  // --- Mouse e tastiera ---
-  const pause = useEffectEvent(() => {
-    controls.release();
-    setGoing(false);
-  });
   // --- Con gli altri ---
   const lights = (s: Scene | null) => {
     scene.current = s;
@@ -203,29 +172,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
     // Il mouse resta nella piazza; dove il browser non vuole si gioca lo stesso, finché il puntatore sta sullo schermo.
     if (!touch) void Promise.resolve(area.current?.requestPointerLock?.()).catch(() => {});
   };
-  useEffect(() => {
-    if (!going || over) return;
-    let locked = document.pointerLockElement !== null;
-    const key = (on: boolean) => (e: KeyboardEvent) => {
-      if (on && (e.code === "Escape" || e.code === "KeyP")) return pause();
-      if (controls.key(e.code, on && !e.repeat) || (on && e.code === "Tab")) e.preventDefault();
-    };
-    const [down, up] = [key(true), key(false)];
-    const move = (e: PointerEvent) => { if (e.pointerType === "mouse") controls.look(...turned(turn, e.movementX, e.movementY), false); };
-    const press = (e: PointerEvent) => { if (e.pointerType === "mouse" && e.button === 0 && area.current?.contains(e.target as Node)) controls.trigger(true); };
-    const release = (e: PointerEvent) => { if (e.pointerType === "mouse") controls.trigger(false); };
-    const wheel = (e: WheelEvent) => controls.cycle(e.deltaY > 0 ? 1 : -1);
-    // Uscire dal blocco del mouse (Esc) è la pausa.
-    const lock = () => { if (document.pointerLockElement) locked = true; else if (locked) pause(); };
-    const hide = () => { if (document.hidden) pause(); };
-    const blur = () => pause();
-    const list: [EventTarget, string, EventListener][] = [
-      [window, "keydown", down as EventListener], [window, "keyup", up as EventListener], [window, "pointermove", move as EventListener], [window, "pointerdown", press as EventListener],
-      [window, "pointerup", release as EventListener], [window, "wheel", wheel as EventListener], [window, "blur", blur], [document, "pointerlockchange", lock], [document, "visibilitychange", hide],
-    ];
-    for (const [on, type, fn] of list) on.addEventListener(type, fn, type === "wheel" ? { passive: true } : undefined);
-    return () => { for (const [on, type, fn] of list) on.removeEventListener(type, fn); };
-  }, [going, over, controls, turn]);
+  useMouseKeys({ on: going && !over, controls, turn, area, onPause: () => { controls.release(); setGoing(false); } });
 
   const mode = setup.mode, playing = going && !over, result = over ? resultOf(world) : null;
   return (
@@ -243,7 +190,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           {hud.out <= 0 && <Sight hud={hud} mark={mark} />}
           <div ref={hurts} aria-hidden className="pointer-events-none absolute left-1/2 top-1/2" />
           <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-1.5 p-2 pt-[max(0.5rem,var(--st))]">
-            {Guide ? <Guide world={world} touch={touch} turn={turn} /> : <Score hud={hud} mode={mode} goal={setup.goal} />}
+            <Score hud={hud} mode={mode} goal={setup.goal} />
             {/* Largo c'è posto: la vita di fianco alla pausa, le armi in basso tra i due pollici. */}
             {touch && (
               <div className="flex flex-wrap items-center justify-center gap-1.5 wide:contents">
@@ -255,14 +202,14 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           <button type="button" aria-label={net ? "Menu" : "Pausa"} onClick={() => { controls.release(); if (document.pointerLockElement) document.exitPointerLock(); setGoing(false); }} className="absolute left-[max(0.5rem,var(--sl))] top-[max(0.5rem,var(--st))] grid h-11 w-11 place-items-center rounded-2xl bg-night-950/70 ring-1 ring-white/10 outline-none focus-visible:ring-4 focus-visible:ring-gold-400">
             <Pause size={20} />
           </button>
-          <div className={`pointer-events-none absolute right-[max(0.5rem,var(--sr))] ${touch ? (roam ? "top-[max(13.5rem,calc(var(--st)+13rem))] wide:top-[max(8.25rem,calc(var(--st)+7.75rem))]" : "top-[max(6.75rem,calc(var(--st)+6.25rem))] wide:top-[max(0.5rem,var(--st))]") : roam ? "top-52" : "top-3"}`}><Feed notes={notes} /></div>
+          <div className={`pointer-events-none absolute right-[max(0.5rem,var(--sr))] ${touch ? "top-[max(6.75rem,calc(var(--st)+6.25rem))] wide:top-[max(0.5rem,var(--st))]" : "top-3"}`}><Feed notes={notes} /></div>
           {!touch && (
             <footer className="pointer-events-none absolute inset-x-4 bottom-4 flex items-end justify-between">
               <div className="flex items-center gap-1.5"><Life hp={hud.hp} /><Extras hud={hud} /></div>
               <Ammo hud={hud} onPick={(id) => controls.swap(id)} />
             </footer>
           )}
-          {hud.phase === "via" && playing && !roam && (
+          {hud.phase === "via" && playing && (
             <div className="pointer-events-none absolute inset-x-0 top-[24%] text-center wide:top-[16%]">
               <p className="mx-auto w-fit rounded-full bg-night-950/60 px-3 py-0.5 text-sm font-bold text-white/85">{mode === "squadre" ? <>Sei con le <b style={{ color: TEAMS[world.me.team].color }}>{TEAMS[world.me.team].name}</b></> : "Tutti contro tutti"} · si vince a {setup.goal}</p>
               <p key={hud.clock} className="animate-pop-in text-7xl font-black text-gold-400 wide:text-5xl drop-shadow-lg motion-reduce:animate-none">{hud.clock}</p>
@@ -278,7 +225,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           )}
           {slow === "ora" && playing && (
             <div role="status" className="absolute inset-x-2 top-32 z-10 mx-auto flex max-w-sm items-center gap-1 rounded-2xl bg-night-800 py-1 pl-4 pr-1 text-sm ring-1 ring-white/15">
-              <span className="flex-1">{roam ? "Va a scatti: con meno gente in giro va meglio." : "Va a scatti: con meno giocatori va meglio."}</span>
+              <span className="flex-1">Va a scatti: con meno giocatori va meglio.</span>
               <button type="button" onClick={() => setSlow("già detto")} className="min-h-11 rounded-full px-3 font-bold text-gold-400">Ho capito</button>
             </div>
           )}
@@ -289,8 +236,8 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
         <section aria-label={started ? (net ? "Menu" : "Pausa") : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 py-[max(1rem,var(--st),var(--sb))] pl-[max(1rem,var(--sl))] pr-[max(1rem,var(--sr))]">
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 wide:grid wide:max-w-3xl wide:p-4 wide:grid-cols-2 wide:items-start wide:gap-x-6">
            <div>
-            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : roam ? "GTA Camucia" : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
-            <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg wide:mt-3 wide:py-3" onClick={resume}><Play size={20} /> {started ? "Riprendi" : roam ? "Si parte!" : "In piazza!"}</Button>
+            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
+            <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg wide:mt-3 wide:py-3" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "In piazza!"}</Button>
             {net && <p className="mt-3 text-center text-sm text-white/60">{started ? "Gli altri vanno avanti: se ti trovano ti fanno fuori." : "Gli altri sono già in piazza."}</p>}
             <fieldset className="mt-4">
               <legend className="text-sm text-white/60">Velocità della mira</legend>
@@ -306,7 +253,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
            </div>
            <div>
             {started && count > 0 && world.fighters.length > 1 ? <div className="mt-4 wide:mt-0"><Board hud={hud} mode={mode} /></div> : null}
-            <Help touch={touch} roam={roam} />
+            <Help touch={touch} />
            </div>
           </div>
         </section>
@@ -346,15 +293,14 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
   );
 }
 
-function Help({ touch, roam }: { touch: boolean; roam: boolean }) {
+function Help({ touch }: { touch: boolean }) {
   const rows = touch
     ? [["Pollice sinistro", "ci si muove"], ["Pollice destro", "si guarda attorno"], ["Tasto rosso", "spara; trascinalo per mirare"], ["Tasto col vento", "capriola: schivi i colpi"]]
     : [["W A S D", "ci si muove"], ["Mouse", "si mira, clic per sparare"], ["Spazio", "capriola"], ["R", "ricarica"], ["1-4 o rotella", "cambia arma"], ["Esc", "pausa"]];
   return (
     <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
       {rows.map(([k, v]) => <div key={k} className="contents"><dt className="font-bold text-gold-400">{k}</dt><dd className="text-white/75">{v}</dd></div>)}
-      {roam && <><dt className="font-bold text-gold-400">{touch ? "Mappa in alto" : "M"}</dt><dd className="text-white/75">{touch ? "toccala per vedere tutto il paese" : "tutto il paese sulla mappa"}</dd></>}
-      <dd className="col-span-2 mt-1 text-white/55">{roam ? "Vai dritto per un po' e ti metti a correre. In giro ci sono armi, colpi e giubbotti, e davanti ai locali panini, pizze, gelati e caffè." : "Le armi migliori e i panini (+50 vita) si raccolgono in piazza. In testa si fa più male."}</dd>
+      <dd className="col-span-2 mt-1 text-white/55">Le armi migliori e i panini (+50 vita) si raccolgono in piazza. In testa si fa più male.</dd>
     </dl>
   );
 }

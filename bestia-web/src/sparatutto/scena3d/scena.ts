@@ -7,7 +7,8 @@ import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
 import { STUFF } from "../roba";
 import { createArms } from "./armi3d";
 import { painted } from "./batch";
-import type { createTown } from "./camucia";
+import type { Lively } from "@/paese/scena";
+import type { createTown, Garage } from "./camucia";
 import { createCamucia } from "./chinon";
 import { createEffects } from "./effetti";
 import { edge, fovOf } from "./lente";
@@ -19,14 +20,14 @@ export interface Scene {
   frame: (now: number, dt: number, events: readonly WorldEvent[]) => void;
   dispose: () => void;
 }
-interface Options { /** Il paese intero, per il giro libero: pesa, e si scarica solo allora. */ town?: typeof createTown; world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
+interface Options { /** Il paese intero, per il giro libero: pesa, e si scarica solo allora. */ town?: typeof createTown; /** Chi ci vive: si accende con il paese. */ life?: (own: { dispose: () => void }[], names: HTMLElement, garage: Garage) => Lively; world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
 
 const { damp, lerp } = THREE.MathUtils;
 const v3 = (p: readonly [number, number, number], to = new THREE.Vector3()) => to.set(p[0], p[1], p[2]);
 const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
 
 const UP = new THREE.Vector3(0, 1, 0), slant = new THREE.Vector3();
-export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost, town }: Options): Scene {
+export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost, town, life }: Options): Scene {
   const { cast, clear, floor } = world.arena;
   /** Cambiando misura la tela si svuota: in pausa nessuno la ridisegnerebbe. */
   let redraw = () => {};
@@ -46,7 +47,9 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   scene.environmentIntensity = env;
   if ("mirror" in square) scene.environment = square.mirror(renderer);
   const arms = createArms(own), effects = createEffects(own, floor);
+  const lively = whole && life?.(own, names, whole.garage);
   scene.add(square.group, effects.group);
+  if (lively) scene.add(lively.group);
 
   // Un cerchio ai piedi dice subito da che parte sta.
   const halo = new THREE.RingGeometry(0.36, 0.44, 36).rotateX(-Math.PI / 2);
@@ -54,7 +57,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const friend = (f: Fighter) => f === world.me || !world.foes(world.me, f);
   const inkOf = (f: Fighter) => (world.setup.mode === "squadre" ? TEAMS[f.team].color : f === world.me ? ME : FOE);
   const people = world.fighters.map((f) => {
-    const s = new Shooter(arms, floor), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
+    const s = new Shooter(arms, floor, !!world.setup.peace), m = new THREE.MeshBasicMaterial({ color: world.setup.peace && f !== world.me ? FRIEND : inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
     own.push(m);
     ring.position.y = 0.02;
     scene.add(s.group, ring);
@@ -98,7 +101,8 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     fill.className = "block h-full rounded-full";
     fill.style.background = friend(f) ? FRIEND : FOE;
     bar.append(fill);
-    t.append(name, bar);
+    // Dove nessuno si fa male, la vita degli altri non interessa.
+    t.append(name, ...(world.setup.peace ? [] : [bar]));
     // Chi è fuori dallo schermo ma nell'altro verso si vedrebbe: una freccia sul bordo.
     const arrow = document.createElement("span");
     arrow.className = "absolute -left-3 -top-3 h-6 w-6 opacity-0 drop-shadow-[0_0_2px_rgba(0,0,0,.9)] transition-opacity duration-150 [clip-path:polygon(50%_0,100%_100%,50%_72%,0_100%)]";
@@ -118,13 +122,14 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (near) tag.arrow.style.transform = `translate(${wide / 2 + side[0] * (wide / 2 - 20)}px, ${high / 2 - side[1] * (high / 2 - 20)}px) rotate(${Math.abs(side[0]) < 1 ? (side[1] > 0 ? 0 : 180) : side[0] > 0 ? 90 : -90}deg)`;
       tag.shown = world.target === f ? 0.7 : Math.max(0, tag.shown - dt);
       const on = f !== world.me && f.out <= 0 && world.phase !== "fine" && (friend(f) || tag.shown > 0);
-      if (on) s.face(v).setY(v.y + 0.34).project(camera);
+      if (on) (f.inside ? v.set(f.x, floor(f.x, f.z) + 1.9, f.z) : s.face(v).setY(v.y + 0.34)).project(camera);
       const seen = on && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
       tag.t.style.opacity = seen ? "1" : "0";
       if (!seen) return;
       tag.t.style.transform = `translate(${((v.x + 1) / 2) * wide}px, ${((1 - v.y) / 2) * high}px) translate(-50%, -100%)`;
       tag.fill.style.width = `${(f.hp / HP) * 100}%`;
     });
+    lively?.label(camera, wide, high);
   };
 
   // --- Camera ---
@@ -165,7 +170,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     if (shake > 0.002) camera.position.add(w.set(Math.sin(clock * 71), Math.sin(clock * 83), Math.sin(clock * 97)).multiplyScalar(shake * 0.06));
     camera.lookAt(lookTo.copy(camera.position).add(dir).setY(camera.position.y + dir.y + kick * 0.02));
     // Con le spalle al muro la camera finirebbe dentro alla testa.
-    people[world.mine].s.group.visible &&= at.distanceTo(w.set(me.x, floor(me.x, me.z) + 1.6, me.z)) > 0.75;
+    people[world.mine].s.group.visible &&= !!me.inside || at.distanceTo(w.set(me.x, floor(me.x, me.z) + 1.6, me.z)) > 0.75;
   };
 
   const react = (e: WorldEvent) => {
@@ -220,7 +225,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (p.name !== f.name) {
         // Uno arrivato adesso ha preso il posto di uno del bar.
         p.name = tags[f.id].name.textContent = f.name;
-        void assets.fit(lookOf(f.name, f.id)).then((look) => { if (alive && p.name === f.name) s.dress(assets, look); });
+        if (f.name) void assets.fit(lookOf(f.name, f.id)).then((look) => { if (alive && p.name === f.name) s.dress(assets, look); });
       }
       // Largo: anche l'ombra di chi è appena fuori si deve vedere.
       const feet = floor(f.x, f.z);
@@ -253,6 +258,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       m.visible = !!s;
       if (s) m.position.set(s.x, s.y, s.z);
     });
+    lively?.update(dt, camera);
     effects.update(dt);
     square.update(v.set(world.me.x, 0, world.me.z), camera);
   };
@@ -260,7 +266,8 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   view.resize();
   shape();
   const ready = (async () => {
-    await Promise.all(people.map(async ({ f, s }) => {
+    // I posti vuoti si vestono quando arriva qualcuno.
+    await Promise.all(people.filter(({ f }) => f.name).map(async ({ f, s }) => {
       const fitted = await assets.fit(lookOf(f.name, f.id));
       if (alive) s.dress(assets, fitted);
     }));
@@ -295,6 +302,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     dispose() {
       alive = false;
       renderer.domElement.removeEventListener("webglcontextlost", contextLost);
+      lively?.dispose();
       for (const p of people) p.s.dispose();
       for (const t of tags) { t.t.remove(); t.arrow.remove(); }
       for (const x of own) x.dispose();

@@ -1,12 +1,14 @@
 "use client";
 
-/** La guida di GTA Camucia: il nome della via e la mappa di Camucia. Sta da sola perché si porta dietro il paese intero. */
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { MapPin } from "lucide-react";
-import type { GuideProps } from "./Gioco";
-import { COVER, driven, HOMES, placeAt, PLACES, RAILS, ROADS } from "./mappe/camucia";
-import { SQUARE_EDGE } from "./mappe/camucia-vero";
-import { STUFF } from "./roba";
+/** La mappa di Camucia: piccola in un angolo, e intera quando si apre. Con la strada della consegna, i banchi del lavoro e chi c'è in giro. */
+import { useEffect, useEffectEvent, useRef } from "react";
+import { COVER, driven, HOMES, PLACES, RAILS, ROADS } from "@/sparatutto/mappe/camucia";
+import { SQUARE_EDGE } from "@/sparatutto/mappe/camucia-vero";
+import { STUFF } from "@/sparatutto/roba";
+import type { Turn } from "@/sparatutto/verso";
+import { CARDS } from "./carte";
+import { DESKS } from "./lavori";
+import type { Paese } from "./paese";
 
 /** Pixel per metro del disegno intero. */
 const INK = 1.5, { x: X, z: Z } = COVER, W = COVER.wide * COVER.step, H = COVER.high * COVER.step;
@@ -34,8 +36,9 @@ function town() {
   return sheet;
 }
 
-export default function Guide({ world, touch, turn }: GuideProps) {
-  const [where, setWhere] = useState(() => placeAt(world.me.x, world.me.z)), [open, setOpen] = useState(false);
+/** `where`: il nome di dove si è, per chi ascolta. */
+export function TownMap({ paese, where, touch, turn, open, onOpen }: { paese: Paese; where: string; touch: boolean; turn: Turn; open: boolean; onOpen: (open: boolean) => void }) {
+  const { world } = paese;
   const small = useRef<HTMLCanvasElement>(null), big = useRef<HTMLCanvasElement>(null);
   const draw = useEffectEvent((canvas: HTMLCanvasElement | null, whole: boolean) => {
     const c = canvas?.getContext("2d");
@@ -47,8 +50,21 @@ export default function Guide({ world, touch, turn }: GuideProps) {
     c.fillStyle = "#93a673"; c.fillRect(0, 0, w, h);
     c.drawImage(town(), ...at(X, Z), W * k, H * k);
     const dot = (x: number, z: number, r: number, ink: string) => { const [a, b] = at(x, z); if (a < -9 || b < -9 || a > w + 9 || b > h + 9) return; c.beginPath(); c.arc(a, b, r * dots, 0, 7); c.fillStyle = ink; c.fill(); c.lineWidth = dots; c.strokeStyle = "rgba(20,22,30,.75)"; c.stroke(); };
+    const { job } = paese;
+    if (job) {
+      c.beginPath(); job.way.forEach(([x, z], i) => { const [a, b] = at(x, z); if (i) c.lineTo(a, b); else c.moveTo(a, b); }); c.lineTo(...at(...job.to));
+      c.lineCap = "round"; c.lineWidth = 5.5 * dots; c.strokeStyle = "rgba(20,60,35,.55)"; c.stroke(); c.lineWidth = 3.2 * dots; c.strokeStyle = "#2fd97b"; c.stroke();
+    }
     for (const p of world.pads) if (p.back <= 0) dot(p.x, p.z, whole ? 2.2 : 2.8, STUFF[p.what].color);
-    if (!whole) for (const f of world.fighters) if (f !== me && f.out <= 0) dot(f.x, f.z, 3.6, "#ff5f57");
+    if (!job) for (const d of DESKS) dot(d.x, d.z, whole ? 3.4 : 4, "#ffcf3f");
+    // Le carte si vedono solo quando ci si è quasi sopra.
+    for (const [i, [x, z]] of CARDS.entries()) if (Math.hypot(x - me.x, z - me.z) < 45 && !paese.purse.cards.includes(i)) { const [a, b] = at(x, z), k = dots * 1.2; c.fillStyle = "#fff"; c.strokeStyle = "#b3282d"; c.lineWidth = 1.4 * dots; c.beginPath(); c.rect(a - 3 * k, b - 4.4 * k, 6 * k, 8.8 * k); c.fill(); c.stroke(); }
+    if (job) {
+      // Fuori dalla mappa piccola il traguardo sta sul bordo, dalla sua parte.
+      const [a, b] = at(...job.to), m = 9 * dots, x = Math.min(w - m, Math.max(m, a)), y = Math.min(h - m, Math.max(m, b));
+      c.beginPath(); c.arc(x, y, 6 * dots, 0, 7); c.fillStyle = "#2fd97b"; c.fill(); c.lineWidth = 2 * dots; c.strokeStyle = "#fff"; c.stroke();
+    }
+    for (const f of world.fighters) if (f !== me && f.out <= 0) dot(f.x, f.z, 5, "#ff8f3d");
     c.textAlign = "center"; c.lineJoin = "round";
     // Prima i posti grossi: chi non trova spazio resta senza nome.
     const taken: [number, number, number, number][] = [];
@@ -62,31 +78,26 @@ export default function Guide({ world, touch, turn }: GuideProps) {
       taken.push(mine);
       c.lineWidth = 3 * dots; c.strokeStyle = "rgba(255,252,244,.9)"; c.fillStyle = "#2b2622"; c.strokeText(p.name, a, b - 5 * dots); c.fillText(p.name, a, b - 5 * dots);
     }
+    if (whole) for (const f of world.fighters) if (f !== me && f.out <= 0) { const [a, b] = at(f.x, f.z); c.font = `bold ${12 * dots}px system-ui, sans-serif`; c.lineWidth = 3.5 * dots; c.strokeStyle = "#fff"; c.fillStyle = "#b34a00"; c.strokeText(f.name, a, b - 8 * dots); c.fillText(f.name, a, b - 8 * dots); }
     // Chi gioca: una freccia che dice dove guarda.
     const [a, b] = at(me.x, me.z);
-    c.save(); c.translate(a, b); c.rotate(Math.PI - me.yaw); c.scale(dots * 1.15, dots * 1.15); c.beginPath(); c.moveTo(0, -8); c.lineTo(5.5, 6); c.lineTo(0, 3); c.lineTo(-5.5, 6); c.closePath(); c.fillStyle = "#1565ff"; c.fill(); c.lineWidth = 1.6; c.strokeStyle = "#fff"; c.stroke(); c.restore();
+    c.save(); c.translate(a, b); c.rotate(Math.PI - (paese.mine?.yaw ?? me.yaw)); c.scale(dots * 1.15, dots * 1.15); c.beginPath(); c.moveTo(0, -8); c.lineTo(5.5, 6); c.lineTo(0, 3); c.lineTo(-5.5, 6); c.closePath(); c.fillStyle = "#1565ff"; c.fill(); c.lineWidth = 1.6; c.strokeStyle = "#fff"; c.stroke(); c.restore();
   });
-  const look = useEffectEvent(() => { setWhere(placeAt(world.me.x, world.me.z)); draw(small.current, false); if (open) draw(big.current, true); });
+  const look = useEffectEvent(() => { draw(small.current, false); if (open) draw(big.current, true); });
   useEffect(() => {
     const first = requestAnimationFrame(() => look()), t = setInterval(() => look(), 90);
     return () => { cancelAnimationFrame(first); clearInterval(t); };
   }, [open, turn]);
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.code === "KeyM" && !e.repeat) setOpen((o) => !o); };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
   return (
     <>
-      <p role="status" aria-label="Dove sei" className="flex max-w-[calc(100cqw-13.5rem)] items-center gap-1.5 rounded-2xl bg-night-950/70 px-3 py-2 text-sm font-bold ring-1 ring-white/10"><MapPin size={15} className="shrink-0 text-gold-400" aria-hidden /><span className="line-clamp-2 leading-tight">{where}</span></p>
-      <button type="button" aria-label="Apri la mappa" aria-expanded={open} tabIndex={touch ? 0 : -1} onClick={() => setOpen(true)} className={`pointer-events-auto absolute right-[max(0.5rem,var(--sr))] top-[max(0.5rem,var(--st))] overflow-hidden rounded-2xl ring-2 ring-night-950/60 ${touch ? "h-24 w-24 wide:h-28 wide:w-28" : "h-44 w-44"}`}>
+      <button type="button" aria-label="Apri la mappa" aria-expanded={open} tabIndex={touch ? 0 : -1} onClick={() => onOpen(true)} className={`pointer-events-auto absolute right-[max(0.5rem,var(--sr))] top-[max(0.5rem,var(--st))] overflow-hidden rounded-2xl ring-2 ring-night-950/60 ${touch ? "h-24 w-24 wide:h-28 wide:w-28" : "h-44 w-44"}`}>
         <canvas ref={small} className="h-full w-full" />
       </button>
       {open && (
-        <div className="pointer-events-auto absolute inset-x-0 top-0 z-20 grid h-[100cqh] place-items-center bg-black/80 p-3" onClick={() => setOpen(false)}>
+        <div className="pointer-events-auto absolute inset-x-0 top-0 z-20 grid h-[100cqh] place-items-center bg-black/80 p-3" onClick={() => onOpen(false)}>
           <figure className="flex max-h-full w-[min(100%,calc(82cqh*1.425))] max-w-5xl flex-col gap-2">
             <canvas ref={big} role="img" aria-label={`Mappa di Camucia: sei in ${where}`} className="aspect-[1340/940] w-full rounded-2xl ring-1 ring-white/20" />
-            <figcaption className="text-center text-sm font-bold text-white/80">{touch ? "Tocca per chiudere" : "M per chiudere"} · i cerchietti sono le cose da raccogliere</figcaption>
+            <figcaption className="text-center text-sm font-bold text-white/80">{touch ? "Tocca per chiudere" : "M per chiudere"}. In giallo i lavori, in arancione chi c&apos;è, in verde la tua consegna</figcaption>
           </figure>
         </div>
       )}

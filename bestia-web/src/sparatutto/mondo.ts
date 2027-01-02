@@ -30,10 +30,22 @@ export interface Setup {
   map?: MapId;
   /** Giro libero: niente punti né tempo, si va per il paese e gli altri stanno sempre nei paraggi di chi gioca. */
   roam?: true;
+  /** Nessuno è nemico di nessuno: ci si incontra e basta. */
+  peace?: true;
 }
+/** Quello che in un mondo aperto succede oltre ai personaggi: macchine, paesani, treni. */
+export interface Extra {
+  /** Chi gioca è al volante: ci pensa lui a muoverlo, e qui dice di sì. */
+  drive: (f: Fighter, i: Intent, dt: number) => boolean;
+  step: (dt: number) => void;
+  /** A che distanza un colpo trova qualcosa che si muove. */
+  ray: (from: Vec, dir: Vec, reach: number) => number;
+}
+/** Un posto vuoto: chi lo occupava se n'è andato, o non è ancora arrivato nessuno. */
+export const NOBODY = Infinity;
 
 /** Quello che uno vuole fare adesso. */
-export interface Intent { right: number; ahead: number; yaw: number; pitch: number; fire: boolean; reload: boolean; roll: boolean; swap: WeaponId | null }
+export interface Intent { right: number; ahead: number; yaw: number; pitch: number; fire: boolean; reload: boolean; roll: boolean; swap: WeaponId | null; /** Al volante: freno a mano tirato. */ hand?: boolean }
 export const still = (yaw = 0): Intent => ({ right: 0, ahead: 0, yaw, pitch: 0, fire: false, reload: false, roll: false, swap: null });
 
 export interface Fighter {
@@ -61,6 +73,8 @@ export interface Fighter {
   brain: Brain | null;
   /** Si muove su un altro telefono: qui si vede soltanto. */
   far: boolean;
+  /** È dentro a una macchina: lui non si vede. */
+  inside?: boolean;
 }
 /** Un colpo andato a segno, detto all'arbitro da chi ha sparato. */
 export interface Claim { to: number; amount: number; weapon: WeaponId; head: boolean; at: Vec }
@@ -117,6 +131,7 @@ export class World {
   private shellId = 0;
   private look = 1;
 
+  extra: Extra | null = null;
   /** I propri colpi a segno, da dire all'arbitro. */
   claims: Claim[] = [];
 
@@ -133,7 +148,7 @@ export class World {
         brain: !boss || human || id === mine ? null : new Brain(this.arena.paths(), setup.skill, random), far: id !== mine && (!boss || !!human),
       };
     });
-    if (setup.roam) for (const f of this.fighters) if (f.id !== mine) { const [x, z] = this.around(f); Object.assign(f, { x, z, yaw: facing(this.arena, x, z) }); }
+    if (setup.roam && !setup.peace) for (const f of this.fighters) if (f.id !== mine) { const [x, z] = this.around(f); Object.assign(f, { x, z, yaw: facing(this.arena, x, z) }); }
   }
   /** La testa o il petto di uno, per mirare. */
   chest(f: Fighter, y = 1.15): Vec { return [f.x, this.arena.floor(f.x, f.z) + (f.rolling > 0 ? 0.5 : y), f.z]; }
@@ -155,7 +170,7 @@ export class World {
     f.far = human && id !== this.mine;
     f.brain = human ? null : f.brain ?? new Brain(this.arena.paths(), this.setup.skill, this.random);
   }
-  foes(a: Fighter, b: Fighter) { return a !== b && (this.setup.mode === "tutti" || a.team !== b.team); }
+  foes(a: Fighter, b: Fighter) { return a !== b && !this.setup.peace && (this.setup.mode === "tutti" || a.team !== b.team); }
   score(team: Team) { return this.fighters.reduce((n, f) => n + (f.team === team ? f.kills : 0), 0); }
   /** Chi è in testa: più di uno se sono pari. */
   leaders(): Fighter[] {
@@ -232,11 +247,13 @@ export class World {
         continue;
       }
       if (f.far) { this.age(f, dt); continue; }
+      if (f === this.me && this.extra?.drive(f, mine, dt)) { this.age(f, dt); continue; }
       this.act(f, f.brain ? f.brain.think(this, f, dt) : mine, dt);
       if (this.over()) return;
     }
     // Nessuno sta dentro a un altro.
-    const on = this.fighters.filter((f) => f.out <= 0);
+    this.extra?.step(dt);
+    const on = this.fighters.filter((f) => f.out <= 0 && !f.inside);
     on.forEach((a, i) => on.slice(i + 1).forEach((b) => {
       const dx = b.x - a.x, dz = b.z - a.z, d = hypot(dx, dz), gap = BODY * 2 - d;
       if (gap <= 0) return;
@@ -250,7 +267,7 @@ export class World {
       if (!b.far) this.arena.push(b, BODY);
     }));
     this.fly(dt);
-    if (this.setup.roam && (this.look -= dt) <= 0) { this.look = 1; this.gather(); }
+    if (this.setup.roam && !this.setup.peace && (this.look -= dt) <= 0) { this.look = 1; this.gather(); }
     for (const p of this.pads) {
       p.back = max(0, p.back - dt);
       if (p.back > 0 || !this.boss) continue;
@@ -412,6 +429,7 @@ export class World {
     for (let n = 0; n < pellets; n++) {
       const turn = this.random() * Math.PI * 2, wide = Math.sqrt(this.random()) * w.spread, d = aimOf(yaw + cos(turn) * wide, pitch + sin(turn) * wide);
       let long = this.arena.cast(from, d, w.reach), hit: { o: Fighter; head: boolean } | null = null;
+      if (this.extra) long = min(long, this.extra.ray(from, d, long));
       const wall = long < w.reach;
       for (const o of this.fighters) {
         if (!this.foes(f, o) || o.out > 0) continue;
@@ -482,6 +500,8 @@ export class World {
     o.brain?.feel(by);
     if (o.hp <= 0) this.fall(o, by, weapon, head);
   }
+  /** Si fa male senza che gli abbia sparato nessuno: una macchina, il treno. */
+  hurt(o: Fighter, amount: number) { this.harm(o, o, amount, o.weapon, false, this.chest(o)); }
   private fall(o: Fighter, by: Fighter, weapon: WeaponId, head: boolean) {
     o.hp = 0;
     o.out = RESPAWN;

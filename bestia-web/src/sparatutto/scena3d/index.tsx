@@ -2,11 +2,14 @@
 
 import { Component, useEffect, useEffectEvent, useState, type ComponentType } from "react";
 import { withTimeout } from "@/components/tavolo3d/tempo";
+import type { Paese } from "@/paese/paese";
 import type { World } from "../mondo";
 import type { Scene } from "./scena";
 
 export interface Square3DProps {
   world: World;
+  /** GTA Camucia: il paese intero, e chi ci vive. */
+  paese?: Paese;
   /** La piazza è pronta (o è stata spenta). */
   onScene: (scene: Scene | null) => void;
   /** Il 3D non parte su questo dispositivo. */
@@ -34,8 +37,8 @@ export function Square3D(props: Square3DProps) {
   }, []);
   const preparing = (
     <div className="absolute inset-0 grid place-content-center gap-2 bg-night-950 text-center text-white/60">
-      {props.world.setup.roam && <p className="text-3xl font-black text-gold-400">GTA Camucia</p>}
-      <p role="status">{props.world.setup.roam ? "Preparo il paese…" : "Preparo la piazza…"}</p>
+      {props.paese && <p className="text-3xl font-black text-gold-400">GTA Camucia</p>}
+      <p role="status">{props.paese ? "Preparo il paese…" : "Preparo la piazza…"}</p>
     </div>
   );
   if (!Loaded) return preparing;

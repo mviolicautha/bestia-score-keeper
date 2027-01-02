@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { Own } from "./batch";
 
 /** Una cosa: dov'è, quanto è larga vista dall'alto, come sta messa e di che colore. */
-export interface One { x: number; z: number; r: number; place: THREE.Matrix4; tint?: THREE.Color }
+export interface One { x: number; z: number; r: number; place: THREE.Matrix4; tint?: THREE.Color; /** Adesso non c'è. */ gone?: boolean }
 /** Come si vede fino a `to` metri. `tinted`: prende il colore della cosa. */
 export interface Level { to: number; cast: boolean; parts: readonly { geometry: THREE.BufferGeometry; material: THREE.Material; tinted?: boolean; cast?: boolean }[] }
 /** Da dove e verso dove si guarda: `wide` è mezzo angolo di vista. */
@@ -35,6 +35,7 @@ export class Herd {
     const far = this.levels[this.levels.length - 1].to, c = cos(wide), s = sin(wide);
     for (const l of this.levels) l.n = 0;
     for (const o of this.list) {
+      if (o.gone) continue;
       const a = o.x - x, b = o.z - z, d2 = a * a + b * b;
       if (d2 > far * far) continue;
       const d = sqrt(d2), ahead = a * dx + b * dz, side = Math.abs(a * dz - b * dx);

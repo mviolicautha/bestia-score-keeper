@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Crosshair, RotateCw, Wind } from "lucide-react";
+import { Crosshair, Megaphone, RotateCw, Wind } from "lucide-react";
 import type { Controls } from "./comandi";
 import { turned, within, type Turn } from "./verso";
 
@@ -9,7 +9,7 @@ import { turned, within, type Turn } from "./verso";
 const REACH = 46;
 
 /** I comandi per le dita: a sinistra ci si muove, a destra si guarda e si spara. Il tasto del fuoco, trascinato, gira anche la mira. */
-export function TouchControls({ controls, rest, turn = 0 }: { controls: Controls; /** Manca ancora qualcosa alla prossima capriola. */ rest: boolean; turn?: Turn }) {
+export function TouchControls({ controls, rest, turn = 0, car = false }: { controls: Controls; /** Al volante: clacson e freno a mano al posto di arma e capriola. */ car?: boolean; /** Manca ancora qualcosa alla prossima capriola. */ rest: boolean; turn?: Turn }) {
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const move = useRef<number | null>(null), last = useRef(new Map<number, [number, number]>());
 
@@ -64,21 +64,21 @@ export function TouchControls({ controls, rest, turn = 0 }: { controls: Controls
       <div className="pointer-events-none absolute bottom-[max(1.75rem,calc(var(--sb)+0.75rem))] right-[max(1.25rem,var(--sr))] h-44 w-44">
         <button
           type="button"
-          aria-label="Spara"
-          className="pointer-events-auto absolute bottom-0 right-0 grid h-24 w-24 touch-none place-items-center rounded-full bg-red-600/75 text-white shadow-xl ring-4 ring-white/30 active:scale-95 active:bg-red-500"
+          aria-label={car ? "Clacson" : "Spara"}
+          className={`pointer-events-auto absolute bottom-0 right-0 grid h-24 w-24 touch-none place-items-center rounded-full text-white shadow-xl ring-4 ring-white/30 active:scale-95 ${car ? "bg-amber-600/75 active:bg-amber-500" : "bg-red-600/75 active:bg-red-500"}`}
           onPointerDown={(e) => { grab(e); controls.trigger(true); }}
           onPointerMove={steer}
           onPointerUp={stop}
           onPointerCancel={stop}
         >
-          <Crosshair size={38} />
+          {car ? <Megaphone size={36} /> : <Crosshair size={38} />}
         </button>
-        <button type="button" aria-label="Capriola" onPointerDown={() => controls.roll()} className={`pointer-events-auto absolute bottom-1 left-0 grid h-16 w-16 touch-none place-items-center rounded-full bg-night-950/65 ring-2 ring-white/25 transition active:scale-95 ${rest ? "opacity-40" : ""}`}>
-          <Wind size={26} />
+        <button type="button" aria-label={car ? "Freno a mano" : "Capriola"} onPointerDown={() => (car ? controls.brake(true) : controls.roll())} onPointerUp={() => controls.brake(false)} onPointerCancel={() => controls.brake(false)} className={`pointer-events-auto absolute bottom-1 left-0 grid h-16 w-16 touch-none place-items-center rounded-full bg-night-950/65 ring-2 ring-white/25 transition active:scale-95 ${rest && !car ? "opacity-40" : ""}`}>
+          {car ? <span className="text-[0.65rem] font-black leading-none">FRENO</span> : <Wind size={26} />}
         </button>
-        <button type="button" aria-label="Ricarica" onPointerDown={() => controls.reload()} className="pointer-events-auto absolute right-1 top-0 grid h-14 w-14 touch-none place-items-center rounded-full bg-night-950/65 ring-2 ring-white/25 active:scale-95">
+        {!car && <button type="button" aria-label="Ricarica" onPointerDown={() => controls.reload()} className="pointer-events-auto absolute right-1 top-0 grid h-14 w-14 touch-none place-items-center rounded-full bg-night-950/65 ring-2 ring-white/25 active:scale-95">
           <RotateCw size={22} />
-        </button>
+        </button>}
       </div>
     </>
   );

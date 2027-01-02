@@ -93,14 +93,16 @@ const ours: Solid<What>[] = [
   post(-960.3, 3.5, 1.33, 3), post(-965.5, 3.9, 0.2, 1.2), ...Array.from({ length: 10 }, (_, i) => { const t = V.onSide(V.STATION.track), [x, z] = place(t, (i / 9 - 0.5) * (t.long - 1), 3.7); return solid({ x, z, turn: t.turn }, 0.34, 0.7, 3.6); }),
   ...[0, 1, 2].map((i) => post(-783.4 + i * 3.4, 244.6 + i * 1.5, 0.45, 0.75)),
 ];
+/** Quanto ingombra ogni macchina in sosta, nell'ordine di `PARKED`: chi la prende toglie di mezzo la sua. */
+export const PARKED_SOLIDS: readonly (readonly Solid<What>[])[] = PARKED.map(({ x, z, turn, look }): Solid<What>[] => {
+  if (look >= 100) return [box("furgone", x, z, 2.05, 5.4, 2.45, turn, 0, floor(x) & 1)];
+  const m = CARS[look % CARS.length], [cx, cz] = place({ x, z, turn }, 0, (m.back + m.front) / 2);
+  return [box("auto", x, z, m.wide, m.long, m.hood, turn, 0, look), box("cabina", cx, cz, m.wide - 0.3, m.front - m.back - 0.5, m.roof, turn)];
+});
 const inTown: Solid<What>[] = [
   ...TREES.map(({ kind, x, z, high }) => round<What>(kind === "p" ? "pino" : "albero", x, z, kind === "p" ? 0.32 : kind === "s" ? 0.2 : 0.14, high * 0.4)),
   ...LAMPS.map(({ x, z }) => round<What>("lampione", x, z, 0.1, 7)),
-  ...PARKED.flatMap(({ x, z, turn, look }): Solid<What>[] => {
-    if (look >= 100) return [box("furgone", x, z, 2.05, 5.4, 2.45, turn, 0, floor(x) & 1)];
-    const m = CARS[look % CARS.length], [cx, cz] = place({ x, z, turn }, 0, (m.back + m.front) / 2);
-    return [box("auto", x, z, m.wide, m.long, m.hood, turn, 0, look), box("cabina", cx, cz, m.wide - 0.3, m.front - m.back - 0.5, m.roof, turn)];
-  }),
+  ...PARKED_SOLIDS.flat(),
   ...HEDGES.map(({ x, z, turn, green }) => box<What>(green ? "siepe" : "muretto", x, z, 4.05, green ? 0.9 : 0.24, green ? 1.25 : 1, turn)),
   ...ours,
 ];

@@ -1,13 +1,11 @@
 "use client";
 
 /** Come si gioca: gli stessi pulsanti da soli e nella stanza con gli altri. */
-import { Footprints, MapPin, Smartphone, Users, UserRound } from "lucide-react";
-import { Button } from "@/components/Sheet";
+import { MapPin, Smartphone, Users, UserRound } from "lucide-react";
 import { SKILLS, type Skill } from "./computer";
 import { MAP_IDS, MAPS, type MapId } from "./mappe";
 import type { Mode } from "./mondo";
-import { CROWDS, GOALS, MINUTES, SIZES, type Crowd } from "./partita";
-import { usePref } from "@/lib/prefs";
+import { GOALS, MINUTES, SIZES } from "./partita";
 import type { Rules } from "./rete/stanza";
 import { HOLDS, useHold } from "./verso";
 
@@ -42,24 +40,6 @@ export function ModePick({ mode, onPick, className = "" }: { mode: Mode; onPick:
         </button>
       ))}
     </div>
-  );
-}
-
-/** GTA Camucia, in giro liberi per il paese: quanta gente si vuole incontrare, e via. */
-export function TownPick({ onGo, className = "" }: { onGo: () => void; className?: string }) {
-  const ids = Object.keys(CROWDS) as Crowd[], [crowd, setCrowd] = usePref<Crowd>("sparatutto-gente", "qualcuno", ids);
-  return (
-    <section aria-label="GTA Camucia" className={`rounded-2xl bg-night-800 p-4 ring-1 ring-white/10 ${className}`}>
-      <p className="flex items-center gap-1 text-xs font-semibold text-gold-400"><MapPin size={14} /> Camucia, tutto il paese</p>
-      <h2 className="mt-1.5 font-bold leading-tight">GTA Camucia</h2>
-      <p className="mt-0.5 text-xs text-white/55">Da piazza Sergardi alla stazione, al Menchetti Point e a piazza Château-Chinon, senza punti e senza tempo: in giro ci sono armi, giubbotti e da mangiare. Si gioca da soli, da questo dispositivo.</p>
-      <fieldset className="mt-3">
-        <legend className="mb-1.5 text-sm text-white/60">Chi c&apos;è in giro</legend>
-        <div className="grid grid-cols-3 gap-2">{ids.map((id) => <button key={id} type="button" aria-pressed={crowd === id} onClick={() => setCrowd(id)} className={pick(crowd === id).replace("bg-night-800", "bg-night-900")}>{CROWDS[id].label}</button>)}</div>
-        <p className="mt-1.5 text-xs text-white/55">{CROWDS[crowd].about}</p>
-      </fieldset>
-      <Button variant="secondary" className="mt-3 flex w-full items-center justify-center gap-2" onClick={onGo}><Footprints size={20} /> Vai in paese</Button>
-    </section>
   );
 }
 

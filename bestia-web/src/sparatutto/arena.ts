@@ -147,6 +147,8 @@ export type Arena = ReturnType<typeof createArena>;
 export function createArena({ ring, behind = [], solids, houses = [], wide = false, spawns, bases, pads, ground, floor = ground, peak, edge }: Plan) {
   const things = new Shelves(solids, (s) => { const w = (s.shape === "box" ? hypot(s.hx, s.hz) : s.r) + MARGIN; return [s.x - w, s.z - w, s.x + w, s.z + w]; });
   const homes = new Shelves(houses, ({ at }) => { const xs = at.map((p) => p[0]), zs = at.map((p) => p[1]); return [min(...xs) - MARGIN, min(...zs) - MARGIN, max(...xs) + MARGIN, max(...zs) + MARGIN]; });
+  /** Gli ingombri che adesso non ci sono: una macchina in sosta che qualcuno ha portato via. */
+  const away = new Set<Solid>();
   /** Dove il raggio trova la facciata tra due spigoli. */
   const side = (x: number, z: number, a: number, b: number, h: number) => ({ x, z, h: h && h + ground((x + a) / 2, (z + b) / 2), ex: a - x, ez: b - z, long: hypot(a - x, b - z) });
   const WALLS = ring.map(({ at, h }, i) => side(...at, ...ring[(i + 1) % ring.length].at, h)), SHOT = [...WALLS, ...behind.map((w) => side(...w))];
@@ -174,7 +176,7 @@ export function createArena({ ring, behind = [], solids, houses = [], wide = fal
     return reach;
   }
   const solid = (from: Vec, dir: Vec, reach: number) => {
-    let best = things.ray(from[0], from[2], dir[0], dir[2], reach, (s) => enter(s, from, dir));
+    let best = things.ray(from[0], from[2], dir[0], dir[2], reach, (s) => (away.size && away.has(s) ? Infinity : enter(s, from, dir)));
     if (houses.length) best = homes.ray(from[0], from[2], dir[0], dir[2], best, (h) => house(h, from, dir));
     for (const w of SHOT) best = min(best, wall(w, from, dir));
     return best;
@@ -225,6 +227,7 @@ export function createArena({ ring, behind = [], solids, houses = [], wide = fal
         p.z += uz * go;
       }
       for (const { it: s } of things.at(p.x, p.z)) {
+        if (away.size && away.has(s)) continue;
         // Prima i lontani, che sono quasi tutti: in una piazza grande i conti per bene si fanno solo per i vicini.
         const wide = (s.shape === "box" ? s.hx + s.hz : s.r) + r;
         if (abs(p.x - s.x) > wide || abs(p.z - s.z) > wide || s.base + s.y0 > feet + 1.7 || s.base + s.y1 <= feet + 0.1) continue;
@@ -261,6 +264,8 @@ export function createArena({ ring, behind = [], solids, houses = [], wide = fal
   }
   let grid: Grid | undefined, square: Square | undefined;
   return {
+    /** Toglie o rimette un ingombro. */
+    lift(s: Solid, off: boolean) { if (off) away.add(s); else away.delete(s); },
     ring, solids, houses, spawns, bases, pads, ground, floor, cast, clear, inside, push, blocked, walkable,
     /** Per chi deve trovare la strada. */
     paths: (): Routes => (wide ? new Around((square ??= squareOf(edge, blocked))) : new Paths((grid ??= gridOf(edge, blocked)))),
