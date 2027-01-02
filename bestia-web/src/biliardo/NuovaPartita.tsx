@@ -11,6 +11,7 @@ import { characterKey, getCharacter } from "@/lib/avatar/store";
 import { getGroups, type GroupDetail, type GroupSummary } from "@/lib/groups";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { other, replay, TARGETS, type Side, type StartedEvent } from "./engine";
+import { versus } from "./incontro";
 import { field } from "./parti";
 import { getStore } from "./store";
 import { rack } from "./table";
@@ -41,7 +42,6 @@ function Faced({ name, seat, look }: { name: string; seat: number; look?: Charac
 export function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; initialGroup: string }) {
   const router = useRouter();
   const { account } = useAccount();
-  const defaultTitle = `Biliardo del ${new Date().toLocaleDateString("it-IT")}`;
   const [title, setTitle] = useState("");
   /** Gli altri, più chi prepara se non ha un account (e quindi non sappiamo chi è). */
   const [others, setOthers] = useState<string[]>(lastPlayers);
@@ -80,6 +80,7 @@ export function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; init
     return t;
   }, [[], []]);
   const fair = teams[0].length === teams[1].length && (players.length === 2 || players.length === 4);
+  const defaultTitle = fair ? versus([teams[0].join(" e "), teams[1].join(" e ")]) : "I nomi di chi gioca";
 
   function add(who = name) {
     const n = who.trim();

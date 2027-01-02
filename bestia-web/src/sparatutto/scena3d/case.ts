@@ -54,6 +54,9 @@ const PAINT: Record<Wall, { ink: readonly [number, number, number]; shutter: str
   pietra: { ink: [33, 22, 57], shutter: "#5b3b25", cloth: "#8d2f2b" }, giallo: { ink: [41, 64, 62], shutter: "#35604a", cloth: "#a3622a" }, serena: { ink: [36, 13, 51], shutter: "#4a3526", cloth: "#5b3b2b" },
 };
 
+/** Dove sta una campata nel disegno. */
+export const cellOf = (w: Wall, c: Cell): readonly [number, number, number, number] => { const i = CELLS.indexOf(c), j = ATLAS.indexOf(w), e = 0.004; return [(i + e) / 8, 1 - (j + 1 - e) / 8, (i + 1 - e) / 8, 1 - (j + e) / 8]; };
+
 /** Tutte le facciate in un disegno solo: di giorno, e quello che di sera fa luce. */
 export function atlas(own: Own, tools: { grain: (c: C, w: number, h: number, seed: number, n: number, dark?: number, light?: number) => void; stones: (c: C, w: number, h: number, seed: number, base: readonly [number, number, number], row: number) => void }) {
   const draw = (glow: boolean) => (c: C) => {

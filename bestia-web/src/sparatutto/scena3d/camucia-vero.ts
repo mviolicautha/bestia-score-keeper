@@ -7,11 +7,10 @@ import { place, type Solid } from "../arena";
 import { ground, HOMES, type Home } from "../mappe/camucia";
 import * as V from "../mappe/camucia-vero";
 import type { What as YardWhat } from "../mappe/chinon";
-import { at, Batch, box, dice, lathe, mesh, painted, upward, type Own } from "./batch";
+import { at, Batch, box, dice, grain, lathe, mesh, painted, upward, type Own } from "./batch";
 import type { createTools } from "./chinon";
 import type { houseKit } from "./chinon-case";
 import { Crown } from "./chinon-verde";
-import { grain } from "./piazza";
 
 const { PI, sin, cos, min, hypot, atan2, floor } = Math;
 type C = CanvasRenderingContext2D;

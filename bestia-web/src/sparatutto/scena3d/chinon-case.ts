@@ -2,10 +2,9 @@
 import * as THREE from "three";
 import { place } from "../arena";
 import { ground, SCHOOL } from "../mappe/chinon";
-import { at, type Batch, box, dice, mesh, painted, upward, type Own } from "./batch";
+import { at, box, dice, grain, mesh, painted, upward, type Batch, type Own } from "./batch";
 import { HOUSES, type Kind } from "./chinon-dati";
 import type { Look, Roof, Wall } from "../mappe/camucia-vero";
-import { grain } from "./piazza";
 
 const { PI, sin, cos, min, max, hypot, atan2, round, floor } = Math;
 type C = CanvasRenderingContext2D;

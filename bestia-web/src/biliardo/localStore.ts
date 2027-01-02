@@ -1,5 +1,6 @@
 import { newId } from "@/lib/repository";
 import type { BiliardoEvent, StartedEvent } from "./engine";
+import { matchOf } from "./incontro";
 import { ConflictError, type BiliardoStore, type FinishedGame, type GameInfo, type Snapshot } from "./store";
 
 const KEY = "biliardo:games";
@@ -36,7 +37,7 @@ export class LocalStore implements BiliardoStore {
   private info = (g: Saved): GameInfo => ({ id: g.id, code: g.code, title: g.title, updatedAt: g.updatedAt, ended: g.ended, mine: true, groupId: null });
 
   async list() {
-    return this.read().map(this.info).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return this.read().map((g) => ({ ...this.info(g), match: matchOf(g.events) })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
 
   async create(title: string, event: StartedEvent) {

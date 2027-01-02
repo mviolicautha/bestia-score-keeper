@@ -6,13 +6,12 @@ import * as THREE from "three";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { place, type Solid } from "../arena";
 import { ground, RING, SCHOOL, SOLIDS, TILT, type What } from "../mappe/chinon";
-import { at, Batch, box, dice, lathe, mesh, painted, type Own } from "./batch";
+import { at, Batch, box, dice, grain, lathe, mesh, painted, type Own } from "./batch";
 import { createCars } from "./chinon-auto";
 import { createHouses, createSchool } from "./chinon-case";
 import { createBackdrop } from "./chinon-sfondo";
 import { createGround } from "./chinon-suolo";
 import { createGreen, type Plants } from "./chinon-verde";
-import { grain } from "./piazza";
 
 const { PI, sin, cos, atan2, hypot, max, round } = Math;
 type C = CanvasRenderingContext2D;

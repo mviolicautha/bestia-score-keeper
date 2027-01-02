@@ -5,7 +5,8 @@ import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import { Eye, LogOut, QrCode, Shirt, Tv } from "lucide-react";
 import type { BiliardoState } from "@/biliardo/engine";
-import { nameOf } from "@/biliardo/engine";
+import { nameOf, teamName } from "@/biliardo/engine";
+import { ownTitle, versus } from "@/biliardo/incontro";
 import { Notice } from "@/biliardo/parti";
 import { row, Sala } from "@/biliardo/Sala";
 import { useBiliardo, type BiliardoHandle } from "@/biliardo/useBiliardo";
@@ -54,6 +55,11 @@ export default function BiliardoGamePage() {
 }
 
 const never = () => false;
+/** Il nome scritto a mano, se c'è; se no chi gioca contro chi. */
+const titleOf = (title: string, s: BiliardoState) => {
+  const teams: [string, string] = [teamName(s, 0), teamName(s, 1)];
+  return ownTitle(title, teams) ?? versus(teams);
+};
 type Run = (action: Promise<string | null>) => Promise<void>;
 
 /** Le voci del menu che valgono solo per le partite vere. */
@@ -61,7 +67,7 @@ function Extras({ b, s, me, run, watching, onLeave }: { b: BiliardoHandle; s: Bi
   const [inviting, setInviting] = useState(false);
   const [dressing, setDressing] = useState(false);
   const access = editorAccess(useCollection(), true);
-  const { code, title } = b.snap!.game, name = me && nameOf(s, me);
+  const { code } = b.snap!.game, title = titleOf(b.snap!.game.title, s), name = me && nameOf(s, me);
   return (
     <>
       <p className="pb-1 text-sm text-white/60">
@@ -115,7 +121,7 @@ function WhoAreYou({ b, s, run, onWatch }: { b: BiliardoHandle; s: BiliardoState
     <>
       <BackLink fallback="/biliardo" variant="icon" />
       <p className="mt-4 text-xs font-semibold uppercase tracking-[0.25em] text-gold-400">Biliardo</p>
-      <h1 className="text-2xl font-black">{game.title}</h1>
+      <h1 className="text-2xl font-black">{titleOf(game.title, s)}</h1>
       <p className="mb-4 mt-2 text-white/60">Tocca il tuo nome: su questo telefono tirerai tu.</p>
       <ul className="space-y-2">
         {s.players.map((p, i) => {

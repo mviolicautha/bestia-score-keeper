@@ -1,10 +1,12 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
 import { callFriends } from "@/lib/avvisi";
+import { keep, recall } from "@/lib/kept";
 import { normalizeCode } from "@/lib/online";
 import { onWake } from "@/lib/resilience";
 import { ensureUser } from "@/lib/supabase";
 import type { BiliardoEvent, StartedEvent } from "./engine";
+import { matchOf, TITLE_MAX, type Match } from "./incontro";
 import { ConflictError, SeatTakenError, type BiliardoStore, type ChatMessage, type FinishedGame, type GameInfo, type GroupTable, type Snapshot } from "./store";
 
 type DbError = { message: string; code?: string };
@@ -29,6 +31,10 @@ const POLL_MS = 5_000, CHAT_POLL_MS = 10_000;
 const CHAT_LAST = 60;
 const PAGE = 1000; // il massimo di righe che Supabase restituisce in una volta
 const CHUNK = 40; // partite per richiesta: gli id finiscono nell'indirizzo
+
+/** Gli incontri già letti, per partita: `n` è quanti eventi aveva. Finché non ne arrivano altri non si riscaricano. */
+type Read = Record<string, { n: number; match: Match | null }>;
+const READ = "biliardo:incontri", READ_MAX = 400;
 
 const MESSAGES: Record<string, string> = {
   not_yours: "Quel giocatore tira dal suo telefono",
@@ -61,12 +67,34 @@ export class OnlineStore implements BiliardoStore {
     // nell'elenco ci sono anche le partite delle mie compagnie in cui non gioco
     const seats = check(await this.sb.from("biliardo_seats").select("game_id").eq("profile_id", me).in("game_id", rows.map((r) => r.id))) as { game_id: string }[];
     const seated = new Set(seats.map((s) => s.game_id));
-    return rows.map((r) => ({ ...this.info(r, me), playing: seated.has(r.id) }));
+    const matches = await this.matches(rows);
+    return rows.map((r) => ({ ...this.info(r, me), playing: seated.has(r.id), match: matches[r.id]?.match }));
+  }
+
+  /** Chi gioca e com'è andata, per ogni partita. Se non si riesce a leggerli l'elenco si vede lo stesso, con i titoli. */
+  private async matches(rows: Row[]): Promise<Read> {
+    const known = recall<Read>(READ) ?? {}, stale = rows.filter((r) => known[r.id]?.n !== r.event_count), found: Read = {};
+    const chunks = Array.from({ length: Math.ceil(stale.length / CHUNK) }, (_, i) => stale.slice(i * CHUNK, (i + 1) * CHUNK));
+    await Promise.all(
+      chunks.map(async (chunk) => {
+        const events = new Map<string, BiliardoEvent[]>(chunk.map((r) => [r.id, []]));
+        const list = await this.all<{ game_id: string; event: BiliardoEvent }>((a, b) =>
+          this.sb.from("biliardo_events").select("game_id, seq, event").in("game_id", [...events.keys()]).order("game_id").order("seq").range(a, b),
+        );
+        for (const e of list) events.get(e.game_id)?.push(e.event);
+        for (const [id, all] of events) found[id] = { n: all.length, match: matchOf(all) };
+      }),
+    ).catch(() => null);
+    if (stale.length === 0) return known;
+    // le ultime lette in fondo: se sono troppe si dimenticano le prime
+    const now = Object.entries({ ...recall<Read>(READ), ...found });
+    keep<Read>(READ, Object.fromEntries(now.slice(-READ_MAX)));
+    return { ...known, ...found };
   }
 
   async create(title: string, event: StartedEvent, group?: GroupTable | null) {
     const me = await this.user();
-    const res = await this.sb.rpc("biliardo_create", { p_title: title.slice(0, 60), p_event: event, p_group: group?.groupId ?? null, p_members: group?.members ?? {} });
+    const res = await this.sb.rpc("biliardo_create", { p_title: title.slice(0, TITLE_MAX), p_event: event, p_group: group?.groupId ?? null, p_members: group?.members ?? {} });
     const row = check(res) as Row;
     if (group) void callFriends({ kind: "biliardo", id: row.id });
     return this.info(row, me);
@@ -75,7 +103,8 @@ export class OnlineStore implements BiliardoStore {
   async groupGames(groupId: string) {
     const me = await this.user();
     const res = await this.sb.from("biliardo_games").select("*").eq("group_id", groupId).order("updated_at", { ascending: false });
-    return (check(res) as Row[]).map((r) => this.info(r, me));
+    const rows = check(res) as Row[], matches = await this.matches(rows);
+    return rows.map((r) => ({ ...this.info(r, me), match: matches[r.id]?.match }));
   }
 
   async remove(id: string) {

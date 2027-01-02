@@ -1,6 +1,7 @@
 import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { ensureUser, getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 import type { BiliardoEvent, StartedEvent } from "./engine";
+import type { Match } from "./incontro";
 import { LocalStore } from "./localStore";
 import { OnlineStore, isMissingTable } from "./onlineStore";
 
@@ -19,6 +20,8 @@ export interface GameInfo {
   playing?: boolean;
   /** La compagnia della partita: la stessa degli altri giochi. null: partita al volo. */
   groupId: string | null;
+  /** Chi gioca e com'è andata. Si sa solo negli elenchi; manca se non si è riusciti a leggerlo. */
+  match?: Match | null;
 }
 
 export interface Snapshot {

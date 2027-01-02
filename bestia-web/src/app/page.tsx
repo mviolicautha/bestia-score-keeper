@@ -92,10 +92,10 @@ export default function Home() {
 
       <section aria-labelledby="giochi">
         <h2 id="giochi" className="mb-3 text-xl font-black">A cosa si gioca?</h2>
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {GAMES.map((g) => (
-            <li key={g.id}>
-              <Cover game={g} live={live.filter((r) => r.game === g.id && r.action !== "Guarda").length} />
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {GAMES.map((g, i) => (
+            <li key={g.id} className="max-md:last:odd:col-span-2">
+              <Cover game={g} wide={i === GAMES.length - 1 && i % 2 === 0} live={live.filter((r) => r.game === g.id && r.action !== "Guarda").length} />
             </li>
           ))}
         </ul>
@@ -116,10 +116,10 @@ export default function Home() {
         {registered && groups && <Groups groups={groups} />}
         <section aria-labelledby="soli">
           <Title id="soli">Da soli, contro il computer</Title>
-          <ul className="grid grid-cols-3 gap-2">
+          <ul className="grid grid-cols-4 gap-2">
             {GAMES.flatMap((g) => g.solo ? [(
               <li key={g.id}>
-                <Link href={g.solo.href} className="flex flex-col items-center gap-1.5 rounded-2xl bg-night-800 px-1 py-3 text-sm font-bold text-white/85 ring-1 ring-white/5 transition hover:bg-night-700">
+                <Link href={g.solo.href} className="flex flex-col items-center gap-1.5 rounded-2xl bg-night-800 px-1 py-3 text-xs font-bold text-white/85 min-[400px]:text-sm ring-1 ring-white/5 transition hover:bg-night-700">
                   <span className="relative text-gold-400 [&>svg]:size-6">
                     {g.icon}
                     <Bot size={13} aria-hidden className="absolute -bottom-1.5 -right-3 text-white/50 [&&]:size-3.5" />
@@ -151,9 +151,9 @@ const Title = ({ id, children, more }: { id: string; children: React.ReactNode; 
 );
 
 /** La copertina di un gioco: si tocca e si va alle sue partite. */
-function Cover({ game: g, live }: { game: (typeof GAMES)[number]; live: number }) {
+function Cover({ game: g, live, wide }: { game: (typeof GAMES)[number]; live: number; /** Sul telefono resta da solo in fondo: prende tutta la riga. */ wide: boolean }) {
   return (
-    <Link href={g.href} className="group relative block aspect-[4/5] overflow-hidden rounded-3xl bg-night-800 shadow-lg ring-1 ring-white/10 transition hover:ring-gold-400/70 active:scale-[0.98]">
+    <Link href={g.href} className={`group relative block ${wide ? "aspect-[2/1] md:aspect-[4/5]" : "aspect-[4/5]"} overflow-hidden rounded-3xl bg-night-800 shadow-lg ring-1 ring-white/10 transition hover:ring-gold-400/70 active:scale-[0.98]`}>
       <img src={coverOf(g.id)} alt="" width={512} height={640} className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105 motion-reduce:transition-none" />
       <span aria-hidden className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-night-950 from-15% via-night-950/75 to-transparent" />
       {live > 0 && (
@@ -221,6 +221,7 @@ function Done({ rows, groupName, history }: { rows: DoneRow[]; groupName: GroupN
                   {[nameOf(r.game), new Date(r.date).toLocaleDateString("it-IT", { day: "numeric", month: "short" }), groupName(r)].filter(Boolean).join(" · ")}
                 </span>
               </span>
+              {r.score && <span className="tabular shrink-0 font-bold text-white/80">{r.score}</span>}
               {r.cents != null && (
                 <span className={`tabular shrink-0 font-bold ${r.cents > 0 ? "text-gain" : r.cents < 0 ? "text-loss" : "text-white/60"}`}>{formatCents(r.cents, { signed: true })}</span>
               )}

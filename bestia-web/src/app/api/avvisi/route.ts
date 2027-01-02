@@ -1,4 +1,6 @@
 import webpush from "web-push";
+import type { BiliardoEvent } from "@/biliardo/engine";
+import { matchOf, type Match } from "@/biliardo/incontro";
 import { pushKeys } from "@/lib/avvisi/chiavi";
 import { noticeOf, sendable, type Called } from "@/lib/avvisi/testo";
 
@@ -9,7 +11,7 @@ import { noticeOf, sendable, type Called } from "@/lib/avvisi/testo";
  */
 export const dynamic = "force-dynamic";
 /** La partita è di stasera: un telefono spento più a lungo non deve ricevere l'invito domani. */
-const TTL_S = 2 * 3600, TIMEOUT_MS = 8000;
+const TTL_S = 2 * 3600, TIMEOUT_MS = 8000, MATCH_MS = 3000;
 
 export function GET() {
   return Response.json({ key: pushKeys()?.publicKey ?? null });
@@ -30,7 +32,12 @@ export async function POST(req: Request) {
   const called = (await res.json()) as Called | null;
   if (!called) return Response.json({ sent: 0 });
 
-  const notice = JSON.stringify(noticeOf(kind, called));
+  /** Chi gioca a biliardo sta nel primo evento della partita. Se non arriva in fretta si avvisa senza. */
+  const match = async (): Promise<Match | null> => {
+    const first = await fetch(`${url}/rest/v1/biliardo_events?select=event&seq=eq.1&game_id=eq.${encodeURIComponent(String(ask?.id))}`, { cache: "no-store", headers: { apikey, authorization: token }, signal: AbortSignal.timeout(MATCH_MS) });
+    return first.ok ? matchOf(((await first.json()) as { event: BiliardoEvent }[]).map((r) => r.event)) : null;
+  };
+  const notice = JSON.stringify(noticeOf(kind, called, kind === "biliardo" ? await match().catch(() => null) : null));
   const vapidDetails = { subject: `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? "bestia-score-keeper.vercel.app"}`, ...keys };
   const done = await Promise.all(
     called.phones.filter((p) => sendable(p.endpoint)).map(async (p) => {

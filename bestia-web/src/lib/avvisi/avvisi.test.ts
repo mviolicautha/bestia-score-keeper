@@ -2,6 +2,8 @@ import { createPublicKey, verify } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import webpush from "web-push";
 import { GET, POST } from "@/app/api/avvisi/route";
+import { matchOf } from "@/biliardo/incontro";
+import { rack } from "@/biliardo/table";
 import { pushKeys } from "./chiavi";
 import { noticeOf, sendable } from "./testo";
 
@@ -36,6 +38,18 @@ it("l'avviso dice chi, che cosa e dove, e apre la partita giusta", () => {
   expect(noticeOf("sparatutto", { ...called(), title: null, from: null })).toMatchObject({ title: "Un amico ti aspetta in piazza", body: "Martedì\nTocca per entrare", url: "/sparatutto/s/AB2CD" });
 });
 
+const start = (teams: [string[], string[]], target = 1) => ({
+  type: "started" as const, players: teams.flat().map((name) => ({ id: name, name })), teams, target, aid: true, rack: rack(() => 0.4),
+});
+
+it("del biliardo l'avviso dice chi sfida chi, e a quanto si gioca", () => {
+  const notice = (teams: [string[], string[]], o = {}, target = 1) => noticeOf("biliardo", { ...called(), title: "Biliardo del 2/1/2027", ...o }, matchOf([start(teams, target)]));
+  expect(notice([["Ale"], ["Bruno"]])).toEqual({ title: "Ale sfida Bruno a biliardo", body: "Partita secca · Martedì\nTocca per giocare o guardare", url: "/biliardo/g/AB2CD", tag: "biliardo:AB2CD" });
+  // chi ha preparato la partita viene prima anche se spacca l'altro
+  expect(notice([["Bruno", "Carla"], ["Dino", "ale"]], { title: "La rivincita" }, 3)).toMatchObject({ title: "Dino e ale sfidano Bruno e Carla a biliardo", body: "Si arriva a 3 · La rivincita · Martedì\nTocca per giocare o guardare" });
+  expect(notice([["Bruno"], ["Carla"]], { title: "Bruno vs Carla" })).toMatchObject({ title: "Biliardo: Bruno vs Carla", body: "Partita secca · Martedì\nTocca per giocare o guardare" });
+});
+
 it("si manda solo ai servizi di notifica dei browser", () => {
   for (const ok of ["https://fcm.googleapis.com/fcm/send/x", "https://web.push.apple.com/Q", "https://updates.push.services.mozilla.com/wpush/v2/x", "https://db5p.notify.windows.com/w/?token=x"]) expect(sendable(ok), ok).toBe(true);
   for (const no of ["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.it/x", "https://evilpush.apple.com/x", "https://localhost/x", "https://169.254.169.254/x", "https://fcm.googleapis.com:8443/x", "boh"]) expect(sendable(no), no).toBe(false);
@@ -64,6 +78,25 @@ describe("il sito che manda", () => {
     expect(rpc.mock.calls).toEqual([["call_friends", { p_kind: "bestia", p_game: "g1" }, "Bearer ale"]]);
     expect(send.mock.calls.map(([s]) => s.endpoint)).toEqual(["https://fcm.googleapis.com/a", "https://web.push.apple.com/b"]);
     expect(JSON.parse(String(send.mock.calls[0][1])).url).toBe("/g/AB2CD");
+  });
+
+  it("del biliardo legge chi gioca con l'accesso di chi chiama; se non ci riesce avvisa lo stesso", async () => {
+    const site = globalThis.fetch, read = vi.fn<(url: string, auth: string | null) => Response>();
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (url.includes("/rpc/") ? site(url, init) : read(url, new Headers(init.headers).get("authorization"))));
+    rpc.mockReturnValue(Response.json(called("https://fcm.googleapis.com/a")));
+    const title = async () => {
+      send.mockClear();
+      rpc.mockReturnValue(Response.json(called("https://fcm.googleapis.com/a")));
+      expect(await (await post({ kind: "biliardo", id: "g1" })).json()).toEqual({ sent: 1 });
+      return JSON.parse(String(send.mock.calls[0][1])).title;
+    };
+    read.mockReturnValueOnce(Response.json([{ event: start([["Ale"], ["Bruno"]]) }]));
+    expect(await title()).toBe("Ale sfida Bruno a biliardo");
+    expect(read).toHaveBeenCalledWith("https://db.it/rest/v1/biliardo_events?select=event&seq=eq.1&game_id=eq.g1", "Bearer ale");
+    read.mockReturnValueOnce(Response.json({}, { status: 500 }));
+    expect(await title()).toBe("Ale gioca a biliardo");
+    read.mockReturnValueOnce(Response.json([]));
+    expect(await title()).toBe("Ale gioca a biliardo");
   });
 
   it("dimentica i telefoni che non esistono più, e solo quelli", async () => {

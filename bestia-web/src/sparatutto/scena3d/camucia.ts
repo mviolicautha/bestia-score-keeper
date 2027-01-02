@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { CAMUCIA, ground, HEDGES, HOMES, isGate, LAMPS, PARKED, RAILS, SHOPS, SOLIDS, TREES, type Home } from "../mappe/camucia";
 import { GLOBES } from "../mappe/camucia-vero";
-import { at, Batch, box, dice, painted, type Own } from "./batch";
+import { at, Batch, box, dice, grain, painted, type Own } from "./batch";
 import { Herd, type Level, type One } from "./branco";
 import { createCars, PAINTS, type Mat } from "./chinon-auto";
 import { houseKit } from "./chinon-case";
@@ -13,7 +13,6 @@ import { createDay, createTools, createYard, lying } from "./chinon";
 import { Crown, createPlants, crownsOf, trimmer } from "./chinon-verde";
 import { createTownGround } from "./camucia-suolo";
 import { createSites, globes, type Site } from "./camucia-vero";
-import { grain } from "./piazza";
 
 const { PI, sin, cos, atan2, hypot, max, min, floor, abs } = Math;
 type C = CanvasRenderingContext2D;
