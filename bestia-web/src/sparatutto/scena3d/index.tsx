@@ -34,7 +34,7 @@ export function Square3D(props: Square3DProps) {
   }, []);
   const preparing = (
     <p className="absolute inset-0 grid place-items-center bg-night-950 text-white/60" role="status">
-      Preparo la piazza…
+      {props.world.setup.roam ? "Preparo il paese…" : "Preparo la piazza…"}
     </p>
   );
   if (!Loaded) return preparing;

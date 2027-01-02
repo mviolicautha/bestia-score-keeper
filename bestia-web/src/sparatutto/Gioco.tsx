@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ComponentType } from "react";
 import { Pause, Play, Volume2, VolumeX } from "lucide-react";
 import { Button } from "@/components/Sheet";
 import { haptic } from "@/components/ui";
@@ -11,14 +11,15 @@ import { Controls, SPEEDS, type Speed } from "./comandi";
 import { TEAMS, World, type Setup, type WorldEvent } from "./mondo";
 import { resultOf, saveResult } from "./partita";
 import { WEAPONS } from "./armi";
-import { Ammo, Board, Feed, hudOf, Life, Score, Sight, type Hud, type Note } from "./Schermo";
+import { isGun, STUFF } from "./roba";
+import { Ammo, Board, Extras, Feed, hudOf, Life, Score, Sight, type Hud, type Note } from "./Schermo";
 import { Square3D } from "./scena3d";
 import type { Scene } from "./scena3d/scena";
 import type { Session } from "./rete/stanza";
 import { sounds, type Place } from "./suoni";
 import { TouchControls } from "./Tocchi";
 import { HoldPick } from "./Regole";
-import { insets, turned, useHold, useTurn } from "./verso";
+import { insets, turned, useHold, useTurn, type Turn } from "./verso";
 
 const coarse = "(pointer: coarse)";
 const watchTouch = (fn: () => void) => {
@@ -33,13 +34,16 @@ const STREAKS: Record<number, string> = { 2: "Due di fila!", 3: "Tripletta!", 5:
 const STEP = 1 / 60;
 type Mark = { id: number; kind: "corpo" | "testa" | "fuori" };
 
+/** Chi fa da guida nel giro libero: dove ci si trova, e la mappa. */
+export interface GuideProps { world: World; touch: boolean; /** Quanto è girato lo schermo. */ turn: Turn }
+
 /**
  * La partita a tutto schermo. Cambiando `setup` va rifatta da capo (chiave nuova). Con `net` il mondo è quello della stanza:
- * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi.
+ * il tempo passa anche per gli altri, quindi la pausa lascia solo i comandi. Con `guide` è il giro libero: niente punti, e al loro posto la guida.
  */
-export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si esce apposta. */ onExit?: () => void; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World })) {
+export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si esce apposta. */ onExit?: () => void; onAgain: () => void } & ({ setup: Setup } | { net: Session; world: World } | { world: World; guide: ComponentType<GuideProps> })) {
   const net = "net" in from ? from.net : null;
-  const [world] = useState(() => ("net" in from ? from.world : new World(from.setup)));
+  const [world] = useState(() => ("world" in from ? from.world : new World(from.setup))), Guide = "guide" in from ? from.guide : null, roam = !!world.setup.roam;
   const { setup } = world;
   const link = useSyncExternalStore(net?.subscribe ?? never, net?.view ?? nothing, nothing);
   const [controls] = useState(() => new Controls(world));
@@ -104,9 +108,9 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
     } else if (e.type === "entra") { if (mine) { controls.face(f!.yaw); setKiller(null); } }
     else if (e.type === "preso") {
       if (!mine) return;
-      if (on) sounds.pick(e.what === "panino");
-      setCaption({ id: next.current++, text: e.what === "panino" ? "Panino: +50 vita" : WEAPONS[e.what].label });
-    } else if (e.type === "via") { if (on) sounds.go(); setCaption({ id: next.current++, text: "Via!" }); }
+      if (on) sounds.pick(!isGun(e.what) && e.what !== "colpi" && e.what !== "giubbotto");
+      setCaption({ id: next.current++, text: STUFF[e.what].says });
+    } else if (e.type === "via") { if (on) sounds.go(); setCaption({ id: next.current++, text: roam ? "Buon giro!" : "Via!" }); }
     else if (e.type === "fine") {
       saveResult(world);
       const r = resultOf(world);
@@ -239,11 +243,11 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           {hud.out <= 0 && <Sight hud={hud} mark={mark} />}
           <div ref={hurts} aria-hidden className="pointer-events-none absolute left-1/2 top-1/2" />
           <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-1.5 p-2 pt-[max(0.5rem,var(--st))]">
-            <Score hud={hud} mode={mode} goal={setup.goal} />
+            {Guide ? <Guide world={world} touch={touch} turn={turn} /> : <Score hud={hud} mode={mode} goal={setup.goal} />}
             {/* Largo c'è posto: la vita di fianco alla pausa, le armi in basso tra i due pollici. */}
             {touch && (
               <div className="flex flex-wrap items-center justify-center gap-1.5 wide:contents">
-                <div className="wide:absolute wide:left-[calc(max(0.5rem,var(--sl))+3.25rem)] wide:top-[calc(max(0.5rem,var(--st))+0.2rem)]"><Life hp={hud.hp} slim /></div>
+                <div className="flex flex-wrap items-center gap-1.5 wide:absolute wide:left-[calc(max(0.5rem,var(--sl))+3.25rem)] wide:top-[calc(max(0.5rem,var(--st))+0.2rem)]"><Life hp={hud.hp} slim /><Extras hud={hud} /></div>
                 <div className="wide:fixed wide:bottom-[max(0.5rem,var(--sb))] wide:left-[calc(max(1.5rem,var(--sl))+7.5rem)] wide:right-[calc(max(1.25rem,var(--sr))+11.5rem)] wide:flex wide:justify-center"><Ammo hud={hud} onPick={(id) => controls.swap(id)} /></div>
               </div>
             )}
@@ -251,14 +255,14 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           <button type="button" aria-label={net ? "Menu" : "Pausa"} onClick={() => { controls.release(); if (document.pointerLockElement) document.exitPointerLock(); setGoing(false); }} className="absolute left-[max(0.5rem,var(--sl))] top-[max(0.5rem,var(--st))] grid h-11 w-11 place-items-center rounded-2xl bg-night-950/70 ring-1 ring-white/10 outline-none focus-visible:ring-4 focus-visible:ring-gold-400">
             <Pause size={20} />
           </button>
-          <div className={`pointer-events-none absolute right-[max(0.5rem,var(--sr))] ${touch ? "top-[max(6.75rem,calc(var(--st)+6.25rem))] wide:top-[max(0.5rem,var(--st))]" : "top-3"}`}><Feed notes={notes} /></div>
+          <div className={`pointer-events-none absolute right-[max(0.5rem,var(--sr))] ${touch ? (roam ? "top-[max(13.5rem,calc(var(--st)+13rem))] wide:top-[max(8.25rem,calc(var(--st)+7.75rem))]" : "top-[max(6.75rem,calc(var(--st)+6.25rem))] wide:top-[max(0.5rem,var(--st))]") : roam ? "top-52" : "top-3"}`}><Feed notes={notes} /></div>
           {!touch && (
             <footer className="pointer-events-none absolute inset-x-4 bottom-4 flex items-end justify-between">
-              <Life hp={hud.hp} />
+              <div className="flex items-center gap-1.5"><Life hp={hud.hp} /><Extras hud={hud} /></div>
               <Ammo hud={hud} onPick={(id) => controls.swap(id)} />
             </footer>
           )}
-          {hud.phase === "via" && playing && (
+          {hud.phase === "via" && playing && !roam && (
             <div className="pointer-events-none absolute inset-x-0 top-[24%] text-center wide:top-[16%]">
               <p className="mx-auto w-fit rounded-full bg-night-950/60 px-3 py-0.5 text-sm font-bold text-white/85">{mode === "squadre" ? <>Sei con le <b style={{ color: TEAMS[world.me.team].color }}>{TEAMS[world.me.team].name}</b></> : "Tutti contro tutti"} · si vince a {setup.goal}</p>
               <p key={hud.clock} className="animate-pop-in text-7xl font-black text-gold-400 wide:text-5xl drop-shadow-lg motion-reduce:animate-none">{hud.clock}</p>
@@ -274,7 +278,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           )}
           {slow === "ora" && playing && (
             <div role="status" className="absolute inset-x-2 top-32 z-10 mx-auto flex max-w-sm items-center gap-1 rounded-2xl bg-night-800 py-1 pl-4 pr-1 text-sm ring-1 ring-white/15">
-              <span className="flex-1">Va a scatti: con meno giocatori va meglio.</span>
+              <span className="flex-1">{roam ? "Va a scatti: con meno gente in giro va meglio." : "Va a scatti: con meno giocatori va meglio."}</span>
               <button type="button" onClick={() => setSlow("già detto")} className="min-h-11 rounded-full px-3 font-bold text-gold-400">Ho capito</button>
             </div>
           )}
@@ -285,8 +289,8 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
         <section aria-label={started ? (net ? "Menu" : "Pausa") : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 py-[max(1rem,var(--st),var(--sb))] pl-[max(1rem,var(--sl))] pr-[max(1rem,var(--sr))]">
           <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 wide:grid wide:max-w-3xl wide:p-4 wide:grid-cols-2 wide:items-start wide:gap-x-6">
            <div>
-            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
-            <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg wide:mt-3 wide:py-3" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "In piazza!"}</Button>
+            <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : roam ? "In giro per Camucia" : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
+            <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg wide:mt-3 wide:py-3" onClick={resume}><Play size={20} /> {started ? "Riprendi" : roam ? "Si parte!" : "In piazza!"}</Button>
             {net && <p className="mt-3 text-center text-sm text-white/60">{started ? "Gli altri vanno avanti: se ti trovano ti fanno fuori." : "Gli altri sono già in piazza."}</p>}
             <fieldset className="mt-4">
               <legend className="text-sm text-white/60">Velocità della mira</legend>
@@ -301,8 +305,8 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
             </div>
            </div>
            <div>
-            {started && count > 0 ? <div className="mt-4 wide:mt-0"><Board hud={hud} mode={mode} /></div> : null}
-            <Help touch={touch} />
+            {started && count > 0 && world.fighters.length > 1 ? <div className="mt-4 wide:mt-0"><Board hud={hud} mode={mode} /></div> : null}
+            <Help touch={touch} roam={roam} />
            </div>
           </div>
         </section>
@@ -337,14 +341,15 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
   );
 }
 
-function Help({ touch }: { touch: boolean }) {
+function Help({ touch, roam }: { touch: boolean; roam: boolean }) {
   const rows = touch
     ? [["Pollice sinistro", "ci si muove"], ["Pollice destro", "si guarda attorno"], ["Tasto rosso", "spara; trascinalo per mirare"], ["Tasto col vento", "capriola: schivi i colpi"]]
     : [["W A S D", "ci si muove"], ["Mouse", "si mira, clic per sparare"], ["Spazio", "capriola"], ["R", "ricarica"], ["1-4 o rotella", "cambia arma"], ["Esc", "pausa"]];
   return (
     <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
       {rows.map(([k, v]) => <div key={k} className="contents"><dt className="font-bold text-gold-400">{k}</dt><dd className="text-white/75">{v}</dd></div>)}
-      <dd className="col-span-2 mt-1 text-white/55">Le armi migliori e i panini (+50 vita) si raccolgono in piazza. In testa si fa più male.</dd>
+      {roam && <><dt className="font-bold text-gold-400">{touch ? "Mappa in alto" : "M"}</dt><dd className="text-white/75">{touch ? "toccala per vedere tutto il paese" : "tutto il paese sulla mappa"}</dd></>}
+      <dd className="col-span-2 mt-1 text-white/55">{roam ? "Vai dritto per un po' e ti metti a correre. In giro ci sono armi, colpi e giubbotti, e davanti ai locali panini, pizze, gelati e caffè." : "Le armi migliori e i panini (+50 vita) si raccolgono in piazza. In testa si fa più male."}</dd>
     </dl>
   );
 }

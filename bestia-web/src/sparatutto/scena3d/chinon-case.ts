@@ -15,7 +15,9 @@ type Std = (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMateri
 /** Gli intonaci, una riga per colore, e i pezzi di facciata, una colonna per pezzo. */
 const PLASTER = ["#ddd2b6", "#d8bd94", "#cfa892", "#d8d5cb", "#c4a184", "#b5a892"] as const;
 const PIECES = ["muro", "finestra", "chiusa", "balcone", "bagno", "garage", "portone", "aula"] as const;
-type Piece = (typeof PIECES)[number];
+/** In paese ci sono anche le botteghe, la chiesa di mattoni e la stazione gialla. */
+const TOWN_PLASTER = [...PLASTER, "#b98a6a", "#e2c27e"] as const, TOWN_PIECES = [...PIECES, "vetrina", "serranda"] as const;
+type Piece = (typeof TOWN_PIECES)[number];
 const SIZE = 256;
 
 function piece(c: C, what: Piece, seed: number, wall: string) {
@@ -40,66 +42,86 @@ function piece(c: C, what: Piece, seed: number, wall: string) {
   if (what === "balcone") window(70, 50, 116, 196, d() < 0.35 ? 0.9 : 0.16, false);
   if (what === "garage") { c.fillStyle = "#8d877b"; c.fillRect(22, 48, 212, 208); c.fillStyle = ["#8c6a48", "#7d8a86", "#a9a497"][floor(d() * 3)]; c.fillRect(30, 56, 196, 200); c.fillStyle = "rgba(20,18,16,.26)"; for (let y = 62; y < 256; y += 9) c.fillRect(30, y, 196, 2); c.fillRect(30, 56, 196, 10); }
   if (what === "portone") { c.fillStyle = trim; c.fillRect(70, 52, 116, 204); glass(80, 62, 96, 194); c.fillStyle = "#6d5a42"; c.fillRect(80, 62, 8, 194); c.fillRect(168, 62, 8, 194); c.fillRect(124, 62, 8, 194); c.fillRect(80, 62, 96, 8); c.fillRect(80, 150, 96, 8); c.fillStyle = "#b9a25a"; c.fillRect(136, 160, 4, 30); c.fillStyle = "#4f4b46"; c.fillRect(200, 120, 20, 34); }
+  if (what === "vetrina") {
+    c.fillStyle = "#3b3f44"; c.fillRect(10, 54, 236, 202);
+    for (const [x, w] of [[18, 138], [162, 76]] as const) {
+      const g = c.createLinearGradient(x, 60, x + w, 250); g.addColorStop(0, "#9fb0b8"); g.addColorStop(0.4, "#55636c"); g.addColorStop(1, "#39434a"); c.fillStyle = g; c.fillRect(x, 62, w, 190);
+      // La merce, appena accennata dietro al vetro, e la luce accesa in alto.
+      c.fillStyle = "rgba(255,236,196,.5)"; c.fillRect(x + 4, 66, w - 8, 9);
+      if (w > 100) for (let i = 0; i < 9; i++) { c.fillStyle = ["rgba(214,120,84,.6)", "rgba(230,214,176,.6)", "rgba(116,150,120,.6)", "rgba(92,112,152,.6)"][i % 4]; const h = 18 + d() * 46; c.fillRect(x + 8 + i * 14, 236 - h, 11, h); }
+      c.fillStyle = "rgba(255,255,255,.16)"; c.beginPath(); c.moveTo(x + w * 0.1, 252); c.lineTo(x + w * 0.5, 62); c.lineTo(x + w * 0.7, 62); c.lineTo(x + w * 0.3, 252); c.fill();
+    }
+    c.fillStyle = "#c9ccce"; c.fillRect(228, 150, 4, 34); c.fillStyle = "#8b857a"; c.fillRect(10, 244, 148, 12);
+  }
+  if (what === "serranda") { c.fillStyle = trim; c.fillRect(16, 50, 224, 206); c.fillStyle = "#a9adae"; c.fillRect(24, 58, 208, 198); for (let y = 58; y < 256; y += 8) { c.fillStyle = "rgba(40,44,48,.28)"; c.fillRect(24, y, 208, 2); c.fillStyle = "rgba(255,255,255,.16)"; c.fillRect(24, y + 3, 208, 2); } c.fillStyle = "#70757a"; c.fillRect(24, 58, 208, 12); c.fillRect(112, 244, 32, 5); }
   if (what === "aula") { window(14, 64, 108, 112, d() < 0.3 ? 0.25 : 0); window(134, 64, 108, 112, d() < 0.3 ? 0.25 : 0); }
 }
-const atlas = (own: Own) => painted(SIZE * 8, SIZE * PLASTER.length, (c) => PLASTER.forEach((wall, j) => PIECES.forEach((p, i) => { c.save(); c.translate(i * SIZE, j * SIZE); c.beginPath(); c.rect(0, 0, SIZE, SIZE); c.clip(); piece(c, p, 7 + j * 37 + i * 5, wall); c.restore(); })), own);
+const atlas = (own: Own, plaster: readonly string[], pieces: readonly Piece[]) => painted(SIZE * pieces.length, SIZE * plaster.length, (c) => plaster.forEach((wall, j) => pieces.forEach((p, i) => { c.save(); c.translate(i * SIZE, j * SIZE); c.beginPath(); c.rect(0, 0, SIZE, SIZE); c.clip(); piece(c, p, 7 + j * 37 + i * 5, wall); c.restore(); })), own);
 
 /** Coppi: un disegno ogni due metri, `v` sale lungo la falda. */
 const coppi = (c: C, seed: number) => { const d = dice(seed); c.fillStyle = "#6e3a27"; c.fillRect(0, 0, 256, 256); for (let y = 0; y < 8; y++) for (let x = 0; x < 10; x++) { const a = x * 25.6, g = c.createLinearGradient(a, 0, a + 25, 0), h = 14 + d() * 11, s = 38 + d() * 12, l = 40 + d() * 13; g.addColorStop(0, `hsl(${h} ${s}% ${l * 0.62}%)`); g.addColorStop(0.45, `hsl(${h} ${s}% ${l * 1.14}%)`); g.addColorStop(1, `hsl(${h} ${s}% ${l * 0.6}%)`); c.fillStyle = g; c.beginPath(); c.roundRect(a + 1, y * 32 - 3, 23, 35, [0, 0, 9, 9]); c.fill(); } grain(c, 256, 256, seed + 1, 40, 0.14, 0.1); };
 /** Lamiera grecata. */
 const ribs = (c: C, ink: string, seed: number) => { c.fillStyle = ink; c.fillRect(0, 0, 256, 256); for (let x = 0; x < 256; x += 32) { c.fillStyle = "rgba(0,0,0,.24)"; c.fillRect(x, 0, 5, 256); c.fillStyle = "rgba(255,255,255,.12)"; c.fillRect(x + 6, 0, 7, 256); } grain(c, 256, 256, seed, 50, 0.1, 0.06); };
 
-export function createHouses(own: Own, std: Std, wallBatch: Batch, near: Batch) {
-  const face = std({ map: atlas(own) }), tiles = std({ map: painted(256, 256, (c) => coppi(c, 14), own, [0.5, 0.5]), side: THREE.DoubleSide });
+/** Una casa da costruire: `base` se non poggia nel suo punto più basso, `sides` una lettera per lato (x attaccato a un'altra, m cieco, n finestre, b bottega). */
+export interface Spec { kind: Kind | "industria" | "chiesa" | "stazione"; high: number; at: readonly P[]; base?: number; sides?: string; /** Dove comincia il piano terra, e quanto è alto: con le botteghe sta a livello della strada, e sotto resta lo zoccolo. */ zero?: number; first?: number }
+
+/** Il necessario per fare le case. `town`: anche le botteghe e gli edifici che attorno alla piazza non ci sono. */
+export function houseKit(own: Own, std: Std, town = false) {
+  const plaster = town ? TOWN_PLASTER : PLASTER, pieces: readonly Piece[] = town ? TOWN_PIECES : PIECES;
+  const face = std({ map: atlas(own, plaster, pieces) }), tiles = std({ map: painted(256, 256, (c) => coppi(c, 14), own, [0.5, 0.5]), side: THREE.DoubleSide });
   const red = std({ map: painted(256, 256, (c) => ribs(c, "#8e2f2b", 3), own, [0.5, 0.5]), side: THREE.DoubleSide, roughness: 0.6 }), grey = std({ map: painted(256, 256, (c) => ribs(c, "#a7acae", 4), own, [0.5, 0.5]), side: THREE.DoubleSide, roughness: 0.6 });
   const stucco = std({ color: "#d9d2c2" }), rail = std({ color: "#6b6a66", metalness: 0.4, roughness: 0.55 }), brick = std({ color: "#a2684c" }), under = std({ color: "#b7aa94", side: THREE.DoubleSide });
-  const cell = (row: number, p: Piece): Rect => { const i = PIECES.indexOf(p), e = 0.006, n = PLASTER.length; return [(i + e) / 8, 1 - (row + 1 - e) / n, (i + 1 - e) / 8, 1 - (row + e) / n]; };
+  const cell = (row: number, p: Piece): Rect => { const i = pieces.indexOf(p), e = 0.006, n = plaster.length, w = pieces.length; return [(i + e) / w, 1 - (row + 1 - e) / n, (i + 1 - e) / w, 1 - (row + e) / n]; };
   const mixed = (p: P, q: P, k: number): P => [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
   const quad = ([ax, az]: P, [bx, bz]: P, y0: number, y1: number, [u0, v0, u1, v1]: Rect) => mesh([ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az], [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1]);
 
   /** Il tetto: una falda da ogni lato fino al colmo, che corre lungo il verso più lungo della casa. */
-  const roof = (pts: readonly P[], top: number, m: THREE.Material, pitch: number, over: number) => {
+  const roof = (pts: readonly P[], top: number, m: THREE.Material, pitch: number, over: number, walls: Batch | null, soffit: Batch | null) => {
     const long = pts.reduce<[number, number]>((best, p, i) => { const q = pts[(i + 1) % pts.length], l = hypot(q[0] - p[0], q[1] - p[1]); return l > best[0] ? [l, atan2(q[1] - p[1], q[0] - p[0])] : best; }, [0, 0])[1], c = cos(long), s = sin(long);
     const uv = pts.map(([x, z]): P => [x * c + z * s, -x * s + z * c]), us = uv.map((p) => p[0]), vs = uv.map((p) => p[1]), [u0, u1, v0, v1] = [min(...us), max(...us), min(...vs), max(...vs)], half = min(u1 - u0, v1 - v0) / 2, flip = v1 - v0 > u1 - u0;
     const peak = ([u, v]: P): P => (flip ? [(u0 + u1) / 2, min(v1 - half, max(v0 + half, v))] : [min(u1 - half, max(u0 + half, u)), (v0 + v1) / 2]), back = ([u, v]: P): P => [u * c - v * s, u * s + v * c];
     const rise = min(2.6, half * pitch), mid: P = [(u0 + u1) / 2, (v0 + v1) / 2], eave = uv.map((p): P => { const l = hypot(p[0] - mid[0], p[1] - mid[1]) || 1; return [p[0] + ((p[0] - mid[0]) / l) * over * 1.3, p[1] + ((p[1] - mid[1]) / l) * over * 1.3]; }), low = top - 0.1;
     eave.forEach((p, i) => {
       const q = eave[(i + 1) % eave.length], [a, b] = [peak(p), peak(q)], [P0, Q0, A0, B0] = [back(p), back(q), back(a), back(b)], l = hypot(q[0] - p[0], q[1] - p[1]), dir: P = [(q[0] - p[0]) / l, (q[1] - p[1]) / l], along = (t: P) => (t[0] - p[0]) * dir[0] + (t[1] - p[1]) * dir[1], up = (t: P) => hypot(Math.abs((t[0] - p[0]) * dir[1] - (t[1] - p[1]) * dir[0]), rise);
-      const g = mesh([P0[0], low, P0[1], A0[0], top + rise, A0[1], B0[0], top + rise, B0[1], P0[0], low, P0[1], B0[0], top + rise, B0[1], Q0[0], low, Q0[1]], [0, 0, along(a), up(a), along(b), up(b), 0, 0, along(b), up(b), l, 0]);
-      wallBatch.add(m, upward(g));
+      if (walls) walls.add(m, upward(mesh([P0[0], low, P0[1], A0[0], top + rise, A0[1], B0[0], top + rise, B0[1], P0[0], low, P0[1], B0[0], top + rise, B0[1], Q0[0], low, Q0[1]], [0, 0, along(a), up(a), along(b), up(b), 0, 0, along(b), up(b), l, 0])));
+      if (!soffit) return;
       // Sotto la gronda, e il suo bordo.
       const w0 = back(uv[i]), w1 = back(uv[(i + 1) % uv.length]);
-      wallBatch.add(under, mesh([P0[0], low, P0[1], Q0[0], low, Q0[1], w1[0], low, w1[1], P0[0], low, P0[1], w1[0], low, w1[1], w0[0], low, w0[1]], Array(12).fill(0) as number[]));
-      if (l > 0.4) wallBatch.add(under, quad(P0, Q0, low - 0.16, low + 0.02, [0, 0, 1, 1]));
+      soffit.add(under, mesh([P0[0], low, P0[1], Q0[0], low, Q0[1], w1[0], low, w1[1], P0[0], low, P0[1], w1[0], low, w1[1], w0[0], low, w0[1]], Array(12).fill(0) as number[]));
+      if (l > 0.4) soffit.add(under, quad(P0, Q0, low - 0.16, low + 0.02, [0, 0, 1, 1]));
     });
     return { at: back(mid), y: top + rise };
   };
 
-  const MIX: Record<Kind, { ground: readonly [number, Piece][]; upper: readonly [number, Piece][]; bay: number; floor: number }> = {
+  const MIX: Record<Spec["kind"], { ground: readonly [number, Piece][]; upper: readonly [number, Piece][]; bay: number; floor: number }> = {
     palazzo: { ground: [[0.45, "garage"], [0.62, "portone"], [0.85, "finestra"], [1, "muro"]], upper: [[0.34, "balcone"], [0.62, "finestra"], [0.8, "chiusa"], [0.92, "bagno"], [1, "muro"]], bay: 3.4, floor: 3.05 },
     villa: { ground: [[0.2, "portone"], [0.55, "finestra"], [0.75, "chiusa"], [1, "muro"]], upper: [[0.2, "balcone"], [0.6, "finestra"], [0.8, "chiusa"], [1, "muro"]], bay: 3.6, floor: 3.1 },
     garage: { ground: [[0.8, "garage"], [1, "muro"]], upper: [[1, "muro"]], bay: 3, floor: 4 },
     scuola: { ground: [[0.8, "aula"], [0.9, "portone"], [1, "muro"]], upper: [[0.9, "aula"], [1, "muro"]], bay: 4, floor: 3.4 },
     palestra: { ground: [[1, "muro"]], upper: [[1, "aula"]], bay: 4.5, floor: 4.6 }, piscina: { ground: [[0.6, "aula"], [1, "muro"]], upper: [[1, "muro"]], bay: 4.5, floor: 4 },
+    industria: { ground: [[0.25, "garage"], [0.35, "portone"], [1, "muro"]], upper: [[0.35, "aula"], [1, "muro"]], bay: 5, floor: 4.4 }, chiesa: { ground: [[1, "muro"]], upper: [[0.3, "finestra"], [1, "muro"]], bay: 5, floor: 6 },
+    stazione: { ground: [[0.6, "portone"], [1, "finestra"]], upper: [[1, "finestra"]], bay: 3.6, floor: 4 },
   };
-  let seed = 0;
-  for (const h of HOUSES) {
-    const d = dice(++seed * 977 + 13), area = h.at.reduce((n, [x, z], i) => { const [a, c] = h.at[(i + 1) % h.at.length]; return n + x * c - a * z; }, 0), pts = area < 0 ? h.at : [...h.at].reverse();
-    const base = min(...pts.map((p) => ground(...p))) - 0.1, top = base + h.high, old = h.kind === "scuola" && pts.every(([x]) => x < 0), dist = min(...pts.map((p) => hypot(...p))), m = MIX[h.kind];
-    const row = h.kind === "scuola" ? (old ? 0 : 3) : h.kind === "palestra" || h.kind === "piscina" ? 3 : h.kind === "garage" ? 5 : floor(d() * 5), floors = max(1, round(h.high / m.floor)), tall = h.high / floors;
+  /** Una casa. Muri e tetto in `walls`, gronde in `soffit`, balconi e comignoli in `near`: dove non serve si passa niente. */
+  const house = (h: Spec, seed: number, walls: Batch | null, near: Batch | null, soffit: Batch | null, ledges = true) => {
+    const d = dice(seed * 977 + 13), area = h.at.reduce((n, [x, z], i) => { const [a, c] = h.at[(i + 1) % h.at.length]; return n + x * c - a * z; }, 0), pts = area < 0 ? h.at : [...h.at].reverse();
+    const base = h.base ?? min(...pts.map((p) => ground(...p))) - 0.1, top = base + h.high, old = h.kind === "scuola" && !h.sides && pts.every(([x]) => x < 0), m = MIX[h.kind];
+    const row = h.kind === "chiesa" ? 6 : h.kind === "stazione" ? 7 : h.kind === "scuola" ? (old ? 0 : 3) : h.kind === "palestra" || h.kind === "piscina" || h.kind === "industria" ? 3 : h.kind === "garage" ? 5 : floor(d() * 5), zero = h.zero ?? base, floors = max(1, round((top - zero) / m.floor)), first = h.first ?? (top - zero) / floors, tall = floors > 1 ? (top - zero - first) / (floors - 1) : first, sill = (y: number) => zero + (y ? first + (y - 1) * tall : 0);
     pts.forEach((p, i) => {
       // Si guarda da fuori: da sinistra a destra.
-      const q = pts[(i + 1) % pts.length], [a, b] = [p, q], long = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, round(long / m.bay)), turn = atan2(-(b[1] - a[1]), b[0] - a[0]);
-      if (long < 2) { wallBatch.add(face, quad(a, b, base - 0.6, top, cell(row, "muro"))); return; }
+      const q = pts[(i + 1) % pts.length], [a, b] = [p, q], long = hypot(b[0] - a[0], b[1] - a[1]), n = max(1, round(long / m.bay)), turn = atan2(-(b[1] - a[1]), b[0] - a[0]), side = h.sides?.[i] ?? "n";
+      if (long < 2 || side === "m" || side === "x") { walls?.add(face, quad(a, b, base - 0.6, top, cell(row, "muro"))); return; }
+      if (h.zero !== undefined) walls?.add(face, quad(a, b, base - 0.6, zero, cell(row, "muro")));
       // Le finestre stanno incolonnate: il pezzo si sceglie per colonna.
       for (let k = 0; k < n; k++) {
         const pick = d(), low = d(), s = mixed(a, b, k / n), e = mixed(a, b, (k + 1) / n), what = (list: readonly [number, Piece][], v: number) => list.find(([t]) => v <= t)![1];
         for (let y = 0; y < floors; y++) {
-          let w = y ? what(m.upper, pick) : what(m.ground, low);
+          let w = y ? what(m.upper, pick) : side === "b" ? (low < 0.82 ? "vetrina" : "serranda") : what(m.ground, low);
           if (y && (w === "finestra" || w === "chiusa")) w = d() < 0.65 ? "finestra" : "chiusa";
-          wallBatch.add(face, quad(s, e, base + y * tall - (y ? 0 : 0.5), base + (y + 1) * tall, cell(row, w)));
-          if (w !== "balcone" || dist > 125) continue;
-          const c = mixed(s, e, 0.5), L = (x: number, v: number, z: number) => at(c[0], base + y * tall, c[1], turn).multiply(at(x, v, z)), wide = (long / n) * 0.94;
+          walls?.add(face, quad(s, e, y || h.zero !== undefined ? sill(y) : base - 0.5, y === floors - 1 ? top : sill(y + 1), cell(row, w)));
+          if (w !== "balcone" || !near || !ledges) continue;
+          const c = mixed(s, e, 0.5), L = (x: number, v: number, z: number) => at(c[0], sill(y), c[1], turn).multiply(at(x, v, z)), wide = (long / n) * 0.94;
           near.add(stucco, box(wide, 0.16, 1.2), L(0, 0, 0.6));
           if (seed % 2) { near.add(stucco, box(wide, 0.9, 0.07), L(0, 0.52, 1.17)); for (const z of [-1, 1]) near.add(stucco, box(0.07, 0.9, 1.15), L((z * wide) / 2, 0.52, 0.6)); } else {
             near.add(rail, box(wide, 0.05, 0.05), L(0, 1.02, 1.16));
@@ -109,10 +131,16 @@ export function createHouses(own: Own, std: Std, wallBatch: Batch, near: Batch) 
         }
       }
     });
-    const r = h.kind === "garage" ? roof(pts, top, tiles, 0.16, 0.25) : h.kind === "palestra" || (h.kind === "scuola" && !old) ? roof(pts, top, red, 0.14, 0.5) : h.kind === "piscina" ? roof(pts, top, grey, 0.12, 0.6) : roof(pts, top, tiles, 0.34, 0.75);
-    if (h.kind === "palazzo" || h.kind === "villa") for (let k = 0; k < 2; k++) { const [x, z] = mixed(r.at, pts[(seed + k * 2) % pts.length], 0.35); near.add(brick, box(0.6, 1.5, 0.6), at(x, r.y - 0.3, z, seed)); near.add(tiles, box(0.85, 0.1, 0.85), at(x, r.y + 0.52, z, seed)); }
-  }
-  return { red, under };
+    const r = h.kind === "garage" ? roof(pts, top, tiles, 0.16, 0.25, walls, soffit) : h.kind === "palestra" || (h.kind === "scuola" && !old) ? roof(pts, top, red, 0.14, 0.5, walls, soffit) : h.kind === "piscina" || h.kind === "industria" ? roof(pts, top, grey, h.kind === "piscina" ? 0.12 : 0.06, h.kind === "piscina" ? 0.6 : 0.3, walls, soffit) : roof(pts, top, tiles, 0.34, 0.75, walls, soffit);
+    if (near && (h.kind === "palazzo" || h.kind === "villa")) for (let k = 0; k < 2; k++) { const [x, z] = mixed(r.at, pts[(seed + k * 2) % pts.length], 0.35); near.add(brick, box(0.6, 1.5, 0.6), at(x, r.y - 0.3, z, seed)); near.add(tiles, box(0.85, 0.1, 0.85), at(x, r.y + 0.52, z, seed)); }
+  };
+  return { red, under, face, cell, tiles, house };
+}
+/** Le case attorno alla piazza: balconi solo dove si vedono. */
+export function createHouses(own: Own, std: Std, walls: Batch, near: Batch) {
+  const kit = houseKit(own, std);
+  HOUSES.forEach((h, i) => kit.house(h, i + 1, walls, near, walls, min(...h.at.map((p) => hypot(...p))) <= 125));
+  return kit;
 }
 
 /** La scuola nuova com'è nella foto dell'inaugurazione: intonaco grigio, porte finestre d'alluminio, e davanti le lame curve color panna sui puntoni inclinati. */

@@ -2,8 +2,8 @@
 import * as THREE from "three";
 import { box, Kit, rod, spot } from "@/components/tavolo3d/kit";
 import type { WeaponId } from "../armi";
-import type { Goods } from "../mondo";
-import type { Own } from "./batch";
+import { isGun, type Goods, type Gun } from "../roba";
+import { at, painted, type Own } from "./batch";
 
 const PAINTS = {
   steel: { color: "#3c434e", metalness: 0.75, roughness: 0.35 },
@@ -65,6 +65,31 @@ export const HOLD: Record<WeaponId, { muzzle: number; fore: readonly [number, nu
   bombarda: { muzzle: 0.42, fore: [0, -0.05, 0.24], long: true },
 };
 
+/** Il resto che si trova in giro per il paese: da mangiare, i colpi e il giubbotto. Tutto grande più o meno una spanna. */
+function groceries(own: Own): Record<Exclude<Goods, Gun | "panino">, THREE.Group> {
+  const std = (o: THREE.MeshStandardMaterialParameters) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.7, ...o }); own.push(m); return m; };
+  const group = (...parts: (readonly [THREE.Material, THREE.BufferGeometry, THREE.Matrix4?])[]) => { const g = new THREE.Group(); for (const [m, geo, p] of parts) { if (p) geo.applyMatrix4(p); own.push(geo); g.add(new THREE.Mesh(geo, m)); } return g; };
+  const lathe = (pts: readonly (readonly [number, number])[], n = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n), ball = (r: number, n = 20) => new THREE.SphereGeometry(r, n, Math.round(n * 0.7));
+  const crust = std({ color: "#c98a45" }), sauce = std({ color: "#c33a22", roughness: 0.45 }), cheese = std({ color: "#f7ecd0", roughness: 0.4 }), basil = std({ color: "#3f8a34" }), white = std({ color: "#f4f1ea", roughness: 0.35 }), coffee = std({ color: "#3a1f12", roughness: 0.2 }), foam = std({ color: "#b67a45", roughness: 0.5 });
+  const wafer = std({ map: painted(64, 64, (c) => { c.fillStyle = "#d59a51"; c.fillRect(0, 0, 64, 64); c.strokeStyle = "#a86e31"; c.lineWidth = 3; for (let i = -64; i < 128; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + 64, 64); c.moveTo(i + 64, 0); c.lineTo(i, 64); c.stroke(); } }, own, [3, 2]) });
+  const olive = std({ color: "#4f5a34" }), brass = std({ color: "#d9a53c", metalness: 0.85, roughness: 0.3 }), blue = std({ color: "#26374f" }), dark = std({ color: "#171b22" }), tape = std({ color: "#c9ced3" });
+  // Una pizza intera, un po' inclinata per farsi vedere.
+  const bits = Array.from({ length: 9 }, (_, i) => { const a = i * 2.4, r = 0.05 + (i % 4) * 0.045; return [a, r] as const; }), tilt = at(0, 0, 0, 0, 0.95);
+  const on = (m: THREE.Matrix4) => tilt.clone().multiply(m);
+  const box4 = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+  // La pettorina del giubbotto: un quadrato con lo scollo e i giromanica.
+  const vest = new THREE.Shape(([[-0.17, -0.24], [0.17, -0.24], [0.19, 0.02], [0.13, 0.1], [0.14, 0.24], [0.07, 0.24], [0.04, 0.14], [-0.04, 0.14], [-0.07, 0.24], [-0.14, 0.24], [-0.13, 0.1], [-0.19, 0.02]] as const).map(([x, y]) => new THREE.Vector2(x, y))), half = () => new THREE.ExtrudeGeometry(vest, { depth: 0.04, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.015, bevelSegments: 2 });
+  return {
+    pizza: group(
+      [crust, lathe([[0, -0.012], [0.235, -0.012], [0.255, 0.006], [0.25, 0.03], [0.225, 0.034], [0.21, 0.014], [0, 0.012]], 40), tilt], [sauce, lathe([[0, 0.018], [0.205, 0.018], [0.214, 0.01]], 36), tilt],
+      ...bits.map(([a, r], i) => [i % 3 === 2 ? basil : cheese, ball(1, 12).scale(i % 3 === 2 ? 0.03 : 0.036, 0.008, i % 3 === 2 ? 0.016 : 0.03), on(at(Math.cos(a) * r, 0.021, Math.sin(a) * r, a))] as const),
+    ),
+    gelato: group([wafer, lathe([[0, -0.24], [0.012, -0.235], [0.078, 0.02], [0.07, 0.02], [0, -0.2]])], [std({ color: "#f7d9df", roughness: 0.5 }), ball(0.082), at(-0.02, 0.055, 0)], [std({ color: "#6a3f28", roughness: 0.5 }), ball(0.076), at(0.03, 0.145, 0.01)], [std({ color: "#bfe0a6", roughness: 0.5 }), ball(0.07), at(-0.012, 0.225, -0.005)], [wafer, new THREE.CylinderGeometry(0.011, 0.011, 0.16, 10), at(0.06, 0.24, 0, 0, 0, -0.5)]),
+    caffe: group([white, lathe([[0, -0.1], [0.15, -0.092], [0.165, -0.078], [0.15, -0.082], [0, -0.088]])], [white, lathe([[0, -0.086], [0.05, -0.085], [0.06, -0.06], [0.09, 0.045], [0.083, 0.045], [0.055, -0.05], [0, -0.06]])], [foam, new THREE.CircleGeometry(0.08, 24).rotateX(-PI / 2), at(0, 0.028, 0)], [coffee, new THREE.CircleGeometry(0.05, 20).rotateX(-PI / 2), at(0.01, 0.0285, 0)], [white, new THREE.TorusGeometry(0.032, 0.009, 8, 18), at(0.098, -0.005, 0)], [tape, box4(0.012, 0.005, 0.15), at(-0.11, -0.072, 0, 0.4)]),
+    colpi: group([olive, box4(0.3, 0.17, 0.19)], [olive, box4(0.315, 0.035, 0.205), at(0, 0.095, 0)], [dark, box4(0.1, 0.02, 0.03), at(0, 0.125, 0)], [tape, box4(0.2, 0.05, 0.002), at(0, 0, 0.097)], [tape, box4(0.2, 0.05, 0.002), at(0, 0, -0.097)], ...[-0.075, -0.025, 0.025, 0.075].map((x) => [brass, new THREE.CapsuleGeometry(0.014, 0.05, 4, 10), at(x, 0.15, 0.04)] as const)),
+    giubbotto: group([blue, half(), at(0, 0, 0.05)], [blue, half(), at(0, 0, -0.1)], ...[-1, 1].flatMap((k) => [[blue, box4(0.07, 0.03, 0.17), at(k * 0.105, 0.24, -0.005)], [blue, box4(0.03, 0.16, 0.13), at(k * 0.18, -0.13, -0.005)]] as const), [dark, box4(0.12, 0.1, 0.03), at(-0.085, -0.13, 0.115)], [dark, box4(0.12, 0.1, 0.03), at(0.085, -0.13, 0.115)], [tape, box4(0.24, 0.035, 0.004), at(0, 0.03, 0.107)], [tape, box4(0.24, 0.035, 0.004), at(0, 0.03, -0.117)]),
+  };
+}
 /** Un panino alto una spanna. */
 function sandwich(own: Own) {
   const g = new THREE.Group();
@@ -94,15 +119,15 @@ export function createArms(own: Own) {
     g.traverse((o) => { o.castShadow = true; });
     return [id, g];
   })) as Record<WeaponId, THREE.Group>;
-  const food = sandwich(own);
-  food.traverse((o) => { o.castShadow = true; });
+  let other: Record<Exclude<Goods, Gun>, THREE.Group> | undefined;
   return {
     gun: (id: WeaponId) => models[id].clone(true),
     /** Quello che gira sopra il suo posto: più grande del vero, per vederlo da lontano. */
     goods(what: Goods) {
-      const g = new THREE.Group(), m = (what === "panino" ? food : models[what]).clone(true);
-      m.scale.setScalar(what === "panino" ? 1.5 : 1.7);
-      if (what !== "panino") m.position.set(0, 0, -0.25);
+      const g = new THREE.Group(), m = isGun(what) ? models[what].clone(true) : ((other ??= { panino: sandwich(own), ...groceries(own) })[what].clone(true));
+      m.scale.setScalar(isGun(what) ? 1.7 : 1.5);
+      m.traverse((o) => { o.castShadow = true; });
+      if (isGun(what)) m.position.set(0, 0, -0.25);
       g.add(m);
       return g;
     },

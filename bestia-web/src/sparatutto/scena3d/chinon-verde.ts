@@ -43,7 +43,7 @@ function foliage(m: THREE.MeshStandardMaterial) {
   return m;
 }
 
-class Crown {
+export class Crown {
   private readonly pos: number[] = []; private readonly nor: number[] = []; private readonly uv: number[] = []; private readonly tint: number[] = [];
   /** Un cartoncino largo `s`, girato a caso; `n` è da che parte guarda la chioma lì, `k` quanta luce ci arriva. */
   card(d: () => number, x: number, y: number, z: number, s: number, n: THREE.Vector3, k: number) {
@@ -89,15 +89,28 @@ const AROUND = (() => {
   return out;
 })();
 
-export function createGreen(own: Own, std: Std, zone: (x: number, z: number) => Batch) {
-  const group = new THREE.Group();
+/** Chi pota le siepi: squadrate, dentro piene, con le foglie in `crown`. `L` porta dal centro della siepe alla piazza. */
+export const trimmer = (crown: Crown, dark: THREE.Material) => (b: Batch, L: (x: number, y: number, z: number) => THREE.Matrix4, w: number, h: number, deep: number, seed: number) => {
+  b.add(dark, new THREE.BoxGeometry(w - 0.3, h - 0.15, deep - 0.3), L(0, (h - 0.15) / 2, 0));
+  const q = dice(seed * 31 + 7), p = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0, m = Math.round((w + deep) * 16); i < m; i++) {
+    const side = q(), x = (q() - 0.5) * w, z = (q() - 0.5) * deep, y = q() * h, [a, c, e, nx, ny, nz] = side < 0.4 ? [x, h - 0.12, z, 0, 1, 0] : side < 0.6 ? [x, y, deep / 2 - 0.12, 0, 0.35, 1] : side < 0.8 ? [x, y, -deep / 2 + 0.12, 0, 0.35, -1] : [(side < 0.9 ? 1 : -1) * (w / 2 - 0.12), y, z, side < 0.9 ? 1 : -1, 0.35, 0];
+    const m4 = L(a, c, e); p.setFromMatrixPosition(m4); n.set(nx, ny, nz).transformDirection(m4);
+    crown.card(q, p.x, p.y, p.z, 0.5 + q() * 0.25, n, 0.55 + 0.45 * (c / h));
+  }
+};
+
+type Crowns = { pine: Crown; oak: Crown; lime: Crown };
+export const crownsOf = (): Crowns => ({ pine: new Crown(), oak: new Crown(), lime: new Crown() });
+/** Come sono fatti gli alberi: le foglie, la corteccia, e come crescono da terra (`y`). I tronchi vanno in `b`, le chiome in `set`. */
+export function createPlants(own: Own, std: Std) {
   const leafy = (draw: (c: C) => void, cut = 0.42) => foliage(std({ map: painted(256, 256, draw, own), alphaTest: cut, alphaToCoverage: true, side: THREE.DoubleSide, vertexColors: true, roughness: 0.95 }));
   const pine = leafy(needles), oak = leafy((c) => leaves(c, 92, 16, 210, 5)), lime = leafy((c) => leaves(c, 80, 27, 170, 6));
   const bark = std({ map: painted(128, 256, (c) => { const d = dice(61); c.fillStyle = "#6f5142"; c.fillRect(0, 0, 128, 256); for (let i = 0; i < 210; i++) { const x = d() * 128, y = d() * 256, h = 16 + d() * 34; c.fillStyle = `hsl(${16 + d() * 14} ${18 + d() * 18}% ${26 + d() * 26}%)`; c.beginPath(); c.roundRect(x, y, 7 + d() * 11, h, 4); c.fill(); c.fillStyle = "rgba(28,18,14,.55)"; c.fillRect(x - 1.5, y, 2.2, h); } }, own, [2, 3]) }), pale = std({ map: painted(64, 128, (c) => { const d = dice(62); c.fillStyle = "#8d8272"; c.fillRect(0, 0, 64, 128); for (let i = 0; i < 90; i++) { c.fillStyle = `rgba(${d() < 0.5 ? "60,50,42" : "176,166,148"},${0.1 + d() * 0.3})`; c.fillRect(d() * 64, d() * 128, 1 + d() * 4, 6 + d() * 26); } }, own) });
-  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), crowns = { pine: new Crown(), oak: new Crown(), lime: new Crown() }, far = { pine: new Crown(), oak: new Crown(), lime: new Crown() };
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-  const umbrella = (x: number, z: number, h: number, seed: number, set: typeof crowns, n: number) => {
-    const d = dice(seed * 71 + 5), y = ground(x, z), b = zone(x, z), lean = [(d() - 0.5) * 0.9, (d() - 0.5) * 0.9], foot = v(x, y - 0.3, z), knee = v(x + lean[0] * 0.3, y + h * 0.27, z + lean[1] * 0.3), fork = v(x + lean[0], y + h * 0.52, z + lean[1]);
+  const umbrella = (b: Batch, x: number, y: number, z: number, h: number, seed: number, set: Crowns, n: number) => {
+    const d = dice(seed * 71 + 5), lean = [(d() - 0.5) * 0.9, (d() - 0.5) * 0.9], foot = v(x, y - 0.3, z), knee = v(x + lean[0] * 0.3, y + h * 0.27, z + lean[1] * 0.3), fork = v(x + lean[0], y + h * 0.52, z + lean[1]);
     b.add(bark, limb(foot, knee, 0.4, 0.3, 12)); b.add(bark, limb(knee, fork, 0.3, 0.23, 12)); b.add(bark, new THREE.CylinderGeometry(0.34, 0.62, 0.5, 12, 1, true), at(x, y + 0.1, z));
     const top = v(fork.x, y + h * 0.77, fork.z), R = h * 0.4;
     for (let i = 0; i < 8; i++) {
@@ -108,23 +121,30 @@ export function createGreen(own: Own, std: Std, zone: (x: number, z: number) => 
     }
     set.pine.ball(d, [top.x, top.y + h * 0.09, top.z], [R * 0.72, h * 0.13, R * 0.72], n * 2, h * 0.16);
   };
-  const tree = (x: number, z: number, h: number, green: boolean, seed: number, set: typeof crowns, n: number) => {
-    const d = dice(seed * 53 + 9), y = ground(x, z), b = zone(x, z), crown = green ? set.oak : set.lime, fork = v(x + (d() - 0.5) * 0.3, y + h * (green ? 0.3 : 0.38), z + (d() - 0.5) * 0.3), R = h * (green ? 0.27 : 0.24), r = h * (green ? 0.026 : 0.019);
+  const tree = (b: Batch, x: number, y: number, z: number, h: number, green: boolean, seed: number, set: Crowns, n: number) => {
+    const d = dice(seed * 53 + 9), crown = green ? set.oak : set.lime, fork = v(x + (d() - 0.5) * 0.3, y + h * (green ? 0.3 : 0.38), z + (d() - 0.5) * 0.3), R = h * (green ? 0.27 : 0.24), r = h * (green ? 0.026 : 0.019);
     b.add(green ? bark : pale, limb(v(x, y - 0.2, z), fork, r * 1.25, r, 9));
     for (let i = 0; i < 5; i++) { const a = (i / 5) * 2 * PI + d(), tip = v(fork.x + cos(a) * R * 0.6, y + h * (0.55 + d() * 0.22), fork.z + sin(a) * R * 0.6); b.add(green ? bark : pale, limb(fork, tip, r * 0.6, r * 0.18, 5)); crown.ball(d, [tip.x, tip.y, tip.z], [R * 0.62, h * 0.17, R * 0.62], n, h * 0.12); }
     crown.ball(d, [fork.x, y + h * 0.68, fork.z], [R * 0.95, h * 0.3, R * 0.95], n * 3, h * 0.135);
   };
+  return { mats: { pine, oak, lime }, umbrella, tree };
+}
+export type Plants = ReturnType<typeof createPlants>;
+
+/** Il verde della piazza. `alone`: anche quello che le sta attorno; se no intorno c'è il paese, che ha i suoi alberi. */
+export function createGreen(own: Own, std: Std, zone: (x: number, z: number) => Batch, plants = createPlants(own, std), alone = true) {
+  const group = new THREE.Group(), { mats } = plants, { oak, lime } = mats, crowns = crownsOf(), far = crownsOf();
+  const umbrella = (x: number, z: number, h: number, seed: number, set: Crowns, n: number) => plants.umbrella(zone(x, z), x, ground(x, z), z, h, seed, set, n), tree = (x: number, z: number, h: number, green: boolean, seed: number, set: Crowns, n: number) => plants.tree(zone(x, z), x, ground(x, z), z, h, green, seed, set, n);
   PINES.forEach(([x, z, h], i) => umbrella(x, z, h, i + 1, crowns, 44));
   TREES.forEach(([x, z, h, green], i) => tree(x, z, h, !!green, i + 1, crowns, 26));
-  AROUND.forEach(([x, z, h, kind], i) => {
+  if (alone) AROUND.forEach(([x, z, h, kind], i) => {
     const close = hypot(x, z) < 110, n = close ? 12 : 5, d = dice(i * 17 + 3);
     if (kind === "pino") umbrella(x, z, h, i + 20, far, 16);
     else if (kind === "cipresso") far.oak.ball(d, [x, ground(x, z) + h * 0.52, z], [h * 0.1, h * 0.5, h * 0.1], 90, h * 0.11);
     else if (close) tree(x, z, h, kind === "scuro", i + 40, far, n);
     else (kind === "scuro" ? far.oak : far.lime).ball(d, [x, ground(x, z) + h * 0.52, z], [h * 0.36, h * 0.46, h * 0.36], 34, h * 0.34);
   });
-  const mats = { pine, oak, lime };
-  for (const k of ["pine", "oak", "lime"] as const) group.add(crowns[k].build(own, mats[k], true), far[k].build(own, mats[k], false));
+  for (const k of ["pine", "oak", "lime"] as const) { group.add(crowns[k].build(own, mats[k], true)); if (alone) group.add(far[k].build(own, mats[k], false)); }
 
   // --- Ciuffi d'erba lungo i bordi e nei giardini ---
   const g = mergeGeometries([0, PI / 3, (2 * PI) / 3].map((a) => new THREE.PlaneGeometry(0.7, 0.34).translate(0, 0.15, 0).rotateY(a)))!, up = g.attributes.normal;
@@ -146,16 +166,7 @@ export function createGreen(own: Own, std: Std, zone: (x: number, z: number) => 
   const hedges = new Crown(), shrubs = { oak: new Crown(), lime: new Crown() }, dark = std({ color: "#1f2a17" });
   return {
     group,
-    /** Una siepe squadrata, dentro piena. `L` porta dal centro della siepe alla piazza. */
-    hedge(b: Batch, L: (x: number, y: number, z: number) => THREE.Matrix4, w: number, h: number, deep: number, seed: number) {
-      b.add(dark, new THREE.BoxGeometry(w - 0.3, h - 0.15, deep - 0.3), L(0, (h - 0.15) / 2, 0));
-      const q = dice(seed * 31 + 7), p = new THREE.Vector3(), n = new THREE.Vector3();
-      for (let i = 0, m = Math.round((w + deep) * 16); i < m; i++) {
-        const side = q(), x = (q() - 0.5) * w, z = (q() - 0.5) * deep, y = q() * h, [a, c, e, nx, ny, nz] = side < 0.4 ? [x, h - 0.12, z, 0, 1, 0] : side < 0.6 ? [x, y, deep / 2 - 0.12, 0, 0.35, 1] : side < 0.8 ? [x, y, -deep / 2 + 0.12, 0, 0.35, -1] : [(side < 0.9 ? 1 : -1) * (w / 2 - 0.12), y, z, side < 0.9 ? 1 : -1, 0.35, 0];
-        const m4 = L(a, c, e); p.setFromMatrixPosition(m4); n.set(nx, ny, nz).transformDirection(m4);
-        hedges.card(q, p.x, p.y, p.z, 0.5 + q() * 0.25, n, 0.55 + 0.45 * (c / h));
-      }
-    },
+    hedge: trimmer(hedges, dark),
     /** Un cespuglio basso. */
     bush(x: number, y: number, z: number, s: number, seed: number) { (seed % 2 ? shrubs.oak : shrubs.lime).ball(dice(seed * 13 + 3), [x, y + s * 0.7, z], [s, s * 0.8, s], 12, s * 1.1); },
     /** Da chiamare alla fine, quando le siepi ci sono tutte. */

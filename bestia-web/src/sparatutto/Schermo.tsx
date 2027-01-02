@@ -1,7 +1,7 @@
 "use client";
 
 /** Quello che sta sopra la piazza: punti, vita, colpi, chi ha fatto fuori chi, e il tabellone. */
-import { Bomb, Crosshair, Heart, Skull, Target, Timer } from "lucide-react";
+import { Bomb, Coffee, Crosshair, Heart, Shield, Skull, Target, Timer } from "lucide-react";
 import { Avatar } from "@/components/ui";
 import { ARSENAL, WEAPONS, type WeaponId } from "./armi";
 import { TEAMS, type Mode, type Team, type World } from "./mondo";
@@ -12,6 +12,9 @@ export interface Hud {
   phase: World["phase"];
   clock: number;
   hp: number;
+  /** Quanto regge ancora il giubbotto, e secondi che restano del caffè. */
+  armour: number;
+  fast: number;
   out: number;
   weapon: WeaponId;
   clip: number;
@@ -27,7 +30,7 @@ export function hudOf(w: World): Hud {
   const { me } = w, load = me.bag[me.weapon]!;
   const rows = w.fighters.map((f): Row => ({ id: f.id, name: f.name, team: f.team, kills: f.kills, deaths: f.deaths, heads: f.heads, me: f === me }));
   return {
-    phase: w.phase, clock: Math.ceil(w.clock), hp: Math.ceil(me.hp), out: Math.ceil(me.out), weapon: me.weapon, clip: load.clip, rest: Number.isFinite(load.rest) ? load.rest : null,
+    phase: w.phase, clock: Math.ceil(w.clock), hp: Math.ceil(me.hp), armour: Math.ceil(me.armour), fast: Math.ceil(me.fast), out: Math.ceil(me.out), weapon: me.weapon, clip: load.clip, rest: Number.isFinite(load.rest) ? load.rest : null,
     reloading: me.reloading > 0, tired: me.rest > 0, bag: ARSENAL.filter((id) => me.bag[id]), target: !!w.target && me.out <= 0, score: [w.score(0), w.score(1)],
     rows: rows.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths),
   };
@@ -51,6 +54,17 @@ export function Score({ hud, mode, goal }: { hud: Hud; mode: Mode; goal: number 
       {clock}
       {mode === "squadre" ? cell(TEAMS[1].name, hud.score[1], TEAMS[1].color, me.team === 1) : best && cell(best.name, best.kills, "#ff6b6b", false)}
     </div>
+  );
+}
+
+/** Il giubbotto e il caffè, finché durano. */
+export function Extras({ hud }: { hud: Hud }) {
+  const chip = "tabular flex items-center gap-1 rounded-xl bg-night-950/70 px-2 py-1 text-xs font-black ring-1 ring-white/10";
+  return (
+    <>
+      {hud.armour > 0 && <span className={chip} aria-label="Giubbotto"><Shield size={14} className="fill-sky-400/40 text-sky-300" aria-hidden /> {hud.armour}</span>}
+      {hud.fast > 0 && <span className={chip} aria-label="Caffè, secondi"><Coffee size={14} className="text-amber-300" aria-hidden /> {hud.fast}s</span>}
+    </>
   );
 }
 

@@ -1,12 +1,12 @@
 /** Le macchine parcheggiate in piazza: la fiancata si disegna di profilo, si tira per la larghezza e poi si stringe verso il tetto, il muso e la coda. */
 import * as THREE from "three";
-import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CARS } from "../mappe/chinon";
 import { at, type Batch, box, painted, upward, type Own } from "./batch";
 
 const { PI, abs, min, max } = Math;
 type Std = (o: THREE.MeshStandardMaterialParameters) => THREE.MeshStandardMaterial;
-type Mat = "vernice" | "vetro" | "gomma" | "cerchio" | "nero" | "faro" | "stop" | "targa" | "cromo";
+export type Mat = "vernice" | "vetro" | "gomma" | "cerchio" | "nero" | "faro" | "stop" | "targa" | "cromo";
 type Part = readonly [Mat, THREE.BufferGeometry];
 type P = readonly [number, number];
 
@@ -89,7 +89,24 @@ const VAN: Body = {
 };
 
 /** I colori che si vedono nei parcheggi qui: quasi tutti grigi, bianchi e neri, e qualche rossa. */
-const PAINTS = ["#e9e9e6", "#aab0b4", "#2b2e33", "#8c1d1b", "#6d747a", "#f1f0ec", "#22395c", "#c9ccce", "#4b4f54", "#b9a98a", "#15171a", "#7d1f24"] as const;
+export const PAINTS = ["#e9e9e6", "#aab0b4", "#2b2e33", "#8c1d1b", "#6d747a", "#f1f0ec", "#22395c", "#c9ccce", "#4b4f54", "#b9a98a", "#15171a", "#7d1f24"] as const;
+
+/** La stessa macchina fatta con poco, per vederla da lontano: un pezzo solo, con i colori dentro. La vernice è bianca, il suo colore lo mette chi la usa. */
+function sketch(b: Body): THREE.BufferGeometry {
+  const list: THREE.BufferGeometry[] = [], W = b.wide, tint = (g: THREE.BufferGeometry, color: string) => { const f = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = f.attributes.position.count; f.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3)); f.deleteAttribute("uv"); f.computeVertexNormals(); list.push(f); };
+  const flat = (pts: readonly P[], wide: number) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y))), { depth: wide, steps: 1, bevelEnabled: false }).translate(0, 0, -wide / 2).rotateY(-PI / 2);
+  tint(warp(flat(b.lower, W), b), "#ffffff"); tint(warp(flat(b.upper, W - 0.08), b), "#ffffff");
+  for (const k of [-1, 1]) {
+    for (const w of b.windows) tint(warp(flat(w, 0.012).translate(k * (W / 2 - 0.046), 0, 0), b, 0.012), "#1b2329");
+    for (const z of b.axles) tint(new THREE.CylinderGeometry(b.wheel, b.wheel, 0.22, 10).rotateZ(PI / 2).translate(k * (W / 2 - 0.1), b.wheel, z), "#1a1a1b");
+    for (const z of b.axles) tint(new THREE.CircleGeometry(b.wheel * 0.6, 8).rotateY((k * PI) / 2).translate(k * (W / 2 + 0.014), b.wheel, z), "#8f9396");
+    tint(box(0.3, 0.14, 0.04).translate(k * (W / 2 - 0.3), b.hood - 0.24, b.long / 2 - 0.03), "#dfe7ec"); tint(box(0.14, 0.26, 0.04).translate(k * (W / 2 - 0.16), b.hood - 0.13, -b.long / 2 + 0.01), "#8a120f");
+  }
+  for (const i of b.panes) { const [p, q] = [b.upper[i], b.upper[(i + 1) % b.upper.length]], l = Math.hypot(q[0] - p[0], q[1] - p[1]), n: P = [(q[1] - p[1]) / l, -(q[0] - p[0]) / l], s = n[1] < 0 ? -1 : 1, x = W / 2 - 0.16, at = (t: number): P => [p[0] + (q[0] - p[0]) * t + n[0] * s * 0.02, p[1] + (q[1] - p[1]) * t + n[1] * s * 0.02], [a, c] = [at(0.08), at(0.92)]; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([-x, a[1], a[0], x, a[1], a[0], x, c[1], c[0], -x, a[1], a[0], x, c[1], c[0], -x, c[1], c[0]], 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(Array(12).fill(0) as number[], 2)); g.computeVertexNormals(); tint(upward(warp(g, b)), "#222b32"); }
+  const all = mergeGeometries(list)!;
+  list.forEach((g) => g.dispose());
+  return all;
+}
 
 export function createCars(own: Own, std: Std) {
   const paints = PAINTS.map((color, i) => std({ color, roughness: 0.24, metalness: i === 0 || i === 5 ? 0.05 : 0.35, envMapIntensity: 1.5 }));
@@ -100,12 +117,15 @@ export function createCars(own: Own, std: Std) {
   };
   const models = CARS.map((m, i) => make(shape(m, i))), van = make(VAN), stripe = ["#2f6b4f", "#b8352c", "#31568f"].map((color) => std({ color, roughness: 0.4 }));
   own.push({ dispose: () => [...models.flat(), ...van].forEach(([, g]) => g.dispose()) });
+  const hue = (look: number) => (look * 5 + (look >> 2)) % paints.length;
   const put = (b: Batch, parts: readonly Part[], paint: THREE.Material, place: THREE.Matrix4) => { for (const [m, g] of parts) b.add(m === "vernice" ? paint : mats[m], g.clone(), place); };
   return {
-    mats,
+    mats, hue,
+    /** Per chi ne mette tante: i pezzi di ogni modello (il furgone è l'ultimo), e com'è da lontano. */
+    models: [...models, van], sketches: () => [...CARS.map((m, i) => sketch(shape(m, i))), sketch(VAN)],
     /** Vernice e vetri riflettono più del resto. */
     shiny: [...paints, mats.vetro, mats.faro, mats.cromo] as THREE.MeshStandardMaterial[],
-    car: (b: Batch, look: number, place: THREE.Matrix4) => put(b, models[look % models.length], paints[(look * 5 + (look >> 2)) % paints.length], place),
+    car: (b: Batch, look: number, place: THREE.Matrix4) => put(b, models[look % models.length], paints[hue(look)], place),
     van(b: Batch, look: number, place: THREE.Matrix4) {
       put(b, van, paints[look === 2 ? 1 : 0], place);
       for (const k of [-1, 1]) b.add(stripe[look % 3], box(0.012, 0.16, 3.4), place.clone().multiply(at(k * 1.024, 1.02, -0.85)));

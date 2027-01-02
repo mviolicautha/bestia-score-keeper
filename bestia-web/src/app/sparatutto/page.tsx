@@ -16,7 +16,7 @@ import { GAME_CODE_LENGTH } from "@/lib/tvLink";
 import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { TEAMS, type Team } from "@/sparatutto/mondo";
 import { lineup, loadChoice, loadTally, MAX, sameName, saveChoice, SIZES, type Choice, type Person, type Tally } from "@/sparatutto/partita";
-import { HoldPick, MapPick, ModePick, RulesForm } from "@/sparatutto/Regole";
+import { HoldPick, MapPick, ModePick, RulesForm, TownPick } from "@/sparatutto/Regole";
 import { canPlayOnline } from "@/sparatutto/rete/radio";
 import { newRoom } from "@/sparatutto/rete/useStanza";
 
@@ -125,6 +125,7 @@ export default function ShooterHome() {
           <Button variant="secondary" className="flex items-center justify-center gap-2 text-sm" onClick={() => setCode("")}><KeyRound size={18} /> Ho un codice</Button>
         </div>
       )}
+      <TownPick className="mt-5" onGo={() => { saveChoice(choice); router.push("/sparatutto/camucia"); }} />
       {code !== null && (
         <Sheet open onClose={() => setCode(null)} title="Entra in una stanza">
           <form onSubmit={(e) => { e.preventDefault(); if (normalizeCode(code).length === GAME_CODE_LENGTH) router.push(`/sparatutto/s/${normalizeCode(code)}`); }}>
@@ -175,7 +176,7 @@ export default function ShooterHome() {
           </dl>
         </section>
       )}
-      <p className="mt-7 text-center text-[11px] leading-snug text-white/35">Piante delle piazze: © <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a> (ODbL), Overture Maps. Quote del terreno: TINITALY 1.1, INGV (CC BY 4.0).</p>
+      <p className="mt-7 text-center text-[11px] leading-snug text-white/35">Piante delle piazze e di Camucia: © <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a> (ODbL), Overture Maps. Quote del terreno: TINITALY 1.1, INGV (CC BY 4.0), Mapterhorn. Alberi e prati di Camucia ricavati dalle foto aeree Esri World Imagery.</p>
     </main>
   );
 }

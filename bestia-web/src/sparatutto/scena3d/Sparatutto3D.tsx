@@ -24,16 +24,16 @@ export default function Sparatutto3D({ world, onScene, onFail, onSlow, preparing
     if (losses.current.length > 3) onFail();
     else setRound(round + 1);
   });
-  const open = useEffectEvent((assets: Parameters<typeof createScene>[2]) =>
-    createScene(box.current!, names.current!, assets, { world, lookOf: (name, seat) => lookOf(faces.current(name), seat), slow: () => slow(), lost: () => lost() }));
+  const open = useEffectEvent((assets: Parameters<typeof createScene>[2], town: Parameters<typeof createScene>[3]["town"]) =>
+    createScene(box.current!, names.current!, assets, { world, town, lookOf: (name, seat) => lookOf(faces.current(name), seat), slow: () => slow(), lost: () => lost() }));
 
   useEffect(() => {
     let alive = true, made: Scene | undefined;
     void (async () => {
       try {
-        const assets = await loadAssets();
+        const [assets, town] = await Promise.all([loadAssets(), world.setup.roam ? import("./camucia").then((m) => m.createTown) : undefined]);
         if (!alive) return;
-        made = open(assets);
+        made = open(assets, town);
         await made.ready;
         if (!alive) return;
         setReady(true);
