@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { CharacterConfig } from "@/lib/avatar/catalog";
 import { GAME_CODE_ALPHABET, GAME_CODE_LENGTH } from "@/lib/tvLink";
+import { useAwake } from "../useComandi";
 import { createWire } from "./filo";
 import { openRadio } from "./radio";
 import { roomIn, rulesIn, Session, type Rules, type Saved, type View } from "./stanza";
@@ -71,14 +72,7 @@ export function useStanza(code: string, who: { name: string; character: Characte
       if ((alone || left === code) && !window.location.pathname.endsWith(`/${code}`)) forget(code);
     };
   }, [code, key]);
-  // Lo schermo resta acceso: se si spegne, per gli altri si è usciti.
-  useEffect(() => {
-    let lock: WakeLockSentinel | undefined, over = false;
-    const ask = () => { if (!document.hidden) void navigator.wakeLock?.request("screen").then((l) => { if (over) void l.release(); else lock = l; }, () => {}); };
-    ask();
-    document.addEventListener("visibilitychange", ask);
-    return () => { over = true; document.removeEventListener("visibilitychange", ask); void lock?.release(); };
-  }, []);
+  useAwake();
   return { session: now, view: useSyncExternalStore(now?.subscribe ?? never, now?.view ?? nothing, nothing) };
 }
 

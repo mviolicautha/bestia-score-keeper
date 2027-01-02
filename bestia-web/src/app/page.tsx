@@ -92,7 +92,7 @@ export default function Home() {
 
       <section aria-labelledby="giochi">
         <h2 id="giochi" className="mb-3 text-xl font-black">A cosa si gioca?</h2>
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <ul className="grid grid-cols-2 gap-3 md:grid-cols-6">
           {GAMES.map((g, i) => (
             <li key={g.id} className="max-md:last:odd:col-span-2">
               <Cover game={g} wide={i === GAMES.length - 1 && i % 2 === 0} live={live.filter((r) => r.game === g.id && r.action !== "Guarda").length} />

@@ -35,6 +35,13 @@ function signs(c: C) {
 }
 const stripes = (a: string, b: string) => (c: C) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? a : b; c.fillRect(i * 16, 0, 16, 64); } const g = c.createLinearGradient(0, 0, 0, 64); g.addColorStop(0, "rgba(40,30,20,.0)"); g.addColorStop(1, "rgba(40,30,20,.22)"); c.fillStyle = g; c.fillRect(0, 0, 128, 64); };
 
+/** Le macchine del paese, per chi le fa muovere: ogni modello da vicino e da lontano, di che colore è ognuna, e come si toglie una di quelle in sosta. */
+export interface Garage {
+  models: readonly { close: Level["parts"]; far: Level["parts"][number] }[];
+  modelOf: (look: number) => number; tintOf: (look: number) => THREE.Color;
+  hide: (parked: number, off: boolean) => void;
+}
+
 export function createTown(own: Own) {
   const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 0.9, ...o }));
@@ -131,11 +138,15 @@ export function createTown(own: Own) {
   own.push(...sketches);
   // Dentro piazza Château-Chinon le macchine sono quelle che ci sono sempre state.
   const parked = [...PARKED, ...SOLIDS.filter((s) => (s.what === "auto" || s.what === "furgone") && hypot(s.x, s.z) < 90).map((s) => ({ x: s.x, z: s.z, turn: s.shape === "box" ? s.turn : 0, look: s.what === "furgone" ? 100 + (s.look ?? 0) : s.look ?? 0 }))].filter((p, i, a) => a.findIndex((q) => abs(q.x - p.x) < 0.01 && abs(q.z - p.z) < 0.01) === i);
+  const tintOf = (look: number) => (look >= 100 ? tints[look % 3 === 2 ? 1 : 0] : tints[cars.hue(look)]);
+  const models: Garage["models"][number][] = [], spots = new Map<(typeof parked)[number], One>();
   cars.models.forEach((parts, m) => {
     const van = m === cars.models.length - 1, mine = parked.filter((p) => (p.look >= 100 ? van : !van && p.look % (cars.models.length - 1) === m)), sorted = new Map<Mat, Batch>();
     for (const [mat, g] of parts) { if (!sorted.has(mat)) sorted.set(mat, new Batch()); sorted.get(mat)!.add(mat === "vernice" ? paint : cars.mats[mat], g.clone()); }
     const close = [...sorted].flatMap(([mat, b]) => baked(b, mat === "vernice" || mat === "gomma").map((p) => ({ ...p, tinted: mat === "vernice" })));
-    herd(mine.map((p) => ({ x: p.x, z: p.z, r: 2.8, place: lie(p.x, p.z, p.turn, van ? 1.8 : 1.3), tint: van ? tints[p.look % 3 === 2 ? 1 : 0] : tints[cars.hue(p.look)] })), [{ to: 32, cast: true, parts: close }, { to: 260, cast: false, parts: [{ geometry: sketches[m], material: sketch, tinted: true }] }], 260);
+    const far = { geometry: sketches[m], material: sketch, tinted: true };
+    models.push({ close, far });
+    herd(mine.map((p): One => { const o: One = { x: p.x, z: p.z, r: 2.8, place: lie(p.x, p.z, p.turn, van ? 1.8 : 1.3), tint: tintOf(p.look) }; spots.set(p, o); return o; }), [{ to: 32, cast: true, parts: close }, { to: 260, cast: false, parts: [far] }], 260);
   });
 
   const lamp = new Batch(), bulb = new Batch();
@@ -163,8 +174,12 @@ export function createTown(own: Own) {
     return false;
   };
   const gaze = { x: NaN, z: NaN, dx: 0, dz: 1, wide: 1 };
+  const garage: Garage = {
+    models, tintOf, modelOf: (look) => (look >= 100 ? models.length - 1 : look % (models.length - 1)),
+    hide(i, off) { const o = spots.get(PARKED[i]); if (!o) return; o.gone = off; gaze.x = NaN; },
+  };
   return {
-    group, ...day,
+    group, garage, ...day,
     /** Quello che serve per cominciare da qui. */
     begin(x: number, z: number) { while (work(x, z, 0, 0, 104, FIRST)); },
     update(me: THREE.Vector3, camera: THREE.PerspectiveCamera) {

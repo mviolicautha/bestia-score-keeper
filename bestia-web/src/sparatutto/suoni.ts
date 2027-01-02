@@ -26,7 +26,7 @@ function ready(place: Place) {
   const c = context();
   return c && isUnlocked() && place.near > 0.03 ? c : null;
 }
-function burst(seconds: number, loud: number, from: number, to: number, place: Place, at = 0) {
+export function burst(seconds: number, loud: number, from: number, to: number, place: Place, at = 0) {
   const c = ready(place);
   if (!c) return;
   const src = c.createBufferSource(), low = c.createBiquadFilter(), t = c.currentTime + at;
@@ -38,7 +38,7 @@ function burst(seconds: number, loud: number, from: number, to: number, place: P
   src.connect(low).connect(out(c, loud, seconds, at, place));
   src.start(t, Math.random() * 0.5, seconds + 0.02);
 }
-function tone(freq: number, to: number, seconds: number, loud: number, type: OscillatorType = "sine", place: Place = HERE, at = 0) {
+export function tone(freq: number, to: number, seconds: number, loud: number, type: OscillatorType = "sine", place: Place = HERE, at = 0) {
   const c = ready(place);
   if (!c) return;
   const osc = c.createOscillator(), t = c.currentTime + at;

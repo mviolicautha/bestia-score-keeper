@@ -10,7 +10,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 
 export const metadata: Metadata = {
   title: "Bestia",
-  description: "Bestia, Mercante in Fiera, biliardo, sparatutto in piazza e kart: i giochi della compagnia, con i vostri personaggi.",
+  description: "Bestia, Mercante in Fiera, biliardo, sparatutto in piazza, kart e GTA Camucia: i giochi della compagnia, con i vostri personaggi.",
   appleWebApp: { capable: true, title: "Bestia", statusBarStyle: "black-translucent" },
   // Sito privato tra amici: niente motori di ricerca.
   robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },

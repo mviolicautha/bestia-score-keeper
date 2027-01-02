@@ -54,8 +54,10 @@ export class Shooter {
   private aim = 0;
   private flinch = 0;
   private shaded = true;
+  /** Quanto è tranquillo: 1, mani libere. */
+  private calm = 0;
 
-  constructor(arms: Arms, private readonly floor: Arena["floor"]) {
+  constructor(arms: Arms, private readonly floor: Arena["floor"], /** Se non si spara, l'arma si mette via e si passeggia. */ private readonly stroll = false) {
     this.guns = Object.fromEntries(ARSENAL.map((id) => [id, arms.gun(id)])) as Record<WeaponId, THREE.Group>;
     this.gun.add(...Object.values(this.guns), this.tip);
     this.tumble.add(this.gun);
@@ -91,7 +93,7 @@ export class Shooter {
   update(f: Fighter, dt: number, seen = true) {
     this.time += dt;
     const over = this.ending !== null, down = over ? 0 : f.out > 0 ? RESPAWN - f.out : 0, lying = !over && f.out > 0;
-    this.group.visible = !lying || down < LYING;
+    this.group.visible = f.out !== Infinity && !f.inside && (!lying || down < LYING);
     if (!this.group.visible) return;
     this.group.position.set(f.x, this.floor(f.x, f.z), f.z);
     this.tumble.visible = seen;
@@ -111,11 +113,13 @@ export class Shooter {
     // Chi è a terra dopo un po' sparisce (in uno sbuffo di gettoni).
     this.group.scale.setScalar(lying ? 1 - smoothstep(down, LYING - 0.25, LYING) : 1);
 
-    const s = this.ending ? this.finale() : this.stance(f, dt);
+    let s = this.ending ? this.finale() : this.stance(f, dt);
+    this.calm = damp(this.calm, this.stroll && f.fired > 3.5 && f.reloading <= 0 ? 1 : 0, f.fired < 0.2 ? 40 : 7, dt);
+    if (this.calm > 0.01 && !this.ending) s = mix(s, this.walk(), this.calm);
     let pose = s;
     if (rolling) pose = mix(s, TUCK, smoothstep(roll, 0, 0.18) * (1 - smoothstep(roll, 0.78, 1)));
     else if (fall > 0) pose = mix(s, FLAT, fall);
-    this.gun.visible = !rolling && fall < 0.3 && !over;
+    this.gun.visible = !rolling && fall < 0.3 && !over && this.calm < 0.5;
     if (!this.char || !this.body) return;
     this.char.root.position.y = -PIVOT;
     this.char.expression = this.mood(f, lying);
@@ -128,7 +132,7 @@ export class Shooter {
   private mood(f: Fighter, lying: boolean): ExprId | null {
     if (this.ending) return this.ending === "vinto" ? "expr_urlo" : "expr_triste";
     if (lying) return "expr_occhi_chiusi";
-    return f.hurt < 0.5 ? "expr_urlo" : f.fired < 0.5 ? "expr_urlo_rabbia" : "expr_serio";
+    return f.hurt < 0.5 ? "expr_urlo" : f.fired < 0.5 ? "expr_urlo_rabbia" : this.calm > 0.5 ? null : "expr_serio";
   }
 
   /** In piedi con l'arma puntata; le gambe vanno dove va lui, anche di lato e all'indietro. */
@@ -175,6 +179,13 @@ export class Shooter {
       footL: leg(0, 0.09), footR: leg(PI, -0.09),
       fistL: lerp(0.85, 0.6, l) * (1 - 0.5 * fetch), fistR: 1,
     };
+  }
+  /** A spasso: le stesse gambe, e le braccia che dondolano. */
+  private walk(): Stance {
+    const speed = hypot(...this.go), k = smoothstep(speed, 0.2, 2.5), run = smoothstep(speed, 4.6, 6.6), a = this.stride, breath = sin(this.time * 1.6) * 0.008 * (1 - k), bob = (0.035 * cos(a * 2) - 0.045) * k, dz = speed > 0.05 ? this.go[1] / speed : 1;
+    const leg = (phase: number, x: number): Stance["footL"] => { const swing = sin(a + phase) * 0.36 * k, dx = speed > 0.05 ? this.go[0] / speed : 0; return { at: [x + dx * swing * 0.85, max(0, cos(a + phase)) * (0.14 + 0.08 * run) * k, dz * swing - 0.03 * k], yaw: x > 0 ? 8 : -8, heel: max(0, -sin(a + phase) * (dz >= 0 ? 1 : -0.4)) * 44 * k }; };
+    const arm = (side: 1 | -1) => { const swing = sin(a + (side > 0 ? PI : 0)) * k * dz; return { at: [side * (0.27 - 0.03 * run), 0.84 + bob + breath + 0.26 * run + max(0, swing) * 0.1, 0.04 + swing * 0.26 + 0.12 * run] as V3, to: [0, -1 + 1.15 * run, 0.15 + 0.75 * run] as V3, palm: [-side, 0, 0] as V3, pole: [side * 0.35, -0.15, -1] as V3 }; };
+    return { hips: [0.012 * sin(a) * k, bob - 0.02 + breath, 0], lean: 2 + (3 + 8 * run) * k * dz, side: 1.5 * cos(a) * k, twist: 5 * sin(a) * k, pelvis: 0.35, nod: -radToDeg(this.aim) * 0.5, tilt: 0, look: 6 * sin(this.time * 0.6) * (1 - k), left: arm(1), right: arm(-1), footL: leg(0, 0.09), footR: leg(PI, -0.09), fistL: 0.3 + 0.5 * run, fistR: 0.3 + 0.5 * run };
   }
   private readonly fwd = new THREE.Vector3();
   private readonly up = new THREE.Vector3();
