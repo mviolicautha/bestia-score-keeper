@@ -47,9 +47,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
 - `0010_obiettivi.sql`: obiettivi una tantum e 3 sfide a settimana, con premi in gettoni o bustine. Il master
   salva a fine partita anche le statistiche della serata di ognuno; quelle delle partite già giocate le completa il
   telefono del master la prima volta che apre "Obiettivi". Finché non lo esegui, la voce Obiettivi non compare.
-- `0011_calendario.sql`: calendario dell'avvento, una casella al giorno dal 1° al 24 dicembre (recuperabili per tutto
-  dicembre) con gettoni, pezzi mancanti, bustine d'oro e un leggendario il 24. Finché non lo esegui, il calendario
-  non compare nelle Bustine.
+- `0011_calendario.sql`: era per il calendario dell'avvento, tolto dall'app. **Va eseguito lo stesso**: gli script dopo
+  (doppioni, scambi, regali) usano una sua funzione, e senza la collezione non si apre.
 - `0012_festa.sql`: festa al tavolo, cioè gli obiettivi sbloccati in una serata, mostrati sulla TV a fine partita e
   in un popup sul telefono di chi li ha presi. Finché non lo esegui, a fine partita non compare niente in più.
 - `0013_vetrina.sql`: vetrina degli obiettivi di ogni membro della compagnia, con i più rari in alto e quanti nella
@@ -72,9 +71,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   dopo). Resta chiuso e invisibile finché il custode non lo sblocca dalla pagina Profilo: da quel momento i telefoni
   con l'app aperta mostrano subito il popup. Il custode è l'account `vio`: se non esiste, il file si ferma con un
   errore e non cambia niente.
-- `0021_natale_in_bestia.sql`: il pulsante con cui l'account `vio` pubblica "Natale in Bestia" (il wrapped della
-  stagione) dalla pagina Profilo, prima dell'uscita automatica del 26 dicembre 2026 alle 20. È facoltativo: senza,
-  il pulsante non compare e il wrapped esce comunque da solo a quell'ora.
+- `0021_natale_in_bestia.sql`: **non serve più**, si può saltare (era per "Natale in Bestia", il film della stagione 2026,
+  tolto dall'app). Se l'hai già eseguito non dà fastidio.
 - `0022_mercante.sql`: l'altro gioco, il **Mercante in Fiera** (`/mercante`), con la vista TV e i telefoni dei
   giocatori. Crea solo tabelle e funzioni sue (`mercante_…`) e non cambia niente della Bestia; account e personaggi sono
   gli stessi dei due giochi. Finché non lo esegui, il Mercante funziona lo stesso ma solo sul dispositivo di chi conduce,
@@ -89,6 +87,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
 - `0026_biliardo.sql`: il terzo gioco, il **biliardo** (`/biliardo`), con i telefoni dei giocatori, la TV e le compagnie.
   Crea solo tabelle e funzioni sue (`biliardo_…`) e non cambia niente di Bestia e Mercante. Finché non lo esegui, il
   biliardo funziona lo stesso ma solo su un dispositivo (ci si passa il telefono) e contro il computer.
+- `0027_avvisi.sql`: gli **avvisi sul telefono** quando parte una partita della compagnia. Da solo non basta: serve anche
+  il segreto su Vercel (passo 7). Finché manca uno dei due tutto il resto funziona come prima.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:
@@ -128,6 +128,26 @@ update auth.users
  where email = 'username@giocatori.bestia-score-keeper.vercel.app';
 ```
 Deve rispondere *Success. 1 row affected*; con 0 righe l'username è scritto male.
+
+## 7. Avvisi sul telefono
+Quando qualcuno crea una partita **in una compagnia** (Bestia, Mercante o biliardo), gli altri membri ricevono una
+notifica: la toccano e sono nella partita. Nello sparatutto si chiama la compagnia con un tasto dentro la stanza.
+
+Una volta sola, per tutti:
+1. Esegui `0027_avvisi.sql` nel SQL Editor.
+2. Su Vercel, **Settings → Environment Variables**, aggiungi `AVVISI_SEGRETO`: una frase lunga a caso, almeno 24
+   caratteri (va bene quella che propone il gestore di password). È segreta: non mandarla a nessuno, non metterla su git e
+   non darle un nome che comincia con `NEXT_PUBLIC_`.
+3. Ripubblica il sito (**Deployments → Redeploy**): le variabili valgono dalla pubblicazione successiva.
+
+Poi ognuno, sul suo telefono:
+1. entra con il suo account (gli ospiti non possono riceverli) ed è nella compagnia;
+2. su **iPhone** (iOS 16.4 o più recente) aggiunge prima l'app alla schermata Home: Safari → Condividi → «Aggiungi alla
+   schermata Home», e la apre da lì. Su Android basta Chrome;
+3. tocca **Accendi gli avvisi** nella home, o l'interruttore in **Profilo → Impostazioni**. Arriva subito un avviso di prova.
+
+Se cambi `AVVISI_SEGRETO`, ogni telefono si riallinea da solo la prossima volta che apre la home o il profilo; fino ad
+allora lì non arriva niente.
 
 ## Prima di una serata
 - **Pausa del progetto**: nel piano gratuito Supabase mette in pausa i progetti dopo una settimana senza attività.

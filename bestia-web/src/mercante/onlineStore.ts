@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
+import { callFriends } from "@/lib/avvisi";
 import { normalizeCode } from "@/lib/online";
 import { onWake } from "@/lib/resilience";
 import { ensureUser } from "@/lib/supabase";
@@ -70,7 +71,9 @@ export class OnlineStore implements MercanteStore {
       ? this.sb.rpc("mercante_create_in_group", { ...base, p_group: group.groupId, p_members: group.members })
       : this.sb.rpc("mercante_create", base));
     if (group && res.error && isOutdated(res.error)) throw new Error("Per giocare con la compagnia va eseguito 0024_mercante_compagnie.sql (vedi SUPABASE.md)");
-    return this.info(check(res) as Row, me);
+    const row = check(res) as Row;
+    if (group) void callFriends({ kind: "mercante", id: row.id });
+    return this.info(row, me);
   }
 
   async groupGames(groupId: string) {

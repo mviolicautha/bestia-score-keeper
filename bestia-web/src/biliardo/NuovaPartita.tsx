@@ -153,7 +153,7 @@ export function NewGame({ groups, initialGroup }: { groups: GroupSummary[]; init
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-white/40">{groupId ? "La vedranno tutti i membri. Chi ha un account trova il suo posto nell'app." : "La vede solo chi gioca o ha il codice."}</p>
+          <p className="mt-1 text-xs text-white/40">{groupId ? "La vedranno tutti i membri. Chi ha un account trova il suo posto nell'app e, se ha gli avvisi accesi, riceve una notifica." : "La vede solo chi gioca o ha il codice."}</p>
         </>
       )}
 

@@ -30,11 +30,11 @@ export default function TvCodePage() {
         }}
         className="w-full max-w-[24em]"
       >
-        <p className="text-[0.75em] font-semibold uppercase tracking-[0.3em] text-gold-400">♠ Bestia · vista TV</p>
+        <p className="text-[0.75em] font-semibold uppercase tracking-[0.3em] text-gold-400">♠ Vista TV</p>
         <label htmlFor="tv-code" className="mt-[0.4em] block text-[1.5em] font-black leading-tight">
           Scrivi il codice della partita
         </label>
-        <p className="mt-[0.3em] text-white/55">Lo trovi sul telefono del master, in «Vista TV».</p>
+        <p className="mt-[0.3em] text-white/55">Lo trovi sul telefono di chi ha creato la partita. Vale per Bestia, Mercante e biliardo.</p>
         <input
           id="tv-code"
           value={clean}

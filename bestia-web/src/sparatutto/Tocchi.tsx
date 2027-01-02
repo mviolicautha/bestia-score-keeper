@@ -1,0 +1,83 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Crosshair, RotateCw, Wind } from "lucide-react";
+import type { Controls } from "./comandi";
+
+/** Quanto si sposta il pollice per andare al massimo (pixel). */
+const REACH = 46;
+
+/** I comandi per le dita: a sinistra ci si muove, a destra si guarda e si spara. Il tasto del fuoco, trascinato, gira anche la mira. */
+export function TouchControls({ controls, rest }: { controls: Controls; /** Manca ancora qualcosa alla prossima capriola. */ rest: boolean }) {
+  const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
+  const move = useRef<number | null>(null), last = useRef(new Map<number, [number, number]>());
+
+  const steer = (e: React.PointerEvent) => {
+    const from = last.current.get(e.pointerId);
+    if (!from) return;
+    controls.look(e.clientX - from[0], e.clientY - from[1], true);
+    last.current.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  const grab = (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    last.current.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  const leave = (e: React.PointerEvent) => last.current.delete(e.pointerId);
+  const letGo = (e: React.PointerEvent) => {
+    if (move.current !== e.pointerId) return;
+    move.current = null;
+    controls.lean(0, 0);
+    setStick(null);
+  };
+  const stop = (e: React.PointerEvent) => { leave(e); controls.trigger(false); };
+  return (
+    <>
+      <div
+        data-testid="levetta"
+        className="absolute inset-y-0 left-0 w-[42%] touch-none"
+        onPointerDown={(e) => {
+          if (move.current !== null) return;
+          move.current = e.pointerId;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 });
+        }}
+        onPointerMove={(e) => {
+          if (move.current !== e.pointerId || !stick) return;
+          const x = e.clientX - stick.x, y = e.clientY - stick.y, far = Math.hypot(x, y), k = far > REACH ? REACH / far : 1;
+          if (far < 6) controls.lean(0, 0);
+          else controls.lean((x * k) / REACH, (-y * k) / REACH);
+          setStick({ ...stick, dx: x * k, dy: y * k });
+        }}
+        onPointerUp={letGo}
+        onPointerCancel={letGo}
+      />
+      <div data-testid="mira" className="absolute inset-y-0 right-0 w-[58%] touch-none" onPointerDown={grab} onPointerMove={steer} onPointerUp={leave} onPointerCancel={leave} />
+      <div
+        aria-hidden
+        className={`pointer-events-none absolute h-28 w-28 rounded-full bg-black/25 ring-2 ring-white/25 ${stick ? "" : "bottom-[max(2rem,calc(env(safe-area-inset-bottom)+1rem))] left-[max(1.5rem,env(safe-area-inset-left))] opacity-60"}`}
+        style={stick ? { left: stick.x - 56, top: stick.y - 56 } : undefined}
+      >
+        <span className="absolute left-1/2 top-1/2 -ml-6 -mt-6 h-12 w-12 rounded-full bg-white/50" style={{ transform: `translate(${stick?.dx ?? 0}px, ${stick?.dy ?? 0}px)` }} />
+      </div>
+      <div className="pointer-events-none absolute bottom-[max(1.75rem,calc(env(safe-area-inset-bottom)+0.75rem))] right-[max(1.25rem,env(safe-area-inset-right))] h-44 w-44">
+        <button
+          type="button"
+          aria-label="Spara"
+          className="pointer-events-auto absolute bottom-0 right-0 grid h-24 w-24 touch-none place-items-center rounded-full bg-red-600/75 text-white shadow-xl ring-4 ring-white/30 active:scale-95 active:bg-red-500"
+          onPointerDown={(e) => { grab(e); controls.trigger(true); }}
+          onPointerMove={steer}
+          onPointerUp={stop}
+          onPointerCancel={stop}
+        >
+          <Crosshair size={38} />
+        </button>
+        <button type="button" aria-label="Capriola" onPointerDown={() => controls.roll()} className={`pointer-events-auto absolute bottom-1 left-0 grid h-16 w-16 touch-none place-items-center rounded-full bg-night-950/65 ring-2 ring-white/25 transition active:scale-95 ${rest ? "opacity-40" : ""}`}>
+          <Wind size={26} />
+        </button>
+        <button type="button" aria-label="Ricarica" onPointerDown={() => controls.reload()} className="pointer-events-auto absolute right-1 top-0 grid h-14 w-14 touch-none place-items-center rounded-full bg-night-950/65 ring-2 ring-white/25 active:scale-95">
+          <RotateCw size={22} />
+        </button>
+      </div>
+    </>
+  );
+}

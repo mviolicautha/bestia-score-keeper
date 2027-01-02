@@ -73,7 +73,8 @@ export function previousOf(current: string, snap: string): string | null {
 
 /** Il nome di una pagina, per l'etichetta del tasto indietro. */
 export function labelFor(path: string): string {
-  if (path === "/") return "Partite";
+  if (path === "/") return "Home";
+  if (path === "/bestia") return "Bestia";
   if (path === "/storico") return "Storico";
   if (path === "/compagnie") return "Compagnie";
   if (/^\/compagnie\/[^/]+\/statistiche(\/|$)/.test(path)) return "Statistiche";
@@ -82,11 +83,13 @@ export function labelFor(path: string): string {
   if (path === "/bustine") return "Bustine";
   if (path === "/armadietto") return "Armadietto";
   if (path === "/obiettivi") return "Obiettivi";
-  if (path === "/calendario") return "Calendario";
   if (path === "/account") return "Profilo";
   if (path === "/statistiche" || path === "/mercante/statistiche" || path === "/biliardo/statistiche") return "Statistiche";
   if (path === "/mercante") return "Mercante";
   if (path === "/biliardo") return "Biliardo";
+  if (path === "/sparatutto") return "Sparatutto";
+  if (path === "/sparatutto/gioca") return "Partita";
+  if (/^\/sparatutto\/s\/[^/]+$/.test(path)) return "Stanza";
   if (/^\/(partita|gioca|guarda)\//.test(path)) return "Partita";
   if (/^\/mercante\/(g\/)?[^/]+$/.test(path) && path !== "/mercante/tv") return "Partita";
   if (/^\/biliardo\/(g\/[^/]+|prova)$/.test(path)) return "Partita";
@@ -94,7 +97,8 @@ export function labelFor(path: string): string {
 }
 
 const ARIA: Record<string, string> = {
-  Partite: "Torna alle partite",
+  Home: "Torna alla home",
+  Bestia: "Torna alla Bestia",
   Storico: "Torna allo storico",
   Compagnie: "Torna alle compagnie",
   Compagnia: "Torna alla compagnia",
@@ -103,14 +107,15 @@ const ARIA: Record<string, string> = {
   Bustine: "Torna alle bustine",
   Armadietto: "Torna all'armadietto",
   Obiettivi: "Torna agli obiettivi",
-  Calendario: "Torna al calendario",
   Profilo: "Torna al profilo",
   Partita: "Torna alla partita",
   Mercante: "Torna al Mercante in Fiera",
   Biliardo: "Torna al biliardo",
+  Sparatutto: "Torna allo sparatutto",
+  Stanza: "Torna alla stanza",
 };
 
-/** Etichetta per chi usa lo screen reader ("Torna alle partite"). */
+/** Etichetta per chi usa lo screen reader ("Torna alla home"). */
 export const backAria = (label: string) => ARIA[label] ?? "Torna indietro";
 
 /** Solo per i test. */

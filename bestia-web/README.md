@@ -23,14 +23,19 @@ senza configurazione l'app salva tutto in locale.
 | `src/engine/` | **Motore di gioco puro** (TypeScript, nessuna dipendenza): regole, soldi in centesimi, statistiche, "chi paga chi". Coperto da test. Riutilizzabile anche in un'app nativa. |
 | `src/lib/repository.ts` | Salvataggio delle partite. Oggi in `localStorage`; domani una seconda implementazione con Supabase, stessa interfaccia. |
 | `src/lib/useGame.ts` | Hook React: carica la partita, valida ogni azione con il motore, gestisce annulla. |
-| `src/app/page.tsx` | Elenco partite e creazione. |
+| `src/app/page.tsx` | La home: partite in corso di tutti i giochi, le copertine da cui si sceglie il gioco, codice, TV, collezione, compagnie, ultime partite. |
+| `src/lib/avvisi/`, `src/app/api/avvisi/`, `public/sw.js` | Le notifiche quando parte una partita della compagnia: accenderle, mandarle (dal sito, con chi avvisare deciso dal database), mostrarle e aprire la partita. Vedi SUPABASE.md, passo 7. |
+| `src/home/` | I giochi della home (`giochi.tsx`, copertine in `public/giochi`: inquadrature delle scene 3D) e le loro partite messe insieme (`partite.ts`). |
+| `src/app/bestia/` | Le partite di Bestia: elenco e creazione. |
 | `src/app/partita/[id]/` | Schermata del master: giocatori, passa, gioca mano (vincitori → bestie), società, messa, cronologia, fine partita. |
 | `src/app/tv/[id]/` | Vista da proiettare: classifica, andamento, piatto, ultime mani; a fine partita mostra chi paga chi. |
 | `src/app/mercante/` | L'altro gioco, il Mercante in Fiera: partite, banco di chi conduce (`[id]`), telefono del giocatore (`g/[code]`), TV (`tv/[code]`), `statistiche`. |
 | `src/mercante/` | Motore, salvataggi, statistiche e pezzi del Mercante. Con la Bestia ha in comune solo account, personaggi e compagnie: partite, tabelle e statistiche sono sue (`stats.ts`, `groupStats.ts`), e quelle della Bestia non le leggono. La classifica generale di una compagnia (`overallOf`) prende i due saldi già calcolati e li somma. Le figure (`public/mercante/`) si rifanno con [`mercante-pipeline`](../mercante-pipeline). |
 | `src/app/biliardo/` | Il terzo gioco, il biliardo (palla 8, in due o a coppie): partite, sala di gioco (`g/[code]`), TV (`tv/[code]`), `prova` contro il computer, `statistiche`. |
 | `src/biliardo/` | Tutto il biliardo. `physics.ts` simula il tiro, `engine.ts` ha le regole (ogni tiro è un evento con il suo esito, così tutti i telefoni vedono lo stesso), `regia.ts` decide cosa si vede adesso, `alto.ts` è la vista 2D e `sala3d/` la sala con gli omini dei giocatori. Con gli altri giochi ha in comune solo account, personaggi e compagnie: le statistiche (`stats.ts`) contano vittorie, non soldi, e non entrano nella classifica generale. |
-| `src/components/GameSwitch.tsx` | Il selettore Bestia / Mercante / Biliardo in cima a partite e statistiche. |
+| `src/app/sparatutto/` | Il quarto gioco, lo sparatutto in 3D alle spalle del personaggio, a squadre o tutti contro tutti: chi gioca e con che regole, `gioca` è la partita da soli, `s/[code]` la stanza dove ognuno gioca dal suo telefono. |
+| `src/sparatutto/` | Tutto lo sparatutto. `mondo.ts` simula la partita senza disegnarla (regole, colpi, punti), `computer.ts` muove tutti tranne chi gioca, `arena.ts` è Piazza della Repubblica a Cortona (pianta da OpenStreetMap, pendenze in `quote.ts`), `scena3d/` la disegna. `rete/` lo porta su più telefoni: `stanza.ts` tiene insieme la partita (chi fa da arbitro cambia da solo se sparisce), `filo.ts` collega i telefoni direttamente (WebRTC) e ripiega su un canale di Supabase. Nessuna tabella: scelte e conti restano sul dispositivo. |
+| `src/components/GameSwitch.tsx` | Il selettore Bestia / Mercante / Biliardo in cima a partite e statistiche; fra le partite c'è anche lo Sparatutto. |
 | `src/app/g/[code]/` | Pagina che si apre dal QR del master: "Sono io" (prendo il posto di un giocatore) o "Chiedo di sedermi" (solo online). |
 | `src/app/gioca/[id]/` | Vista del giocatore sul proprio telefono: saldo, avvisi (tocca a te fare le carte, ultima mano), tavolo, conti finali personali. |
 | `src/app/guarda/[code]/` | Per chi non gioca: tavolo, classifica e ultime mani in diretta. Chi dice il suo nome si siede in platea, lo vedono tutti (sul tavolo 3D al posto della band) e può mandare le reazioni (solo online; niente viene salvato: `src/lib/useReactions.ts`). |

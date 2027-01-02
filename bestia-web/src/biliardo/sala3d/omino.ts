@@ -4,7 +4,7 @@ import { Character3D, type Assets, type ExprId, type Look } from "@/components/t
 import { castShadows } from "@/components/tavolo3d/stage";
 import type { Point } from "../table";
 import { createCue, CUE_LENGTH } from "./bilie";
-import { createBody, mix, WRIST_TO_PALM, type Body, type Limb, type Stance, type V3 } from "./corpo";
+import { createBody, mix, WRIST_TO_PALM, type Body, type Limb, type Stance, type V3 } from "@/components/tavolo3d/inpiedi";
 import { bridgeFrom, edgeFrom, pointOf, shootingSpot, SPREAD, wayTo, type Spot } from "./giro";
 import { BED, RAIL_UP, toDir, toRoom } from "./misure";
 

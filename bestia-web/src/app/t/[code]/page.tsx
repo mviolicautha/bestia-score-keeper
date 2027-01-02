@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { findCode } from "@/lib/codici";
 import { getOnline, normalizeCode } from "@/lib/online";
 
 /**
  * Link corto della vista TV: `/t/KX7P2` (o `/KX7P2`, riscritto qui da next.config.ts).
- * Trova la partita dal codice, senza badare a maiuscole e minuscole, e apre `/tv/[id]`.
+ * Trova la partita dal codice, di qualunque gioco sia e senza badare a maiuscole e minuscole, e apre la sua vista TV.
  * Chi non la vede ancora diventa spettatore tramite watch_game (findGameByCode, 0007).
  */
 export default function ShortTvPage() {
@@ -20,11 +21,10 @@ export default function ShortTvPage() {
   useEffect(() => {
     if (!online) return;
     let alive = true;
-    online
-      .findGameByCode(clean)
-      .then((game) => {
+    findCode(clean)
+      .then((found) => {
         if (!alive) return;
-        if (game) router.replace(`/tv/${game.id}`);
+        if (found) router.replace(found.tv);
         else setMissing({ code: clean, error: false });
       })
       .catch(() => alive && setMissing({ code: clean, error: true }));

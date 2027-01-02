@@ -35,14 +35,15 @@ describe("pila delle pagine visitate", () => {
   });
 
   it("dà un nome alle pagine per l'etichetta del tasto", () => {
-    expect(labelFor("/")).toBe("Partite");
+    expect(labelFor("/")).toBe("Home");
+    expect(labelFor("/bestia")).toBe("Bestia");
     expect(labelFor("/account")).toBe("Profilo");
     expect(labelFor("/compagnie/abc")).toBe("Compagnia");
     expect(labelFor("/compagnie/abc/statistiche")).toBe("Statistiche");
     expect(labelFor("/compagnie/abc/vetrina/m1")).toBe("Vetrina");
     expect(labelFor("/gioca/abc")).toBe("Partita");
     expect(labelFor("/qualcosa")).toBe("Indietro");
-    expect(backAria("Partite")).toBe("Torna alle partite");
+    expect(backAria("Home")).toBe("Torna alla home");
     expect(backAria("Indietro")).toBe("Torna indietro");
   });
 });

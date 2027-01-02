@@ -29,8 +29,6 @@ export interface Collection {
   packs?: BonusPacks;
   /** Premi degli obiettivi pronti da riscuotere. */
   goalsReady?: number;
-  /** Caselle del calendario dell'avvento da aprire (0011_calendario.sql). */
-  adventReady?: number;
   /** Doppioni nell'armadietto (0015_doppioni.sql; senza, i doppioni diventano subito gettoni). */
   duplicates?: Duplicate[];
   /** Scambi fatti sui miei annunci da vedere (0016_scambi.sql). */
@@ -98,7 +96,6 @@ interface RawCollection {
   rewards: { game_id: string; title: string; coins: number }[];
   packs?: BonusPacks;
   goals_ready?: number;
-  advent_ready?: number;
   duplicates?: { id: number; item: string; offer?: number | null }[];
   trades_news?: number;
   gifts?: string[];
@@ -126,7 +123,6 @@ export class CollectionService {
       rewards: (raw.rewards ?? []).map((r) => ({ gameId: r.game_id, title: r.title, coins: r.coins })),
       packs: raw.packs,
       goalsReady: raw.goals_ready,
-      adventReady: raw.advent_ready,
       duplicates: raw.duplicates?.map((d) => ({ id: Number(d.id), itemId: d.item, offerId: d.offer == null ? null : Number(d.offer) })),
       tradesNews: raw.trades_news,
       gifts: raw.gifts,
@@ -295,14 +291,6 @@ export function applyDiscard(ids: readonly number[], result: DiscardResult) {
 export function applyGoalsClaim(coins: number, packs: BonusPacks, goalsReady: number) {
   if (state.status !== "ready") return;
   set({ status: "ready", collection: { ...state.collection, coins, packs, goalsReady } });
-}
-
-/** Dopo una casella del calendario: gettoni, bustine, l'eventuale pezzo nuovo e caselle rimaste. */
-export function applyAdventOpen(coins: number, packs: BonusPacks, itemId: string | null) {
-  if (state.status !== "ready") return;
-  const c = state.collection;
-  const owned = itemId ? new Set([...c.owned, itemId]) : c.owned;
-  set({ status: "ready", collection: { ...c, coins, packs, owned, adventReady: Math.max(0, (c.adventReady ?? 1) - 1) } });
 }
 
 /** Dopo aver riscattato un regalo: la bustina in più e il regalo che sparisce. */

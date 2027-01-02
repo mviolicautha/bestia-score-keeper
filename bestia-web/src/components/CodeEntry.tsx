@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { KeyRound } from "lucide-react";
-import { normalizeCode } from "@/lib/online";
+import { findCode } from "@/lib/codici";
+import { getOnline, normalizeCode } from "@/lib/online";
 import { Button, Sheet } from "@/components/Sheet";
 
 /**
@@ -41,13 +43,27 @@ export function CodeEntry({ label = "Partecipa a una partita", className = "" }:
 function CodeSheet({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [code, setCode] = useState("");
-  const target = codeTarget(code);
+  const [answer, setAnswer] = useState<"cerco" | "nessuna" | "errore" | null>(null);
+  const target = codeTarget(code), clean = normalizeCode(code);
+  /** I codici sono uguali per tutti i giochi: prima si guarda di quale è. */
+  const enter = async () => {
+    if (!target || answer === "cerco") return;
+    if (target.startsWith("/c/") || !getOnline()) return router.push(target);
+    setAnswer("cerco");
+    try {
+      const found = await findCode(clean);
+      if (found) router.push(found.phone);
+      else setAnswer("nessuna");
+    } catch {
+      setAnswer("errore");
+    }
+  };
   return (
     <Sheet open onClose={onClose} title="Entra con un codice">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (target) router.push(target);
+          void enter();
         }}
       >
         <label htmlFor="join-code" className="mb-1.5 block text-sm text-white/60">
@@ -57,7 +73,10 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
           id="join-code"
           autoFocus
           value={code}
-          onChange={(e) => setCode(e.target.value)}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setAnswer(null);
+          }}
           placeholder="ABC12"
           maxLength={9}
           autoCapitalize="characters"
@@ -66,10 +85,24 @@ function CodeSheet({ onClose }: { onClose: () => void }) {
           className="w-full rounded-xl bg-night-900 px-4 py-3 text-center font-mono text-xl uppercase tracking-[0.4em] outline-none ring-1 ring-white/10 focus:ring-gold-400"
         />
         <p id="join-code-hint" className="mt-1.5 text-xs text-white/40">
-          Lo trovi sotto il QR del master, o nel messaggio d&apos;invito. Per una partita puoi anche inquadrare il QR con la fotocamera.
+          Vale per tutti i giochi. Lo trovi sotto il QR di chi ha creato la partita, o nel messaggio d&apos;invito. Il QR lo puoi anche inquadrare con la fotocamera.
         </p>
-        <Button type="submit" className="mt-4 w-full" disabled={!target}>
-          Entra
+        {(answer === "nessuna" || answer === "errore") && (
+          <p role="alert" className="mt-3 text-sm font-semibold text-loss">
+            {answer === "errore" ? "Non riesco a cercare la partita: controlla la connessione e riprova." : `Nessuna partita con il codice ${clean}.`}
+          </p>
+        )}
+        {answer === "nessuna" && (
+          <p className="mt-1 text-sm text-white/70">
+            Se è una stanza dello sparatutto{" "}
+            <Link href={`/sparatutto/s/${clean}`} className="font-bold text-gold-400 underline underline-offset-2">
+              entra in piazza
+            </Link>
+            .
+          </p>
+        )}
+        <Button type="submit" className="mt-4 w-full" disabled={!target || answer === "cerco"}>
+          {answer === "cerco" ? "Cerco la partita…" : "Entra"}
         </Button>
       </form>
     </Sheet>

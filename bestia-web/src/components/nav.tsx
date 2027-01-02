@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { ArrowLeft, ChevronLeft, PackageOpen, Spade, UserRound, Users } from "lucide-react";
+import { ArrowLeft, ChevronLeft, House, PackageOpen, UserRound, Users } from "lucide-react";
 import { useCollection, type CollectionState } from "@/lib/avatar/collection";
 import { backAria, labelFor, navSnapshot, previousOf, subscribeNav, visit } from "@/lib/navStack";
 import { isSupabaseConfigured } from "@/lib/supabase";
@@ -56,23 +56,23 @@ export function BackLink({ fallback, variant = "text" }: { fallback: string; var
 
 /* ------------------------------------------------------------------ barra in basso */
 
-type Tab = "partite" | "compagnie" | "collezione" | "profilo";
+type Tab = "home" | "compagnie" | "collezione" | "profilo";
 
 /** La scheda di una pagina; null dove la barra non si mostra (partita, TV, codici…). */
 export function tabOf(path: string | null): Tab | null {
   if (!path) return null;
-  if (path === "/" || path === "/storico" || path === "/mercante" || path === "/biliardo") return "partite";
+  if (path === "/" || path === "/storico" || path === "/bestia" || path === "/mercante" || path === "/biliardo" || path === "/sparatutto") return "home";
   if (path === "/compagnie" || path.startsWith("/compagnie/")) return "compagnie";
-  if (["/bustine", "/armadietto", "/obiettivi", "/calendario"].includes(path)) return "collezione";
+  if (["/bustine", "/armadietto", "/obiettivi"].includes(path)) return "collezione";
   if (["/account", "/statistiche", "/mercante/statistiche", "/biliardo/statistiche"].includes(path)) return "profilo";
   return null;
 }
 
-/** Quante cose aspettano nella collezione: bustine gratis o vinte, premi, caselle, scambi. */
+/** Quante cose aspettano nella collezione: bustine gratis o vinte, premi, scambi. */
 export function collectionAlerts(s: CollectionState): { packs: number; goals: number; trades: number; any: boolean } {
   if (s.status !== "ready") return { packs: 0, goals: 0, trades: 0, any: false };
   const c = s.collection;
-  const packs = (c.welcome ? 1 : 0) + (c.daily ? 1 : 0) + (c.packs?.classica ?? 0) + (c.packs?.oro ?? 0) + (c.adventReady ?? 0);
+  const packs = (c.welcome ? 1 : 0) + (c.daily ? 1 : 0) + (c.packs?.classica ?? 0) + (c.packs?.oro ?? 0);
   const goals = c.goalsReady ?? 0;
   const trades = c.tradesNews ?? 0;
   return { packs, goals, trades, any: packs + goals + trades > 0 || (c.rewards?.length ?? 0) > 0 };
@@ -90,7 +90,7 @@ function TabBarInner({ active }: { active: Tab }) {
   const alerts = collectionAlerts(collection);
   const count = alerts.packs + alerts.goals + alerts.trades;
   const tabs: { id: Tab; href: string; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: "partite", href: "/", label: "Partite", icon: <Spade size={22} /> },
+    { id: "home", href: "/", label: "Home", icon: <House size={22} /> },
     { id: "compagnie", href: "/compagnie", label: "Compagnie", icon: <Users size={22} /> },
     ...(collection.status === "off"
       ? []

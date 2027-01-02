@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Bestia",
     short_name: "Bestia",
-    description: "Segnapunti per la Bestia: piatto, vincite, bestie e conti di fine serata.",
+    description: "Bestia, Mercante in Fiera, biliardo e sparatutto in piazza: i giochi della compagnia, con i vostri personaggi.",
     lang: "it",
     start_url: "/",
     display: "standalone",

@@ -20,9 +20,6 @@ import { BiliardoGroupSection } from "@/biliardo/GroupSection";
 import { EightBall } from "@/components/EightBall";
 import { MercanteGroupSection } from "@/mercante/GroupSection";
 import { nicknamesFor } from "@/lib/gameView";
-import { WrappedCard } from "@/components/wrapped/WrappedCard";
-import { canPreviewWrapped, inWrappedSeason } from "@/lib/wrapped";
-import { useWrappedOpen } from "@/lib/useWrapped";
 
 /** Una compagnia: membri, invito e (per gli amministratori) la gestione. */
 export default function GroupPage() {
@@ -31,7 +28,6 @@ export default function GroupPage() {
   const groups = getGroups();
   const { account } = useAccount();
   const registered = !!account?.username;
-  const wrappedOut = useWrappedOpen();
   const watchable = useGamesToWatch(registered);
   const [group, setGroup] = useState<GroupDetail | null | undefined>(undefined);
   const [games, setGames] = useState<GroupGame[] | null>(null);
@@ -122,7 +118,7 @@ export default function GroupPage() {
 
       <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-widest text-white/40">Nuova partita</p>
       <div className="grid grid-cols-2 gap-2">
-        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Bestia" onClick={() => router.push(`/?compagnia=${g.id}`)}>
+        <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Bestia" onClick={() => router.push(`/bestia?compagnia=${g.id}`)}>
           <Spade size={20} /> Bestia
         </Button>
         <Button className="flex items-center justify-center gap-2" aria-label="Nuova partita di Mercante in Fiera" onClick={() => router.push(`/mercante?compagnia=${g.id}`)}>
@@ -135,10 +131,6 @@ export default function GroupPage() {
           <QrCode size={20} /> Invita
         </Button>
       </div>
-
-      {(wrappedOut || canPreviewWrapped(account?.username)) && games?.some((x) => x.status === "ended" && inWrappedSeason(x.updatedAt)) && (
-        <WrappedCard groupId={g.id} preview={!wrappedOut} className="mt-4" />
-      )}
 
       {games?.some((x) => x.status === "ended") && (
         <Link
