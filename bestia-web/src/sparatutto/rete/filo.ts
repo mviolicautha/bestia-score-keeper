@@ -30,7 +30,7 @@ export interface Wire {
 }
 
 /** La versione dei messaggi: chi ha l'app vecchia non si mischia. */
-const V = 1;
+const V = 2;
 /** Messaggi al secondo che la riserva può usare in tutto: un po' meno del limite, che vale per tutta l'app. */
 const BUDGET = 75;
 const SILENT = 4000, OPENING = 12_000;

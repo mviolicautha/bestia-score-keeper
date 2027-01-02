@@ -1,5 +1,12 @@
 @import "tailwindcss";
 
+/* Lo sparatutto può stare girato dentro allo schermo: conta la forma del gioco, non quella del browser. */
+@custom-variant wide {
+  @container piazza (orientation: landscape) {
+    @slot;
+  }
+}
+
 /* Palette ripresa dall'app Flutter: blu notte, panno verde, oro per il piatto. */
 @theme {
   --color-night-950: #0d1220;

@@ -18,7 +18,7 @@ import { tableNameOf, useAccount } from "@/lib/useAccount";
 import { Gioco } from "@/sparatutto/Gioco";
 import { TEAMS } from "@/sparatutto/mondo";
 import { lineup } from "@/sparatutto/partita";
-import { ModePick, RulesForm } from "@/sparatutto/Regole";
+import { HoldPick, MapPick, ModePick, RulesForm } from "@/sparatutto/Regole";
 import { canPlayOnline } from "@/sparatutto/rete/radio";
 import type { Room, Session, View } from "@/sparatutto/rete/stanza";
 import { leaveRoom, useStanza } from "@/sparatutto/rete/useStanza";
@@ -110,6 +110,7 @@ function Lobby({ code, session, view, room }: { code: string; session: Session; 
         <Button className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={() => { void unlock(); session.begin(); }}><Crosshair size={22} /> Via, in piazza!</Button>
       )}
 
+      <HoldPick className="mt-4 hidden pointer-coarse:block" />
       {!match && <CallGroup code={code} className="mt-3" />}
 
       <section aria-label="Chi gioca" className="mt-5">
@@ -127,7 +128,8 @@ function Lobby({ code, session, view, room }: { code: string; session: Session; 
 
       {!match && (
         <>
-          <ModePick className="mt-5" mode={rules.mode} onPick={(r) => session.setRules(r)} />
+          <MapPick className="mt-5" map={rules.map} onPick={(r) => session.setRules(r)} />
+          <ModePick className="mt-3" mode={rules.mode} onPick={(r) => session.setRules(r)} />
           <RulesForm rules={rules} field={field} people={seats.length} onChange={(r) => session.setRules(r)} />
         </>
       )}

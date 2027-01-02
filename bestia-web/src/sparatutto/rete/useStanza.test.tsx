@@ -10,7 +10,7 @@ const WHO = { name: "Anna", character: null };
 const go = (path: string) => window.history.pushState(null, "", path);
 /** Una stanza appena aperta con la partita cominciata, salvata su questo telefono. */
 async function playing() {
-  const code = newRoom({ mode: "squadre", size: 4, goal: 15, minutes: 3, skill: "sveglio" });
+  const code = newRoom({ map: "chinon", mode: "squadre", size: 4, goal: 15, minutes: 3, skill: "sveglio" });
   go(`/sparatutto/s/${code}`);
   const page = renderHook((who: typeof WHO) => useStanza(code, who), { initialProps: WHO });
   await waitFor(() => expect(page.result.current.session).not.toBeNull());

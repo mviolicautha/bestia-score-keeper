@@ -28,6 +28,27 @@ export class Batch {
   }
 }
 
+export const at = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
+  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")), new THREE.Vector3(sx, sy, sz));
+export const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+export const lathe = (pts: readonly (readonly [number, number])[], n = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n);
+/** Triangoli dati punto per punto. */
+export const mesh = (pos: number[], uv: number[]) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+};
+
+/** Gira i triangoli che guardano in giù: un foglio visto da sopra prende la luce dal verso giusto. */
+export const upward = (g: THREE.BufferGeometry) => {
+  const p = g.attributes.position, t = g.attributes.uv, n = g.attributes.normal, swap = (a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, i: number, j: number) => { for (let k = 0; k < a.itemSize; k++) { const v = a.getComponent(i, k); a.setComponent(i, k, a.getComponent(j, k)); a.setComponent(j, k, v); } };
+  for (let i = 0; i < p.count; i += 3) if (n.getY(i) + n.getY(i + 1) + n.getY(i + 2) < 0) for (const a of [p, t]) swap(a, i + 1, i + 2);
+  g.computeVertexNormals();
+  return g;
+};
+
 /** Una texture disegnata al momento. */
 export function painted(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, own: Own, repeat?: readonly [number, number]) {
   const canvas = document.createElement("canvas");

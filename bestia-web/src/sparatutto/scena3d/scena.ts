@@ -3,11 +3,12 @@ import * as THREE from "three";
 import type { Assets, Look } from "@/components/tavolo3d/characters3d";
 import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
-import { cast, floor } from "../arena";
 import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
 import { createArms } from "./armi3d";
 import { painted } from "./batch";
+import { createCamucia } from "./chinon";
 import { createEffects } from "./effetti";
+import { edge, fovOf } from "./lente";
 import { createSquare } from "./piazza";
 import { Shooter } from "./tiratore";
 
@@ -24,22 +25,25 @@ const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
 
 const UP = new THREE.Vector3(0, 1, 0), slant = new THREE.Vector3();
 export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
+  const { cast, clear, floor } = world.arena;
+  /** Cambiando misura la tela si svuota: in pausa nessuno la ridisegnerebbe. */
+  let redraw = () => {};
   const own: { dispose: () => void }[] = [];
   const shape = () => {
-    // In verticale lo schermo è stretto: la camera sta più indietro e quasi dietro alla testa.
-    const tall = camera.aspect < 1;
-    Object.assign(world.view, tall ? { side: 0.36, up: 0.24, back: 3.1 } : { side: 0.52, up: 0.14, back: 2.5 });
-    camera.fov = tall ? 72 : 58;
+    camera.fov = fovOf(camera.aspect);
     camera.updateProjectionMatrix();
+    redraw();
   };
   const view = createView(el, () => shape()), { scene, camera, renderer } = view;
   view.light("bassa");
+  const square = world.setup.map === "chinon" ? createCamucia(own) : createSquare(own), { fog, far, env } = square.air;
   camera.near = 0.08;
-  camera.far = 160;
+  camera.far = far;
   scene.background = null;
-  scene.fog = new THREE.Fog("#f3b98c", 30, 120);
-  scene.environmentIntensity = 0.42;
-  const square = createSquare(own), arms = createArms(own), effects = createEffects(own);
+  scene.fog = new THREE.Fog(fog[0], fog[1], fog[2]);
+  scene.environmentIntensity = env;
+  if ("mirror" in square) scene.environment = square.mirror(renderer);
+  const arms = createArms(own), effects = createEffects(own, floor);
   scene.add(square.group, effects.group);
 
   // Un cerchio ai piedi dice subito da che parte sta.
@@ -48,7 +52,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const friend = (f: Fighter) => f === world.me || !world.foes(world.me, f);
   const inkOf = (f: Fighter) => (world.setup.mode === "squadre" ? TEAMS[f.team].color : f === world.me ? ME : FOE);
   const people = world.fighters.map((f) => {
-    const s = new Shooter(arms), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
+    const s = new Shooter(arms, floor), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
     own.push(m);
     ring.position.y = 0.02;
     scene.add(s.group, ring);
@@ -93,14 +97,23 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     fill.style.background = friend(f) ? FRIEND : FOE;
     bar.append(fill);
     t.append(name, bar);
-    names.append(t);
-    return { t, name, fill, shown: 0 };
+    // Chi è fuori dallo schermo ma nell'altro verso si vedrebbe: una freccia sul bordo.
+    const arrow = document.createElement("span");
+    arrow.className = "absolute -left-3 -top-3 h-6 w-6 opacity-0 drop-shadow-[0_0_2px_rgba(0,0,0,.9)] transition-opacity duration-150 [clip-path:polygon(50%_0,100%_100%,50%_72%,0_100%)]";
+    arrow.style.background = FOE;
+    arrow.dataset.freccia = f.name;
+    names.append(t, arrow);
+    return { t, arrow, name, fill, shown: 0 };
   });
   const v = new THREE.Vector3(), w = new THREE.Vector3();
   const label = (dt: number) => {
     const wide = el.clientWidth, high = el.clientHeight;
     people.forEach(({ f, s }, i) => {
       const tag = tags[i];
+      const side = world.phase !== "fine" && world.me.out <= 0 && f.out <= 0 && world.foes(world.me, f) ? edge(v3(world.chest(f), v).applyMatrix4(camera.matrixWorldInverse), camera.aspect) : null;
+      const near = side && clear(camera.position.toArray(), world.chest(f));
+      tag.arrow.style.opacity = near ? "0.9" : "0";
+      if (near) tag.arrow.style.transform = `translate(${wide / 2 + side[0] * (wide / 2 - 20)}px, ${high / 2 - side[1] * (high / 2 - 20)}px) rotate(${Math.abs(side[0]) < 1 ? (side[1] > 0 ? 0 : 180) : side[0] > 0 ? 90 : -90}deg)`;
       tag.shown = world.target === f ? 0.7 : Math.max(0, tag.shown - dt);
       const on = f !== world.me && f.out <= 0 && world.phase !== "fine" && (friend(f) || tag.shown > 0);
       if (on) s.face(v).setY(v.y + 0.34).project(camera);
@@ -122,7 +135,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     if (world.phase === "fine") {
       // Si gira davanti a chi ha vinto.
       star ??= world.leaders().includes(me) ? me : world.leaders().reduce((a, b) => (b.kills > a.kills ? b : a));
-      const far = camera.aspect < 1 ? 4.2 : 3.4, { x, z, yaw } = star;
+      const far = camera.aspect < 1 ? 3.6 : 3.4, { x, z, yaw } = star;
       // Di fronte, o dal primo lato senza un muro in mezzo.
       if (!ended) front = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, Math.PI].map((d) => yaw + d).find((d) => [-0.5, 0, 0.5].every((k) => cast([x, floor(x, z) + 1.4, z], [Math.sin(d + k), 0, Math.cos(d + k)], far + 0.3) > far + 0.2)) ?? yaw;
       ended += dt;
@@ -133,7 +146,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       camera.position.lerp(w, k);
       // In orizzontale a destra c'è il tabellone: chi ha vinto sta a sinistra.
       const off = camera.aspect < 1 ? 0 : 0.95;
-      lookTo.lerp(v.set(star.x + Math.cos(a) * off, feet + (camera.aspect < 1 ? 0.55 : 0.95), star.z - Math.sin(a) * off), k);
+      lookTo.lerp(v.set(star.x + Math.cos(a) * off, feet + (camera.aspect < 1 ? -0.5 : 0.95), star.z - Math.sin(a) * off), k);
       camera.lookAt(lookTo);
       return;
     }
@@ -235,7 +248,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (s) m.position.set(s.x, s.y, s.z);
     });
     effects.update(dt);
-    square.update(v.set(world.me.x, 0, world.me.z));
+    square.update(v.set(world.me.x, 0, world.me.z), camera);
   };
 
   view.resize();
@@ -252,6 +265,12 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     await renderer.compileAsync(scene, camera);
     renderer.render(scene, camera);
     pacer.ignore(performance.now(), 2500);
+    redraw = () => {
+      shoot(0);
+      camera.updateMatrixWorld();
+      label(0);
+      renderer.render(scene, camera);
+    };
   })();
 
   return {
@@ -269,7 +288,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       alive = false;
       renderer.domElement.removeEventListener("webglcontextlost", contextLost);
       for (const p of people) p.s.dispose();
-      for (const t of tags) t.t.remove();
+      for (const t of tags) { t.t.remove(); t.arrow.remove(); }
       for (const x of own) x.dispose();
       assets.release();
       view.dispose();

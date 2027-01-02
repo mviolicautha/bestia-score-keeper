@@ -1,17 +1,33 @@
 "use client";
 
 /** Come si gioca: gli stessi pulsanti da soli e nella stanza con gli altri. */
-import { Users, UserRound } from "lucide-react";
+import { MapPin, Smartphone, Users, UserRound } from "lucide-react";
 import { SKILLS, type Skill } from "./computer";
+import { MAP_IDS, MAPS, type MapId } from "./mappe";
 import type { Mode } from "./mondo";
 import { GOALS, MINUTES, SIZES } from "./partita";
 import type { Rules } from "./rete/stanza";
+import { HOLDS, useHold } from "./verso";
 
 const MODES: { id: Mode; label: string; about: string; icon: React.ReactNode }[] = [
   { id: "squadre", label: "A squadre", about: "Spade contro Coppe", icon: <Users size={22} /> },
   { id: "tutti", label: "Tutti contro tutti", about: "Ognuno per sé", icon: <UserRound size={22} /> },
 ];
 const pick = (on: boolean) => `rounded-xl py-2.5 text-sm font-bold transition ${on ? "bg-gold-400 text-night-950" : "bg-night-800 ring-1 ring-white/10 hover:bg-night-700"}`;
+
+export function MapPick({ map, onPick, className = "" }: { map: MapId; onPick: (r: Pick<Rules, "map">) => void; className?: string }) {
+  return (
+    <div role="radiogroup" aria-label="In che piazza" className={`grid grid-cols-2 gap-3 ${className}`}>
+      {MAP_IDS.map((id) => (
+        <button key={id} type="button" role="radio" aria-checked={map === id} onClick={() => onPick({ map: id })} className={`flex flex-col rounded-2xl bg-night-800 p-4 text-left transition ${map === id ? "ring-2 ring-gold-400" : "ring-1 ring-white/10 hover:bg-night-700"}`}>
+          <span className={`flex items-center gap-1 text-xs font-semibold ${map === id ? "text-gold-400" : "text-white/50"}`}><MapPin size={14} /> {MAPS[id].town}</span>
+          <span className="mt-1.5 block font-bold leading-tight">{MAPS[id].name}</span>
+          <span className="mt-0.5 block text-xs text-white/55">{MAPS[id].about}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function ModePick({ mode, onPick, className = "" }: { mode: Mode; onPick: (r: Pick<Rules, "mode" | "goal">) => void; className?: string }) {
   return (
@@ -24,6 +40,19 @@ export function ModePick({ mode, onPick, className = "" }: { mode: Mode; onPick:
         </button>
       ))}
     </div>
+  );
+}
+
+/** Come si tiene il telefono. Vale su questo dispositivo, e si cambia anche dalla pausa. */
+export function HoldPick({ className = "" }: { className?: string }) {
+  const [hold, setHold] = useHold();
+  return (
+    <fieldset className={className}>
+      <legend className="mb-1.5 text-sm text-white/60">Come tieni il telefono</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {HOLDS.map((id) => <button key={id} type="button" aria-pressed={hold === id} onClick={() => setHold(id)} className={`flex items-center justify-center gap-2 capitalize ${pick(hold === id)}`}><Smartphone size={18} aria-hidden className={id === "orizzontale" ? "-rotate-90" : ""} /> {id}</button>)}
+      </div>
+    </fieldset>
   );
 }
 

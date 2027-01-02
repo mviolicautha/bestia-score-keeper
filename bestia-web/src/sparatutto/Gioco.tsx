@@ -17,6 +17,8 @@ import type { Scene } from "./scena3d/scena";
 import type { Session } from "./rete/stanza";
 import { sounds, type Place } from "./suoni";
 import { TouchControls } from "./Tocchi";
+import { HoldPick } from "./Regole";
+import { insets, turned, useHold, useTurn } from "./verso";
 
 const coarse = "(pointer: coarse)";
 const watchTouch = (fn: () => void) => {
@@ -57,6 +59,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
   const [audio, setAudio] = usePref("sparatutto-suoni", "on", ["on", "off"] as const);
   const [speed, setSpeed] = usePref<Speed>("sparatutto-mira", "media", Object.keys(SPEEDS) as Speed[]);
   const touch = useSyncExternalStore(watchTouch, () => window.matchMedia(coarse).matches, () => false);
+  const [hold] = useHold(), turn = useTurn(hold, touch);
   const area = useRef<HTMLDivElement>(null), hurts = useRef<HTMLDivElement>(null), red = useRef<HTMLDivElement>(null);
   const next = useRef(0);
   const over = hud.phase === "fine";
@@ -204,7 +207,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
       if (controls.key(e.code, on && !e.repeat) || (on && e.code === "Tab")) e.preventDefault();
     };
     const [down, up] = [key(true), key(false)];
-    const move = (e: PointerEvent) => { if (e.pointerType === "mouse") controls.look(e.movementX, e.movementY, false); };
+    const move = (e: PointerEvent) => { if (e.pointerType === "mouse") controls.look(...turned(turn, e.movementX, e.movementY), false); };
     const press = (e: PointerEvent) => { if (e.pointerType === "mouse" && e.button === 0 && area.current?.contains(e.target as Node)) controls.trigger(true); };
     const release = (e: PointerEvent) => { if (e.pointerType === "mouse") controls.trigger(false); };
     const wheel = (e: WheelEvent) => controls.cycle(e.deltaY > 0 ? 1 : -1);
@@ -218,11 +221,13 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
     ];
     for (const [on, type, fn] of list) on.addEventListener(type, fn, type === "wheel" ? { passive: true } : undefined);
     return () => { for (const [on, type, fn] of list) on.removeEventListener(type, fn); };
-  }, [going, over, controls]);
+  }, [going, over, controls, turn]);
 
   const mode = setup.mode, playing = going && !over, result = over ? resultOf(world) : null;
   return (
-    <main className="fixed inset-0 z-40 select-none overflow-hidden bg-night-950 text-white [-webkit-touch-callout:none]" onContextMenu={(e) => e.preventDefault()}>
+    // Girato, sta sopra alla fascia dell'orologio: lì c'è un fianco della piazza.
+    <main className={`fixed inset-0 select-none overflow-hidden bg-night-950 text-white [container-type:size] [-webkit-touch-callout:none] ${turn ? "z-[46]" : "z-40"}`} onContextMenu={(e) => e.preventDefault()}>
+      <div data-giro={turn} className={`absolute [container:piazza/size] ${turn ? "left-1/2 top-1/2 h-[100cqw] w-[100cqh]" : "inset-0"}`} style={{ ...insets(turn), transform: turn ? `translate(-50%, -50%) rotate(${turn}deg)` : undefined }}>
       <div ref={area} className={`absolute inset-0 ${playing && !touch ? "cursor-none" : ""}`}>
         {!failed && <Square3D world={world} onScene={lights} onFail={() => setFailed(true)} onSlow={() => setSlow((x) => (x === "mai" ? "ora" : x))} />}
       </div>
@@ -230,17 +235,23 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
 
       {lit && started && !over && (
         <>
-          {playing && touch && <TouchControls controls={controls} rest={hud.tired} />}
+          {playing && touch && <TouchControls controls={controls} rest={hud.tired} turn={turn} />}
           {hud.out <= 0 && <Sight hud={hud} mark={mark} />}
           <div ref={hurts} aria-hidden className="pointer-events-none absolute left-1/2 top-1/2" />
-          <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-1.5 p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <header className="pointer-events-none absolute inset-x-0 top-0 flex flex-col items-center gap-1.5 p-2 pt-[max(0.5rem,var(--st))]">
             <Score hud={hud} mode={mode} goal={setup.goal} />
-            {touch && <div className="flex flex-wrap items-center justify-center gap-1.5"><Life hp={hud.hp} /><Ammo hud={hud} onPick={(id) => controls.swap(id)} /></div>}
+            {/* Largo c'è posto: la vita di fianco alla pausa, le armi in basso tra i due pollici. */}
+            {touch && (
+              <div className="flex flex-wrap items-center justify-center gap-1.5 wide:contents">
+                <div className="wide:absolute wide:left-[calc(max(0.5rem,var(--sl))+3.25rem)] wide:top-[calc(max(0.5rem,var(--st))+0.2rem)]"><Life hp={hud.hp} slim /></div>
+                <div className="wide:fixed wide:bottom-[max(0.5rem,var(--sb))] wide:left-[calc(max(1.5rem,var(--sl))+7.5rem)] wide:right-[calc(max(1.25rem,var(--sr))+11.5rem)] wide:flex wide:justify-center"><Ammo hud={hud} onPick={(id) => controls.swap(id)} /></div>
+              </div>
+            )}
           </header>
-          <button type="button" aria-label={net ? "Menu" : "Pausa"} onClick={() => { controls.release(); if (document.pointerLockElement) document.exitPointerLock(); setGoing(false); }} className="absolute left-2 top-[max(0.5rem,env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-2xl bg-night-950/70 ring-1 ring-white/10 outline-none focus-visible:ring-4 focus-visible:ring-gold-400">
+          <button type="button" aria-label={net ? "Menu" : "Pausa"} onClick={() => { controls.release(); if (document.pointerLockElement) document.exitPointerLock(); setGoing(false); }} className="absolute left-[max(0.5rem,var(--sl))] top-[max(0.5rem,var(--st))] grid h-11 w-11 place-items-center rounded-2xl bg-night-950/70 ring-1 ring-white/10 outline-none focus-visible:ring-4 focus-visible:ring-gold-400">
             <Pause size={20} />
           </button>
-          <div className={`pointer-events-none absolute right-2 ${touch ? "top-[max(6.75rem,calc(env(safe-area-inset-top)+6.25rem))] landscape:top-[max(3.5rem,calc(env(safe-area-inset-top)+3rem))]" : "top-3"}`}><Feed notes={notes} /></div>
+          <div className={`pointer-events-none absolute right-[max(0.5rem,var(--sr))] ${touch ? "top-[max(6.75rem,calc(var(--st)+6.25rem))] wide:top-[max(0.5rem,var(--st))]" : "top-3"}`}><Feed notes={notes} /></div>
           {!touch && (
             <footer className="pointer-events-none absolute inset-x-4 bottom-4 flex items-end justify-between">
               <Life hp={hud.hp} />
@@ -248,9 +259,9 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
             </footer>
           )}
           {hud.phase === "via" && playing && (
-            <div className="pointer-events-none absolute inset-x-0 top-[24%] text-center">
-              <p className="text-sm font-bold text-white/80 drop-shadow-lg">{mode === "squadre" ? <>Sei con le <b style={{ color: TEAMS[world.me.team].color }}>{TEAMS[world.me.team].name}</b></> : "Tutti contro tutti"} · si vince a {setup.goal}</p>
-              <p key={hud.clock} className="animate-pop-in text-7xl font-black text-gold-400 drop-shadow-lg motion-reduce:animate-none">{hud.clock}</p>
+            <div className="pointer-events-none absolute inset-x-0 top-[24%] text-center wide:top-[16%]">
+              <p className="mx-auto w-fit rounded-full bg-night-950/60 px-3 py-0.5 text-sm font-bold text-white/85">{mode === "squadre" ? <>Sei con le <b style={{ color: TEAMS[world.me.team].color }}>{TEAMS[world.me.team].name}</b></> : "Tutti contro tutti"} · si vince a {setup.goal}</p>
+              <p key={hud.clock} className="animate-pop-in text-7xl font-black text-gold-400 wide:text-5xl drop-shadow-lg motion-reduce:animate-none">{hud.clock}</p>
             </div>
           )}
           {say && !over && <p role="status" className="pointer-events-none absolute inset-x-4 top-[20%] mx-auto w-fit rounded-full bg-night-950/75 px-4 py-1.5 text-center text-sm font-bold">{say}</p>}
@@ -271,38 +282,49 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
       )}
 
       {lit && !going && !over && (
-        <section aria-label={started ? (net ? "Menu" : "Pausa") : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 p-4">
-          <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10">
+        <section aria-label={started ? (net ? "Menu" : "Pausa") : "Si comincia"} className="absolute inset-0 grid place-items-center overflow-y-auto bg-black/55 py-[max(1rem,var(--st),var(--sb))] pl-[max(1rem,var(--sl))] pr-[max(1rem,var(--sr))]">
+          <div className="w-full max-w-md rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-white/10 wide:grid wide:max-w-3xl wide:p-4 wide:grid-cols-2 wide:items-start wide:gap-x-6">
+           <div>
             <h1 className="text-center text-2xl font-black">{started ? (net ? "Sei fermo" : "Pausa") : mode === "squadre" ? "Spade contro Coppe" : "Tutti contro tutti"}</h1>
-            <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "In piazza!"}</Button>
+            <Button autoFocus className="mt-4 flex w-full items-center justify-center gap-2 py-4 text-lg wide:mt-3 wide:py-3" onClick={resume}><Play size={20} /> {started ? "Riprendi" : "In piazza!"}</Button>
             {net && <p className="mt-3 text-center text-sm text-white/60">{started ? "Gli altri vanno avanti: se ti trovano ti fanno fuori." : "Gli altri sono già in piazza."}</p>}
-            {started && count > 0 ? <div className="mt-4"><Board hud={hud} mode={mode} /></div> : null}
-            <Help touch={touch} />
             <fieldset className="mt-4">
               <legend className="text-sm text-white/60">Velocità della mira</legend>
               <div className="mt-1 grid grid-cols-3 gap-2">
                 {(Object.keys(SPEEDS) as Speed[]).map((id) => <button key={id} type="button" aria-pressed={speed === id} onClick={() => setSpeed(id)} className={`rounded-xl py-2.5 text-sm font-bold capitalize ${speed === id ? "bg-gold-400 text-night-950" : "bg-night-700"}`}>{id}</button>)}
               </div>
             </fieldset>
+            {touch && <HoldPick className="mt-4" />}
             <div className="mt-3 grid grid-cols-2 gap-2">
               <button type="button" aria-pressed={audio === "on"} onClick={() => setAudio(audio === "on" ? "off" : "on")} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-night-700 px-3 text-sm font-bold">{audio === "on" ? <Volume2 size={18} /> : <VolumeX size={18} />} {audio === "on" ? "Suoni accesi" : "Suoni spenti"}</button>
               <Link href={exit} onClick={onExit} className="grid min-h-12 place-items-center rounded-2xl bg-night-700 px-3 text-sm font-bold">{!started ? "Indietro" : link && link.here.length > 1 ? "Abbandona" : "Termina"}</Link>
             </div>
+           </div>
+           <div>
+            {started && count > 0 ? <div className="mt-4 wide:mt-0"><Board hud={hud} mode={mode} /></div> : null}
+            <Help touch={touch} />
+           </div>
           </div>
         </section>
       )}
 
       {over && (
-        <section aria-label="Fine della partita" className="absolute inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto max-h-[62dvh] max-w-md animate-pop-in overflow-y-auto rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-gold-400/40 motion-reduce:animate-none landscape:right-3 landscape:left-auto landscape:max-h-[94dvh] landscape:w-[min(46vw,26rem)]">
+        <section aria-label="Fine della partita" className="absolute inset-x-3 bottom-[max(0.75rem,var(--sb))] mx-auto flex max-h-[62cqh] max-w-md animate-pop-in flex-col rounded-3xl bg-night-900/95 p-5 shadow-2xl ring-1 ring-gold-400/40 motion-reduce:animate-none wide:left-auto wide:right-[max(0.75rem,var(--sr))] wide:max-h-[94cqh] wide:w-[min(46cqw,26rem)] wide:p-4">
           <h1 className={`text-center text-3xl font-black ${result === "vinta" ? "text-gold-400" : ""}`}>{result === "vinta" ? "Hai vinto!" : result === "pari" ? "Pari!" : mode === "squadre" ? `Vincono le ${TEAMS[world.me.team === 0 ? 1 : 0].name}` : `Vince ${hud.rows[0].name}`}</h1>
-          <div className="mt-3"><Board hud={hud} mode={mode} /></div>
-          <Button className="mt-4 w-full" onClick={onAgain}>Rivincita</Button>
+          {/* Scorre solo il tabellone: i tasti restano sempre in vista. */}
+          <div className="mt-3 min-h-0 overflow-y-auto wide:mt-2"><Board hud={hud} mode={mode} /></div>
+          <Button className="mt-4 w-full shrink-0 wide:mt-3 wide:py-2.5" onClick={onAgain}>Rivincita</Button>
           {net ? (
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-2 grid shrink-0 grid-cols-2 gap-2">
               <Button variant="secondary" onClick={() => net.end()}>Alla stanza</Button>
               <Link href={exit} onClick={onExit} className="grid place-items-center rounded-2xl bg-night-600 px-4 text-center font-bold">Esci</Link>
             </div>
-          ) : <Link href={exit} className="mt-2 block rounded-2xl bg-night-600 px-4 py-3.5 text-center font-bold">Cambia giocatori</Link>}
+          ) : (
+            <div className="mt-2 grid shrink-0 grid-cols-[3fr_2fr] gap-2">
+              <Link href={exit} className="grid min-h-12 place-items-center rounded-2xl bg-night-600 px-2 text-center font-bold wide:min-h-11 wide:text-sm">Cambia giocatori</Link>
+              <Link href="/" className="grid min-h-12 place-items-center rounded-2xl bg-night-600 px-2 text-center font-bold wide:min-h-11 wide:text-sm">Esci</Link>
+            </div>
+          )}
         </section>
       )}
 
@@ -315,6 +337,7 @@ export function Gioco({ exit, onExit, onAgain, ...from }: { exit: string; /** Si
           </div>
         </section>
       )}
+      </div>
     </main>
   );
 }
