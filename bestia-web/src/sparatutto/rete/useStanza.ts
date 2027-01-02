@@ -63,9 +63,12 @@ export function useStanza(code: string, who: { name: string; character: Characte
       document.removeEventListener("visibilitychange", look);
       window.removeEventListener("pagehide", bye);
       window.removeEventListener("pageshow", look);
+      const alone = s.alone;
       s.leave();
       s.close();
       setNow(null);
+      // Da solo, o salutando, la partita è chiusa: nessuno la porta avanti. Se si chiude l'app (o si ricarica) di qui non si passa, e si riprende.
+      if ((alone || left === code) && !window.location.pathname.endsWith(`/${code}`)) forget(code);
     };
   }, [code, key]);
   // Lo schermo resta acceso: se si spegne, per gli altri si è usciti.
@@ -79,8 +82,16 @@ export function useStanza(code: string, who: { name: string; character: Characte
   return { session: now, view: useSyncExternalStore(now?.subscribe ?? never, now?.view ?? nothing, nothing) };
 }
 
-/** L'ultima stanza di questo telefono, se la sua partita si può ancora riprendere. */
+/** Si esce apposta: la partita non resta «in corso», anche se gli altri vanno avanti. Con il codice si rientra sempre. */
+let left = "";
+export const leaveRoom = (code: string) => { left = code; };
+function forget(code: string) {
+  left = "";
+  if (read(local, KEPT)?.code === code) try { window.localStorage.removeItem(KEPT); } catch { /* scade da sola */ }
+}
+
+/** L'ultima stanza di questo telefono, se la sua partita è ancora in corso e si può riprendere. */
 export function lastRoom(): { code: string; at: number } | null {
   const k = read(local, KEPT), at = Number(k?.at);
-  return typeof k?.code === "string" && Date.now() - at < GAME_MS ? { code: k.code, at } : null;
+  return typeof k?.code === "string" && k.live === true && Date.now() - at < GAME_MS ? { code: k.code, at } : null;
 }

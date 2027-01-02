@@ -19,7 +19,7 @@ export interface Player { name: string; team: Team; character: CharacterConfig |
 export interface Match { n: number; rules: Rules; players: Player[] }
 export interface Room { rules: Rules; seats: Seat[]; match: Match | null }
 /** Quello che resta su questo telefono, per riprendere se si chiude tutto. */
-export interface Saved { term: number; room: Room; dump: Dump | null }
+export interface Saved { term: number; room: Room; dump: Dump | null; /** La partita non è finita. */ live?: boolean }
 
 export interface View {
   /** cerco: si sente se c'è già qualcuno; dentro: si è nella stanza. */
@@ -231,7 +231,11 @@ export class Session {
       else if (this.world && this.lit && !this.ready && now - at.ask > 700) { at.ask = now; this.wire.tell({ k: "dammi", m: this.playing }, this.boss!); }
     }
     if (now - at.here > HERE_MS && (!this.hidden || this.boss === this.id)) this.announce();
-    if (this.status === "dentro" && this.room && now - at.save > SAVE_MS) { at.save = now; this.o.save?.({ term: this.term, room: this.room, dump: this.world && this.ready && this.world.phase !== "fine" ? dumpOf(this.world) : null }); }
+    if (this.status === "dentro" && this.room && now - at.save > SAVE_MS) {
+      at.save = now;
+      const live = !!this.world && this.world.phase !== "fine";
+      this.o.save?.({ term: this.term, room: this.room, live, dump: live && this.ready ? dumpOf(this.world!) : null });
+    }
     this.wire.beat(now);
     this.refresh();
   }
@@ -296,6 +300,8 @@ export class Session {
     this.wire.tell({ k: "passo", to: heir, ...this.stamp() });
     this.follow(heir, this.term + 1, this.crowd);
   }
+  /** Nella stanza, di persone, ci sono solo io. */
+  get alone() { return (this.room?.seats ?? []).every((s) => s.id === this.id || !this.alive(s.id)); }
   /** Se ne va e non torna. */
   leave() {
     this.hide(true);
