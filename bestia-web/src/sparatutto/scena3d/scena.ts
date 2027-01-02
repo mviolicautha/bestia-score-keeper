@@ -5,7 +5,7 @@ import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
 import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
 import { STUFF } from "../roba";
-import { createArms } from "./armi3d";
+import { createArms, type Arms } from "./armi3d";
 import { painted } from "./batch";
 import type { Lively } from "@/paese/scena";
 import type { createTown, Garage } from "./camucia";
@@ -20,7 +20,7 @@ export interface Scene {
   frame: (now: number, dt: number, events: readonly WorldEvent[]) => void;
   dispose: () => void;
 }
-interface Options { /** Il paese intero, per il giro libero: pesa, e si scarica solo allora. */ town?: typeof createTown; /** Chi ci vive: si accende con il paese. */ life?: (own: { dispose: () => void }[], names: HTMLElement, garage: Garage) => Lively; world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
+interface Options { /** Il paese intero, per il giro libero: pesa, e si scarica solo allora. */ town?: typeof createTown; /** Chi ci vive: si accende con il paese. */ life?: (own: { dispose: () => void }[], names: HTMLElement, garage: Garage, arms: Arms) => Lively; world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
 
 const { damp, lerp } = THREE.MathUtils;
 const v3 = (p: readonly [number, number, number], to = new THREE.Vector3()) => to.set(p[0], p[1], p[2]);
@@ -47,7 +47,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   scene.environmentIntensity = env;
   if ("mirror" in square) scene.environment = square.mirror(renderer);
   const arms = createArms(own), effects = createEffects(own, floor);
-  const lively = whole && life?.(own, names, whole.garage);
+  const lively = whole && life?.(own, names, whole.garage, arms);
   scene.add(square.group, effects.group);
   if (lively) scene.add(lively.group);
 
@@ -258,7 +258,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       m.visible = !!s;
       if (s) m.position.set(s.x, s.y, s.z);
     });
-    lively?.update(dt, camera);
+    lively?.update(dt, camera, effects);
     effects.update(dt);
     square.update(v.set(world.me.x, 0, world.me.z), camera);
   };

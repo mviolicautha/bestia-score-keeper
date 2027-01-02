@@ -56,6 +56,7 @@ export function Giro({ tour }: { tour: Tour }) {
   const [lit, setLit] = useState(false), [failed, setFailed] = useState(false), [slow, setSlow] = useState<"mai" | "ora" | "già detto">("mai");
   const [going, setGoing] = useState(false), [started, setStarted] = useState(false);
   const [see, setSee] = useState<Shown>(() => shownOf(tour));
+  const [mark, setMark] = useState<{ id: number; kind: "corpo" | "testa" | "fuori" } | null>(null), hurts = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState(false), [talk, setTalk] = useState(false);
   const [caption, setCaption] = useState<{ id: number; text: string } | null>(null);
   const [audio, setAudio] = usePref("sparatutto-suoni", "on", ["on", "off"] as const), [speed, setSpeed] = usePref<Speed>("sparatutto-mira", "media", Object.keys(SPEEDS) as Speed[]);
@@ -78,6 +79,20 @@ export function Giro({ tour }: { tour: Tour }) {
     // Il lavoro preso resta scritto in alto: non serve dirlo due volte.
     if (n.text && n.what !== "lavoro") tell(n.text);
     if (n.what === "botto" && paese.mine) haptic(20 + 60 * (n.hard ?? 0));
+  };
+  /** Com'è andata con la gente: il segno sul mirino se la si prende, e un arco rosso dalla parte di chi ha preso noi. */
+  const fight = () => {
+    const { bangs, blows } = paese.defence, { me } = world, last = blows.at(-1), from = bangs.find((b) => b.hit)?.from;
+    if (last) {
+      if (audio === "on") { if (last.down) shots.kill(); else shots.hit(last.head); }
+      setMark({ id: next.current++, kind: last.down ? "fuori" : last.head ? "testa" : "corpo" });
+    }
+    if (!from || !hurts.current) return;
+    const arc = document.createElement("span");
+    arc.className = "absolute -left-24 -top-24 h-48 w-48 rounded-full border-[7px] border-transparent border-t-red-500";
+    arc.style.transform = `rotate(${me.yaw - Math.atan2(from[0] - me.x, from[2] - me.z)}rad)`;
+    hurts.current.append(arc);
+    arc.animate([{ opacity: 0.95 }, { opacity: 0 }], { duration: 900, easing: "ease-in" }).onfinish = () => arc.remove();
   };
   const react = (e: WorldEvent) => {
     const on = audio === "on", mine = "who" in e && e.who === world.mine, f = "who" in e ? world.fighters[e.who] : null;
@@ -112,6 +127,7 @@ export function Giro({ tour }: { tour: Tour }) {
     meeting?.send(events, news.some((n) => n.mine));
     events.forEach(react);
     news.forEach(hear);
+    if (started) fight();
     const { train, mine } = paese, on = audio === "on" && started;
     hums.car.set(mine ? revs(paese.speed) : 0, on && mine ? 0.05 : 0);
     hums.train.set(train ? Math.min(1, train.speed / 25) : 0, on && train && train.speed > 0.5 ? 0.16 * Math.max(...train.wagons.map((w) => place(w.x, w.z, 32).near)) : 0);
@@ -160,7 +176,8 @@ export function Giro({ tour }: { tour: Tour }) {
           {lit && started && (
             <>
               {going && touch && <TouchControls controls={controls} rest={see.tired} turn={turn} car={see.car} />}
-              {see.out <= 0 && !see.car && <Sight hud={see} mark={null} />}
+              {see.out <= 0 && !see.car && <Sight hud={see} mark={mark} />}
+              <div ref={hurts} aria-hidden className="pointer-events-none absolute left-1/2 top-1/2" />
 
               <div className="pointer-events-none absolute left-[max(0.5rem,var(--sl))] top-[max(0.5rem,var(--st))] flex max-w-[calc(100cqw-8rem)] flex-col items-start gap-1.5">
                 <div className="flex items-start gap-1.5">
@@ -265,7 +282,7 @@ export function Giro({ tour }: { tour: Tour }) {
 
 function Help({ touch }: { touch: boolean }) {
   const rows = touch
-    ? [["Pollice sinistro", "si cammina e si guida"], ["Pollice destro", "si guarda attorno"], ["Tasto giallo", "sali in macchina, prendi un lavoro, parla"], ["Mappa", "toccala per vedere tutto il paese"], ["In macchina", "clacson e freno a mano a destra"]]
+    ? [["Pollice sinistro", "si cammina e si guida"], ["Pollice destro", "si guarda attorno; il tasto rosso spara"], ["Tasto giallo", "sali in macchina, prendi un lavoro, parla"], ["Mappa", "toccala per vedere tutto il paese"], ["In macchina", "clacson e freno a mano a destra"]]
     : [["W A S D", "si cammina e si guida"], ["E", "sali in macchina, prendi un lavoro, parla"], ["Spazio", "capriola; in macchina, freno a mano"], ["Mouse", "si guarda; clic per sparare o suonare"], ["M · T", "mappa · di' qualcosa agli altri"], ["Esc", "menu"]];
   return (
     <div className="mt-4 text-sm wide:mt-0">
@@ -273,7 +290,8 @@ function Help({ touch }: { touch: boolean }) {
       <ul className="mt-3 list-disc space-y-1 pl-4 text-white/65">
         <li>Davanti ai locali con la luce gialla si prendono le consegne: più fai presto, più ti danno.</li>
         <li>In paese è sparso un mazzo intero, quaranta carte: trovale tutte.</li>
-        <li>Tra di voi non ci si può fare male. Ma se metti sotto qualcuno arriva la multa.</li>
+        <li>Puoi sparare alla gente: i più scappano, ma qualcuno è armato e risponde. Sulla mappa è un punto rosso.</li>
+        <li>Se stendi o metti sotto chi non c’entra arriva la multa; se vinci un duello ci guadagni. Tra di voi non ci si può fare male.</li>
       </ul>
       <p className="mt-3 text-[10px] leading-snug text-white/35">Pianta di Camucia: © <a href="https://www.openstreetmap.org/copyright" className="underline">OpenStreetMap contributors</a> (ODbL), Overture Maps. Quote: TINITALY 1.1, INGV (CC BY 4.0), Mapterhorn. Alberi e prati ricavati dalle foto aeree Esri World Imagery.</p>
     </div>

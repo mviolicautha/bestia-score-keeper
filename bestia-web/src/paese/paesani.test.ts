@@ -18,8 +18,8 @@ it("in panchina non ci sono nonne", () => {
 });
 it("ogni umore ha una posa con numeri veri", () => {
   const numbers = (v: unknown): number[] => (typeof v === "number" ? [v] : Object.values(v as object).flatMap(numbers));
-  for (const mood of ["va", "sta", "siede", "scappa", "tuffo", "steso"] as Mood[]) for (const saying of [0, 1]) for (let look = 0; look < 3; look++) {
-    const s = stanceOf({ type: "nonno", mood, saying, look } as Walker, 1.3, 4.2, 0.6, mood === "scappa" ? 1 : 0);
+  for (const mood of ["va", "sta", "siede", "scappa", "tuffo", "steso", "mira"] as Mood[]) for (const saying of [0, 1]) for (let look = 0; look < 3; look++) {
+    const s = stanceOf({ type: "nonno", mood, saying, look, gun: "doppietta", fired: 0.1 } as Walker, 1.3, 4.2, 0.6, mood === "scappa" ? 1 : 0);
     expect(numbers(s)).toHaveLength(46);
     expect(numbers(s).every(Number.isFinite)).toBe(true);
   }

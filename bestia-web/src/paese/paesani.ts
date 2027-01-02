@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { createBody, mix, type Body, type Stance, type V3 } from "@/components/tavolo3d/inpiedi";
+import { createBody, mix, WRIST_TO_PALM, type Body, type Stance, type V3 } from "@/components/tavolo3d/inpiedi";
+import { HOLD, type Arms } from "@/sparatutto/scena3d/armi3d";
 import type { Own } from "@/sparatutto/scena3d/batch";
 import type { Walker } from "./gente";
 import { FOLK_FILE, folkId, WARDROBE } from "./vestiti";
@@ -33,6 +34,18 @@ const DIVE: Stance = {
   footL: { at: [0.1, 0.02, -0.06], yaw: 6, heel: 40 }, footR: { at: [-0.1, 0.12, -0.16], yaw: -6, heel: 40 }, fistL: 0, fistR: 0,
 };
 
+/** Dove sta l'impugnatura mentre si mira, nello spazio dell'omino: la canna va dritta in avanti. */
+const gripOf = (w: Walker): V3 => { const long = w.gun === "doppietta", back = Math.exp(-w.fired * 12); return [long ? -0.155 : -0.07, long ? 1.325 : 1.42, (long ? 0.3 : 0.52) - 0.08 * back]; };
+/** Punta l'arma: le gambe restano quelle di `s`. */
+function aiming(w: Walker, s: Stance): Stance {
+  const [x, y, z] = gripOf(w), long = w.gun === "doppietta", [fx, fy, fz] = HOLD[w.gun ?? "pistola"].fore, back = Math.exp(-w.fired * 12);
+  return {
+    ...s, lean: 7 - 6 * back, twist: long ? -18 : -8, nod: 2, tilt: long ? -4 : 0, look: 0, fistL: 0.8, fistR: 1,
+    left: long ? { at: [x + fx + 0.045, y + fy - 0.055, z + fz - 0.05], to: [-0.45, 0.35, 0.8], palm: [-0.55, 0.85, 0], pole: [0.45, -1, 0.1] } : { at: [x + 0.075, y - 0.065, z - 0.05], to: [-0.55, 0.25, 0.8], palm: [-0.8, 0.3, -0.2], pole: [0.7, -1, 0] },
+    right: { at: [x - 0.022, y - 0.05, z - WRIST_TO_PALM * 0.95], to: [0.12, -0.12, 1], palm: [1, 0.05, 0], pole: long ? [-0.9, -0.75, -0.3] : [-0.6, -1, -0.1] },
+  };
+}
+
 /** Come sta uno in questo momento. `walk`, `run`: quanto cammina e quanto corre. */
 export function stanceOf(w: Walker, step: number, time: number, walk: number, run: number): Stance {
   const old = w.type === "nonno" || w.type === "nonna", talks = w.saying > 0, a = step, breath = sin(time * 1.6) * 0.008 * (1 - walk), t = time;
@@ -47,6 +60,7 @@ export function stanceOf(w: Walker, step: number, time: number, walk: number, ru
     hips: [0.012 * sin(a) * k, bob - 0.02 + breath, 0], lean: 2 + stoop + (3 + 9 * run) * walk, side: 1.5 * cos(a) * k, twist: 5 * sin(a) * k, pelvis: 0.35, nod: -stoop * 0.4 + 8 * run * walk, tilt: 0, look: (1 - walk) * 16 * sin(t * 0.5) * sin(t * 0.23),
     left: arm(1, sin(a + PI) * k, run, bob + breath), right: arm(-1, sin(a) * k, run, bob + breath), footL: leg(0, 0.09), footR: leg(PI, -0.09), fistL: 0.3, fistR: 0.3,
   };
+  if (w.mood === "mira") return aiming(w, s);
   if (w.mood === "sta" && !talks && w.look % 3 === 0) {
     // Mani dietro la schiena, come si guarda un cantiere.
     const behind = (side: 1 | -1): Stance["left"] => ({ at: [side * 0.07, 0.95, -0.19], to: [-side, -0.35, -0.1], palm: [0, 0, -1], pole: [side, -0.1, -0.7] });
@@ -65,6 +79,8 @@ class Puppet {
   private step = Math.random() * 6; private time = Math.random() * 20;
   private run = 0; private down = 0; private walk = 0; private owed = 0;
   private held: Stance | null = null;
+  /** L'arma in mano: si fa la prima volta che serve. */
+  private gun: THREE.Group | null = null; private kind: Walker["gun"] = null; private ready = 0;
   constructor(readonly id: string, private readonly fine: THREE.SkinnedMesh, private readonly rough: THREE.SkinnedMesh, bones: THREE.Object3D) {
     const own = bones.clone(true), find = (b: THREE.Object3D) => own.getObjectByName(b.name) as THREE.Bone;
     const skeleton = new THREE.Skeleton(fine.skeleton.bones.map(find), fine.skeleton.boneInverses);
@@ -77,12 +93,22 @@ class Puppet {
     this.body = createBody(this.root);
   }
   /** Un altro paesano, da capo. */
-  reset() { this.held = null; this.run = this.down = this.walk = 0; }
-  update(w: Walker, y: number, far: number, dt: number) {
+  reset() { this.held = null; this.run = this.down = this.walk = this.ready = 0; if (this.gun) this.gun.visible = false; }
+  private arm(w: Walker, arms: Arms, dt: number) {
+    const on = w.mood === "mira";
+    this.ready = on ? this.ready + dt : 0;
+    if (on && w.gun && this.kind !== w.gun) { this.gun?.removeFromParent(); this.kind = w.gun; this.root.add((this.gun = arms.gun(w.gun))); }
+    if (!this.gun) return;
+    // Compare quando le mani sono arrivate al suo posto.
+    this.gun.visible = on && this.ready > 0.16;
+    if (on) this.gun.position.fromArray(gripOf(w));
+  }
+  update(w: Walker, y: number, far: number, dt: number, arms: Arms) {
+    this.arm(w, arms, dt);
     const fine = far < FINE;
     this.mesh.geometry = (fine ? this.fine : this.rough).geometry;
     this.mesh.castShadow = far < SHADE;
-    const v = hypot(w.vx, w.vz) / w.size, goes = w.mood === "va" || w.mood === "scappa", flat = w.mood === "steso", dive = w.mood === "tuffo";
+    const v = hypot(w.vx, w.vz) / w.size, goes = w.mood === "va" || w.mood === "scappa" || w.mood === "mira", flat = w.mood === "steso", dive = w.mood === "tuffo";
     this.run = damp(this.run, w.mood === "scappa" ? 1 : 0, 8, dt);
     this.walk = damp(this.walk, goes ? smoothstep(v, 0.1, 1.1) : 0, 10, dt);
     this.step += v * dt * lerp(3.1, 2.5, this.run);
@@ -107,7 +133,7 @@ class Puppet {
 
 export interface Folk { readonly group: THREE.Group; update: (list: readonly Walker[], camera: THREE.Camera, floor: (x: number, z: number) => number, dt: number) => void }
 
-export function createFolk(own: Own): Folk {
+export function createFolk(own: Own, arms: Arms): Folk {
   const group = new THREE.Group(), busy = new Map<Walker, Puppet>(), spare: Puppet[] = [], all: Puppet[] = [];
   let looks: Map<string, THREE.SkinnedMesh> | null = null, bones: THREE.Object3D | null = null, closed = false;
   new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(FOLK_FILE).then(({ scene }) => {
@@ -138,7 +164,7 @@ export function createFolk(own: Own): Folk {
           busy.set(w, it);
         }
         if (!it.root.parent) group.add(it.root);
-        it.update(w, floor(w.x, w.z) + 0.02, d, dt);
+        it.update(w, floor(w.x, w.z) + 0.02, d, dt, arms);
       }
     },
   };

@@ -64,6 +64,7 @@ export function TownMap({ paese, where, touch, turn, open, onOpen }: { paese: Pa
       const [a, b] = at(...job.to), m = 9 * dots, x = Math.min(w - m, Math.max(m, a)), y = Math.min(h - m, Math.max(m, b));
       c.beginPath(); c.arc(x, y, 6 * dots, 0, 7); c.fillStyle = "#2fd97b"; c.fill(); c.lineWidth = 2 * dots; c.strokeStyle = "#fff"; c.stroke();
     }
+    for (const g of paese.people.list) if (g.mood === "mira") dot(g.x, g.z, 4.5, "#ff4438");
     for (const f of world.fighters) if (f !== me && f.out <= 0) dot(f.x, f.z, 5, "#ff8f3d");
     c.textAlign = "center"; c.lineJoin = "round";
     // Prima i posti grossi: chi non trova spazio resta senza nome.
