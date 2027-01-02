@@ -5,6 +5,7 @@ import { loadAssets } from "@/components/tavolo3d/characters3d";
 import { lookOf } from "@/components/tavolo3d/look";
 import { useCharacterLookup } from "@/lib/avatar/overrides";
 import type { Track3DProps } from ".";
+import { loadPlace } from "./paesi";
 import { createScene, type Scene } from "./scena";
 
 /** Accende la pista e la passa a chi comanda il gioco con `onScene`. */
@@ -24,16 +25,16 @@ export default function Kart3D({ world, onScene, onFail, onSlow, preparing }: Tr
     if (losses.current.length > 3) onFail();
     else setRound(round + 1);
   });
-  const open = useEffectEvent((assets: Parameters<typeof createScene>[2]) =>
-    createScene(box.current!, names.current!, assets, { world, lookOf: (name, seat) => lookOf(faces.current(name), seat), slow: () => slow(), lost: () => lost() }));
+  const open = useEffectEvent((assets: Parameters<typeof createScene>[2], place: Awaited<ReturnType<typeof loadPlace>>) =>
+    createScene(box.current!, names.current!, assets, { world, place, lookOf: (name, seat) => lookOf(faces.current(name), seat), slow: () => slow(), lost: () => lost() }));
 
   useEffect(() => {
     let alive = true, made: Scene | undefined;
     void (async () => {
       try {
-        const assets = await loadAssets();
+        const [assets, place] = await Promise.all([loadAssets(), loadPlace(world.track.id)]);
         if (!alive) return;
-        made = open(assets);
+        made = open(assets, place);
         await made.ready;
         if (!alive) return;
         setReady(true);

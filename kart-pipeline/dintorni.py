@@ -1,10 +1,10 @@
 """
 Quello che si vede oltre le case della pista: il paese intorno, i campi e i monti veri all'orizzonte.
 
-    python dintorni.py <cartella dei dati>
+    python dintorni.py camucia|parterre <cartella dei dati>
 
 Va lanciato dopo pista.py (ne riusa posizione e quote). Nella cartella servono (vedi README.md): dintorni/*.osm, larga/*.jpg,
-quote/*.webp, orizzonte/*.webp. Scrive ../bestia-web/src/kart/camucia/dintorni.ts.
+quote/*.webp, orizzonte/*.webp. Scrive ../bestia-web/src/kart/<pista>/dintorni.ts.
 """
 import glob, io, json, math, os, re, sys, contextlib
 import numpy as np
@@ -86,7 +86,7 @@ rows = lambda a: "[\n" + "".join(f"  {flat(r)},\n" for r in a) + "]"
 many = lambda a, n: "[\n" + "".join("  " + ",".join(flat(x) for x in a[i:i + n]) + ",\n" for i in range(0, len(a), n)) + "]"
 with open(f"{OUT}/dintorni.ts", "w") as f:
     f.write("""/**
- * Intorno a Camucia: il resto del paese, i campi e i monti all'orizzonte. Serve solo a chi disegna.
+ * Intorno alla pista: il resto del paese, i campi e i monti all'orizzonte. Serve solo a chi disegna.
  * Fatto da `kart-pipeline/dintorni.py`: non modificarlo a mano. Case e strade da OpenStreetMap (© OpenStreetMap contributors,
  * ODbL), quote da Mapterhorn (© Mapterhorn), campi ricavati da Esri World Imagery. Metri: x verso est, z verso sud.
  */

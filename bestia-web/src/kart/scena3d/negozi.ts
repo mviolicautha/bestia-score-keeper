@@ -3,7 +3,6 @@
  * arrivando, la tenda. Nomi e posti da OpenStreetMap e da elenchi pubblici; i disegni sono nostri, senza marchi.
  */
 import { dice, grain, painted, type Own } from "@/sparatutto/scena3d/batch";
-import { SHOPS } from "../camucia/paese";
 
 type C = CanvasRenderingContext2D;
 type UV = readonly [number, number, number, number];
@@ -23,19 +22,21 @@ const INK: Record<Genre, readonly [string, string]> = {
 const KNOWN: Record<string, readonly [string, string]> = {
   "Banca Popolare di Cortona": ["#0f5f3a", "#dff7e6"], "Intesa Sanpaolo": ["#f6f4ee", "#1f7a3f"], "Acqua & Sapone": ["#1e86c4", "#ffffff"], "Original Marines": ["#14306b", "#ffffff"], "Pizzeria San Lazzaro": ["#1d1e22", "#f4f2ec"], "Simone Del Principe": ["#17171b", "#f4f2ec"],
 };
-const colorsOf = (i: number) => KNOWN[SHOPS[i][0]] ?? INK[genreOf(SHOPS[i][1])];
+/** Nome e mestiere, come stanno nei dati del paese. */
+type Shop = readonly [string, string, number, number];
+const colorsOf = ([name, kind]: Shop) => KNOWN[name] ?? INK[genreOf(kind)];
 const EMBLEM: Record<Genre, string> = { bar: "BAR", gelato: "GELATI", tavola: "CUCINA", forno: "FORNO", moda: "MODA", banca: "BANCA", farmacia: "✚", edicola: "T", ferramenta: "UTENSILI", bellezza: "✂", casa: "CASA", agenzia: "i", telefoni: "TEL", automatico: "24h", alimentari: "TIPICO", bazar: "★" };
-const emblemOf = (i: number) => { const [name, kind] = SHOPS[i]; return kind === "newsagent" ? "EDICOLA" : kind === "stationery" ? "UFFICIO" : kind === "hairdresser" ? "✂" : genreOf(kind) === "bellezza" ? "✿" : kind === "sewing" ? "SARTORIA" : name === "Acqua & Sapone" ? "●" : EMBLEM[genreOf(kind)]; };
+const emblemOf = ([name, kind]: Shop) => kind === "newsagent" ? "EDICOLA" : kind === "stationery" ? "UFFICIO" : kind === "hairdresser" ? "✂" : genreOf(kind) === "bellezza" ? "✿" : kind === "sewing" ? "SARTORIA" : name === "Acqua & Sapone" ? "●" : EMBLEM[genreOf(kind)];
 
 const cell = (i: number, cols: number, rows: number): UV => { const x = i % cols, y = Math.floor(i / cols), e = 0.002; return [x / cols + e, 1 - (y + 1) / rows + e, (x + 1) / cols - e, 1 - y / rows - e]; };
 /** Dove stanno, nei loro disegni, la vetrina, l'insegna e la bandiera del negozio. */
-export const frontOf = (i: number) => cell(GENRES.indexOf(genreOf(SHOPS[i][1])), 4, 4);
+export const frontOf = ([, kind]: Shop) => cell(GENRES.indexOf(genreOf(kind)), 4, 4);
 export const plateOf = (i: number) => cell(i, 4, 16);
 export const bladeOf = (i: number) => cell(i, 8, 8);
 /** La tenda: solo dove di solito c'è. */
 const CLOTH: Partial<Record<Genre, string>> = { bar: "#7a2f22", gelato: "#d9668c", tavola: "#8d2f2b", forno: "#c07f26", edicola: "#1f3a7a", alimentari: "#5f7a2a", casa: "#2f5d50", ferramenta: "#b8501f" };
 const CLOTHS = Object.keys(CLOTH) as Genre[];
-export const clothOf = (i: number): UV | null => { const k = CLOTHS.indexOf(genreOf(SHOPS[i][1])); return k < 0 || i % 4 === 3 ? null : [0, 1 - (k + 0.96) / CLOTHS.length, 1, 1 - (k + 0.04) / CLOTHS.length]; };
+export const clothOf = ([, kind]: Shop, i: number): UV | null => { const k = CLOTHS.indexOf(genreOf(kind)); return k < 0 || i % 4 === 3 ? null : [0, 1 - (k + 0.96) / CLOTHS.length, 1, 1 - (k + 0.04) / CLOTHS.length]; };
 
 /** Scrive un nome su una o più righe, il più grande che ci sta. */
 function fit(c: C, text: string, x: number, y: number, w: number, h: number, lines: number, most: number) {
@@ -50,15 +51,15 @@ function fit(c: C, text: string, x: number, y: number, w: number, h: number, lin
   }
 }
 
-export function shopArt(own: Own) {
-  const plates = painted(2048, 2048, (c) => SHOPS.forEach(([name], i) => {
-    const [back, ink] = colorsOf(i), x = (i % 4) * 512, y = Math.floor(i / 4) * 128;
+export function shopArt(own: Own, shops: readonly Shop[]) {
+  const plates = painted(2048, 2048, (c) => shops.forEach((shop, i) => {
+    const [name] = shop, [back, ink] = colorsOf(shop), x = (i % 4) * 512, y = Math.floor(i / 4) * 128;
     c.fillStyle = back; c.fillRect(x, y, 512, 128); c.fillStyle = "rgba(255,255,255,.1)"; c.fillRect(x, y, 512, 44);
     c.strokeStyle = ink; c.lineWidth = 4; c.strokeRect(x + 8, y + 8, 496, 112);
     c.fillStyle = ink; c.textAlign = "center"; c.textBaseline = "middle"; fit(c, name.toLocaleUpperCase("it"), x + 256, y + 67, 466, 100, 2, 78);
   }), own);
-  const blades = painted(2048, 2048, (c) => SHOPS.forEach(([name], i) => {
-    const [back, ink] = colorsOf(i), x = (i % 8) * 256, y = Math.floor(i / 8) * 256, top = emblemOf(i);
+  const blades = painted(2048, 2048, (c) => shops.forEach((shop, i) => {
+    const [name] = shop, [back, ink] = colorsOf(shop), x = (i % 8) * 256, y = Math.floor(i / 8) * 256, top = emblemOf(shop);
     c.fillStyle = back; c.fillRect(x, y, 256, 256); c.fillStyle = ink; c.fillRect(x + 8, y + 8, 240, 84);
     c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = back; fit(c, top, x + 128, y + 54, 220, 90, 1, 72);
     c.fillStyle = ink; fit(c, name.toLocaleUpperCase("it"), x + 128, y + 174, 232, 150, 3, 62);

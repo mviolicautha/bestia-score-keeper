@@ -1,25 +1,24 @@
 /**
- * Quello che si vede in fondo alle strade: il resto di Camucia con le case dove sono, i campi della Valdichiana come si vedono
+ * Quello che si vede in fondo alle strade: il resto del paese con le case dove sono, i campi della Valdichiana come si vedono
  * dall'alto, e all'orizzonte il profilo vero dei monti, dal Cetona all'Amiata, sfumati dalla foschia.
  */
 import * as THREE from "three";
 import { at, Batch, dice, grain, painted, type Own } from "@/sparatutto/scena3d/batch";
-import { AROUND, FAR_HOUSES, FAR_ROADS, FIELDS, MOUNTAINS } from "../camucia/dintorni";
+import type { Outskirts } from "./paesi";
 
 const { PI, sin, cos, min, max, abs, floor, round } = Math;
 /** Quota dei dintorni, in metri. */
-export function outskirts(x: number, z: number) {
+function outskirtsAt(AROUND: Outskirts["AROUND"], x: number, z: number) {
   const { side, step, rows } = AROUND, n = rows.length - 1.001, u = max(0, min(n, (x + side) / step)), v = max(0, min(n, (z + side) / step)), i = floor(u), j = floor(v), a = u - i, c = v - j;
   return ((rows[j][i] * (1 - a) + rows[j][i + 1] * a) * (1 - c) + (rows[j + 1][i] * (1 - a) + rows[j + 1][i + 1] * a) * c) / 10;
 }
-export const OUTSKIRTS = AROUND.side;
 /** Dentro a questo rettangolo il terreno lo disegna già la pista: qui sotto si affonda. */
 interface Hole { readonly x: number; readonly z: number; readonly w: number; readonly h: number }
 /** I monti veri si alzano appena: un po' più alti del vero, se no su un telefono non si vedono. */
 const TALLER = 1.7;
 
-export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: number) => number) {
-  const group = new THREE.Group(), { side, step, rows } = AROUND, keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
+export function createOutskirts(own: Own, { AROUND, FAR_HOUSES, FAR_ROADS, FIELDS, MOUNTAINS }: Outskirts, hole: Hole, edge: (x: number, z: number) => number) {
+  const outskirts = (x: number, z: number) => outskirtsAt(AROUND, x, z), group = new THREE.Group(), { side, step, rows } = AROUND, keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; };
   const std = (o: THREE.MeshStandardMaterialParameters) => keep(new THREE.MeshStandardMaterial({ roughness: 1, ...o }));
 
   // --- Terreno: campi, prati, arato, e le strade sopra ---
@@ -36,10 +35,11 @@ export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: numbe
     c.setTransform(1, 0, 0, 1, 0, 0); grain(c, size, size, 31, 2200, 0.06, 0.05);
   }, own);
   const n = rows.length, g = keep(new THREE.PlaneGeometry(1, 1, n - 1, n - 1)), p = g.attributes.position, uv = g.attributes.uv;
+  const under = (x: number, z: number) => { let y = Infinity; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) y = min(y, edge(x + (i * step) / 2, z + (j * step) / 2)); return y; };
   for (let j = 0, i3 = 0; j < n; j++) for (let i = 0; i < n; i++, i3++) {
     const x = -side + i * step, z = -side + j * step, dx = min(x - hole.x, hole.x + hole.w - x), dz = min(z - hole.z, hole.z + hole.h - z), deep = min(dx, dz);
-    // Sul bordo combacia con il terreno della pista; dentro sta sotto.
-    p.setXYZ(i3, x, deep > 0 ? edge(x, z) - 4 : deep === 0 ? edge(x, z) - 0.25 : rows[j][i] / 10 - 0.2, z); uv.setXY(i3, i / (n - 1), 1 - j / (n - 1));
+    // Sul bordo combacia con il terreno della pista; dentro sta sotto, anche alle gobbe e alle conche che una maglia così larga salta.
+    p.setXYZ(i3, x, deep >= step ? under(x, z) - 8 : deep > 0 ? edge(x, z) - 4 : deep === 0 ? edge(x, z) - 0.25 : rows[j][i] / 10 - 0.2, z); uv.setXY(i3, i / (n - 1), 1 - j / (n - 1));
   }
   g.computeVertexNormals();
   group.add(new THREE.Mesh(g, std({ map })));
@@ -84,4 +84,5 @@ export function createOutskirts(own: Own, hole: Hole, edge: (x: number, z: numbe
   }
   return { group, ring, /** Muri con le finestre ripetute: una ogni mezzo giro di disegno. */ coats };
 }
-export const sunk = (x: number, z: number) => { const e = OUTSKIRTS - max(abs(x), abs(z)); return e > 0 ? min(60, 3 + e * 0.12) : 0; };
+/** Quanto si abbassano le colline lontane dove il terreno lo disegnano già i dintorni, larghi `side` per parte. */
+export const sunk = (side: number, x: number, z: number) => { const e = side - max(abs(x), abs(z)); return e > 0 ? min(60, 3 + e * 0.12) : 0; };

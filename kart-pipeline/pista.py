@@ -1,18 +1,19 @@
 """
 Da una mappa vera a una pista di Kartmucia.
 
-    python pista.py <cartella dei dati> [anteprima.png]
+    python pista.py camucia|parterre <cartella dei dati> [anteprima.png]
 
-Nella cartella servono (vedi README.md): mappa.osm, paese.osm, aerea/*.jpg, quote/*.webp.
-Scrive ../bestia-web/src/kart/camucia/{pista,paese}.ts. Metri: x verso est, z verso sud, origine in mezzo al giro.
+Nella cartella servono (vedi README.md): mappa.osm, paese.osm (solo Camucia), aerea/*.jpg, quote/*.webp.
+Scrive ../bestia-web/src/kart/<pista>/{pista,paese}.ts. Metri: x verso est, z verso sud, origine in mezzo al giro.
 """
 import json, math, sys, glob, os, re
 import xml.etree.ElementTree as ET
 import numpy as np
 from PIL import Image, ImageDraw
 
-DATA = sys.argv[1]
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bestia-web", "src", "kart", "camucia")
+NAME, DATA = sys.argv[1], sys.argv[2]
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bestia-web", "src", "kart", NAME)
+STICK = NAME == "parterre"                # un bastone: avanti e indietro sulla stessa strada, con un giro di boa per parte
 
 # --- La pista di Camucia ---------------------------------------------------------------------------------------------
 LAT0, LON0 = 43.2575, 11.9735
@@ -26,6 +27,27 @@ ROUTE = [
 START = (316, -164)                       # il traguardo
 ROUNDS = [(424, -233.8, 9.6, 21.5), (221.2, -456.2, 2.6, 9.5)]   # rotatorie: centro, isola, bordo esterno
 WIDE, TIGHT, WALK = 6.2, 4.3, 1.7         # mezza carreggiata: quanto si vuole, il minimo, e il marciapiede che resta
+MAP = (-280, -240, 560, 440)              # il rettangolo disegnato da vicino: x, z, largo, alto
+GX, GZ, SOFT = (-420, 440), (-420, 400), 28   # quote: fin dove, e su che raggio si lisciano
+WOODS, TRIES, SPACED = ((-60, 490), (-520, -95)), 60000, 6.5   # dove si cercano gli alberi
+FX, FZ = (-4200, 5000), (-6000, 3000)     # le colline in fondo
+TITLE, ABOUT = "Il giro di Camucia: dove passa la pista e quanto è larga.", "Camucia attorno alla pista, e Cortona sulla collina: serve solo a chi disegna."
+
+# --- Il Parterre di Cortona ------------------------------------------------------------------------------------------
+if STICK:
+    LAT0, LON0, SHIFT = 43.2717, 11.9936, (0.0, 0.0)
+    # Il viale dei Giardini Pubblici com'è su OpenStreetMap, da piazza Garibaldi (la Carbonaia) ai campi da tennis.
+    AXIS = [(-451, -260), (-430, -266.5), (-400, -267), (-375, -258), (-348.7, -243.5), (-333, -244.3), (-302.6, -247.3), (-284.5, -246.9), (-263.4, -239.4), (-242, -224.5), (-194.1, -211.5), (-146.3, -198.6),
+            (-94.1, -185.6), (-66.3, -173.5), (-38.5, -142.4), (12.8, -94.9), (204.7, 51.1), (368.2, 177.3), (455.3, 230)]
+    # I giri di boa: centro, isola, bordo esterno. Alla Carbonaia è la rotonda con l'obelisco; quello davanti ai campi da tennis è inventato.
+    ROUNDS = [(-467.5, -240, 5, 16.5), (486, 240, 4.5, 16.5)]
+    LOOP = 10.8                           # a che distanza dal centro si gira
+    START = (-345, -243.7)
+    WIDE, TIGHT = 5.6, 5.0
+    MAP = (-580, -400, 1180, 780); GX, GZ, SOFT = (-700, 720), (-520, 520), 16
+    WOODS, TRIES, SPACED = ((-570, 590), (-390, 370)), 160000, 8.5
+    FX, FZ = (-7000, 4500), (-4500, 7000)
+    TITLE, ABOUT = "Il Parterre di Cortona, avanti e indietro: dove passa la pista e quanto è larga.", "Cortona attorno al Parterre: serve solo a chi disegna."
 STEP = 2.0
 
 MX, MZ = 111320 * math.cos(math.radians(LAT0)), 110574 * 1.00049
@@ -61,7 +83,23 @@ def resample(P, step):
 def smooth(a, k, n=1):
     for _ in range(n): a = sum(np.roll(a, i, 0) for i in range(-k, k + 1)) / (2 * k + 1)
     return a
-C = resample(smooth(resample(rounded(), 0.5), 4, 3), STEP)
+def along(P, step):
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); t = np.linspace(0, s[-1], int(round(s[-1] / step)) + 1)
+    return np.stack([np.interp(t, s, P[:, 0]), np.interp(t, s, P[:, 1])], 1)
+def ease(P, k, n):
+    """Come smooth, ma per una linea aperta: i capi restano fermi."""
+    for _ in range(n): Q = np.vstack([2 * P[0] - P[k:0:-1], P, 2 * P[-1] - P[-2:-k - 2:-1]]); P = sum(Q[i:i + len(P)] for i in range(2 * k + 1)) / (2 * k + 1)
+    return P
+def stick():
+    """Il viale all'andata, il giro attorno a un'isola tenendo la destra, il viale al ritorno, l'altra isola."""
+    axis = ease(along(np.array(AXIS, float), 0.5), 14, 3)
+    def loop(x, z, p):                    # da p attorno al centro, in senso antiorario come in strada, e di nuovo a p
+        a = math.atan2(p[1] - z, p[0] - x); open_ = math.acos(LOOP / math.dist(p, (x, z)))
+        return [(x + LOOP * math.cos(a - t), z + LOOP * math.sin(a - t)) for t in np.linspace(open_, 2 * math.pi - open_, 120)]
+    return axis, np.vstack([axis, loop(*ROUNDS[1][:2], axis[-1]), axis[::-1], loop(*ROUNDS[0][:2], axis[0])])
+if STICK:
+    AX_, C = stick(); C = resample(smooth(resample(C, 0.5), 6, 3), STEP)
+else: C = resample(smooth(resample(rounded(), 0.5), 4, 3), STEP)
 def frame():
     t = np.roll(C, -1, 0) - np.roll(C, 1, 0); t /= np.linalg.norm(t, axis=1)[:, None]
     return t, np.stack([-t[:, 1], t[:, 0]], 1)     # a destra di chi corre
@@ -79,26 +117,45 @@ def free(o, d, reach):
     t = (w[:, 0] * E[:, 1] - w[:, 1] * E[:, 0]) / k; u = (w[:, 0] * d[1] - w[:, 1] * d[0]) / k
     ok = (t > 0) & (u >= 0) & (u <= 1); return min(reach, t[ok].min() if ok.any() else reach)
 spaces = lambda: np.array([[min(free(c, s * n + k * t, 30) for k in (-0.25, 0, 0.25)) for s in (-1, 1)] for c, n, t in zip(C, N, T)])
-# Dove la strada è stretta la pista passa in mezzo alle case, non sulla linea di OpenStreetMap.
-room = spaces()
-side = np.clip((np.minimum(room[:, 1], 7.5) - np.minimum(room[:, 0], 7.5)) / 2, -2, 2)
-C = resample(smooth(C + N * smooth(side, 5, 3)[:, None], 1), STEP)
-C = np.roll(C, -int(np.argmin(np.hypot(C[:, 0] - START[0], C[:, 1] - START[1]))), 0)
+if not STICK:
+    # Dove la strada è stretta la pista passa in mezzo alle case, non sulla linea di OpenStreetMap.
+    room = spaces()
+    side = np.clip((np.minimum(room[:, 1], 7.5) - np.minimum(room[:, 0], 7.5)) / 2, -2, 2)
+    C = resample(smooth(C + N * smooth(side, 5, 3)[:, None], 1), STEP)
+C = np.roll(C, -int(np.argmin(np.hypot(C[:, 0] - START[0], C[:, 1] - START[1]) + (99 * (T[:, 0] < 0) if STICK else 0))), 0)
 T, N = frame()
-room = spaces()
-half = np.clip(room - WALK, TIGHT, WIDE)
-half = np.stack([np.min([np.roll(half[:, j], i) for i in range(-3, 4)], 0) for j in (0, 1)], 1)
-half = smooth(half, 3, 2)
+def reach(c, d, wide):
+    """Fin dove si va da c verso d: il viale e i due slarghi sono un posto solo."""
+    r = 0
+    while r < 40:
+        p = c + d * (r + 0.1)
+        if np.hypot(*(AX_ - p).T).min() > wide and np.hypot(*(C - p).T).min() > wide - 0.3 and all(math.dist(p, o[:2]) > o[3] for o in ROUNDS): break
+        r += 0.1
+    return r
+if STICK:
+    half = np.array([[reach(c, s * n, WIDE) for s in (-1, 1)] for c, n in zip(C, N)])
+    for x, z, _, out in ROUNDS:           # dentro allo slargo la sinistra arriva dall'altra parte dell'isola, non in fondo al viale
+        for i, (c, n) in enumerate(zip(C, N)):
+            w = np.array([x, z]) - c
+            if np.hypot(*w) < out: half[i, 0] = min(half[i, 0], -(w @ n) + math.sqrt(max(0, out * out - (w @ T[i]) ** 2)))
+    half[:, 1] = smooth(np.min([np.roll(half[:, 1], i) for i in (-1, 0, 1)], 0), 1, 2)
+else:
+    room = spaces()
+    half = np.clip(room - WALK, TIGHT, WIDE)
+    half = np.stack([np.min([np.roll(half[:, j], i) for i in range(-3, 4)], 0) for j in (0, 1)], 1)
+    half = smooth(half, 3, 2)
 bend = np.array([math.atan2(T[i - 1][0] * T[(i + 1) % len(T)][1] - T[i - 1][1] * T[(i + 1) % len(T)][0], T[i - 1] @ T[(i + 1) % len(T)]) / (2 * STEP) for i in range(len(T))])
-for j, s in ((0, -1), (1, 1)):           # dentro alla curva non si va oltre il suo centro
-    r = np.where(bend * s > 0.02, 1 / np.maximum(1e-6, bend * s), 99); half[:, j] = np.minimum(half[:, j], np.maximum(3.6, r - 1.5))
-half = smooth(half, 2, 2)
-main = half.copy()
-for x, z, _, out in ROUNDS:              # le rotatorie si fanno da tutte e due le parti
-    for i, (c, n) in enumerate(zip(C, N)):
-        w = np.array([x, z]) - c; along = w @ T[i]; across = w @ n
-        if abs(along) < out and across > 0: half[i, 1] = max(half[i, 1], across + math.sqrt(out * out - along * along))
-half[:, 1] = np.maximum(main[:, 1], smooth(half[:, 1], 2, 2))
+if not STICK:
+    for j, s in ((0, -1), (1, 1)):           # dentro alla curva non si va oltre il suo centro
+        r = np.where(bend * s > 0.02, 1 / np.maximum(1e-6, bend * s), 99); half[:, j] = np.minimum(half[:, j], np.maximum(3.6, r - 1.5))
+    half = smooth(half, 2, 2)
+main = np.minimum(half, WIDE + 1) if STICK else half.copy()
+if not STICK:
+    for x, z, _, out in ROUNDS:              # le rotatorie si fanno da tutte e due le parti
+        for i, (c, n) in enumerate(zip(C, N)):
+            w = np.array([x, z]) - c; along = w @ T[i]; across = w @ n
+            if abs(along) < out and across > 0: half[i, 1] = max(half[i, 1], across + math.sqrt(out * out - along * along))
+    half[:, 1] = np.maximum(main[:, 1], smooth(half[:, 1], 2, 2))
 
 # --- Quote: lisciate, perché il modello del terreno sente anche le case ---
 Z12 = 4096; tiles = {tuple(map(int, re.findall(r"(\d+)_(\d+)\.webp", f)[0])): f for f in glob.glob(f"{DATA}/quote/*.webp")}
@@ -111,9 +168,16 @@ def dem(x, z):
     return (DEM[j, i] * (1 - a) + DEM[j, i + 1] * a) * (1 - b) + (DEM[j + 1, i] * (1 - a) + DEM[j + 1, i + 1] * a) * b
 BASE = dem(*START)
 around = lambda x, z, r: np.mean([dem(x + r * i / 2, z + r * j / 2) for i in range(-2, 3) for j in range(-2, 3)])
-GRID, GX, GZ = 20, (-420, 440), (-420, 400)
+GRID = 20
 gx, gz = range(GX[0], GX[1] + 1, GRID), range(GZ[0], GZ[1] + 1, GRID)
-heights = [[round((around(x + SHIFT[0], z + SHIFT[1], 28) - BASE) * 100) for x in gx] for z in gz]
+heights = [[round((around(x + SHIFT[0], z + SHIFT[1], SOFT) - BASE) * 100) for x in gx] for z in gz]
+
+# Il Parterre è un terrazzo sul fianco della collina: la strada ha una quota sua, in piano da un lato all'altro.
+profile = []
+if STICK:
+    up = ease(np.array([[dem(*p), 0] for p in AX_]), 80, 4)[:, 0]
+    profile = [round((up[int(np.argmin(np.hypot(*(AX_ - c).T)))] - BASE) * 100) for c in C]
+    profile = [int(v) for v in np.round(smooth(np.array(profile, float), 2, 2))]; profile = [v - profile[0] for v in profile]
 
 # --- Case ---
 def simple(p):
@@ -140,7 +204,7 @@ rel = lambda p: (round(p[0] - SHIFT[0], 1), round(p[1] - SHIFT[1], 1))
 town, clash = [], []
 for t, p in houses:
     d = min(near(q) for q in p)
-    if d > 150 or area(p) < (14 if d < 40 else 60): continue
+    if d > 150 or area(p) < (14 if d < 40 else 60) or any(q.get("leisure") == "pitch" and set(r) & set(p) for _, q, r in ways if "leisure" in q): continue
     p = simple(p)
     for _ in range(3):
         over, way = step_back(p) if d < 25 else (0, None)
@@ -165,12 +229,12 @@ for (x, z, t) in nodes.values():
     k = t.get("shop")
     if k in KINDS and "name" not in t and near((x, z)) < 27: NAMES[KINDS[k]] = (KINDS[k], k, *rel((x, z)))
 # Negozi trovati in elenchi pubblici e foto, con il civico: metri dal traguardo e dalla mezzeria contati sui civici vicini di OpenStreetMap.
-for name, k, s, d in [
+for name, k, s, d in [   # solo Camucia
     ("Original Marines", "clothes", 464, 11), ("Rovy Beauty Salon", "beauty", 448, 11), ("Sartoria Silvia", "sewing", 510, -10.5),  # viale Regina Elena 14, 8, 35
     ("Nuccio Hair Stylist", "hairdresser", 1040, 11), ("Alessi", "houseware", 1147, -12),                                       # via XXV Aprile 12/A, 55
     ("La Parrucchieria", "hairdresser", 1172, -11.7), ("Best 4 You", "hairdresser", 142, 24),                                   # via Sandrelli 13, viale Gramsci 65/B
     ("Simone Del Principe", "hairdresser", 352, 10),                                                                            # accanto alla Banca Popolare
-]: i = int(s / STEP) % len(C); NAMES[name] = (name, k, *rel(C[i] + N[i] * d))
+] if not STICK else []: i = int(s / STEP) % len(C); NAMES[name] = (name, k, *rel(C[i] + N[i] * d))
 
 # --- In che via si è: la strada con un nome più vicina alla mezzeria ---
 named = [(t["name"], np.array(p)) for _, t, p in ways if t.get("highway") in WIDTH and t.get("name")]
@@ -191,6 +255,9 @@ for i in range(len(C)):
 ends = [b[0] for b in streets[1:]] + [len(C) * STEP]
 streets = [x for x, e in zip(streets, ends) if e - x[0] > 30]
 streets = [x for k, x in enumerate(streets) if not k or streets[k - 1][1] != x[1]]
+if STICK:                                 # qui contano i nomi che si usano in paese
+    far = lambda k: [i * STEP for i, c in enumerate(C) if math.dist(c, ROUNDS[k][:2]) < 40]
+    streets = [[0, "Parterre"], [round(far(1)[0]), "Campi da tennis"], [round(far(1)[-1]), "Parterre"], [round(far(0)[0]), "Piazza Carbonaia"], [round(far(0)[-1]), "Parterre"]]
 print("vie", streets)
 
 # --- Alberi e prati, dalla foto aerea ---
@@ -220,23 +287,23 @@ def share(m, x, z, r):
     u, v = pix(x, z); k = int(r / 0.435); u, v = int(u), int(v)
     s = m[max(0, v - k):v + k + 1, max(0, u - k):u + k + 1]; return s.mean() if s.size else 0
 rng = np.random.default_rng(7); trees = []
-for _ in range(60000):
-    x, z = rng.uniform(-60, 490), rng.uniform(-520, -95); d = near((x, z))
+for _ in range(TRIES):
+    x, z = rng.uniform(*WOODS[0]), rng.uniform(*WOODS[1]); d = near((x, z))
     if d > 75: continue
     i = int(np.argmin(np.hypot(C[:, 0] - x, C[:, 1] - z))); off = (np.array([x, z]) - C[i]) @ N[i]
-    if -half[i, 0] - 1.6 < off < half[i, 1] + 1.6: continue
+    if -half[i, 0] - 1.6 < off < half[i, 1] + 1.6 or (STICK and d < 13): continue   # al Parterre i filari si mettono a mano
     r = 2.0 if share(wood, x, z, 2.6) > 0.8 else 1.4
     if share(wood, x, z, r) < 0.72 or share(built, x, z, 1.2) > 0: continue
-    if any(math.hypot(x - a, z - b) < (4.6 if d < 30 else 6.5) for a, b, _ in trees): continue
+    if any(math.hypot(x - a, z - b) < (4.6 if d < 30 else SPACED) for a, b, _ in trees): continue
     trees.append((x, z, r))
-lawn = [[1 if share(green, x + SHIFT[0], z + SHIFT[1], 2) > 0.5 else 0 for x in range(-280, 281, 4)] for z in range(-240, 201, 4)]
+lawn = [[1 if share(green, x + SHIFT[0], z + SHIFT[1], 2) > 0.5 else 0 for x in range(MAP[0], MAP[0] + MAP[2] + 1, 4)] for z in range(MAP[1], MAP[1] + MAP[3] + 1, 4)]
 print("alberi", len(trees), "negozi", len(NAMES), "strade", len(roads))
 
 # --- Cortona e le colline in fondo ---
-FAR, FX, FZ = 170, (-4200, 5000), (-6000, 3000)
+FAR = 170
 fx, fz = range(FX[0], FX[1] + 1, FAR), range(FZ[0], FZ[1] + 1, FAR)
 hills = [[round(around(x + SHIFT[0], z + SHIFT[1], 60) - BASE) for x in fx] for z in fz]
-_, cortona = osm(f"{DATA}/paese.osm"); old = []
+cortona = [] if STICK else osm(f"{DATA}/paese.osm")[1]; old = []
 for _, t, p in cortona:
     if "building" not in t or len(p) < 4: continue
     a = area(p[:-1]); x, z = np.mean(p[:-1], 0)
@@ -260,24 +327,25 @@ NOTE = """/**
 """
 os.makedirs(OUT, exist_ok=True)
 with open(f"{OUT}/pista.ts", "w") as f:
-    f.write(NOTE % "Il giro di Camucia: dove passa la pista e quanto è larga.")
+    f.write(NOTE % TITLE)
     f.write("type Row = readonly number[];\n/** Un punto ogni due metri circa: x, z, quanto c'è a sinistra e a destra, e a destra fino a dove arriva la carreggiata senza contare le rotatorie. */\n")
     f.write("export const LINE: readonly Row[] = " + many([[*[round(v, 2) for v in C[i] - SHIFT], *[round(v, 1) for v in half[i]], round(main[i, 1], 1)] for i in range(len(C))], 6) + ";\n")
     f.write("/** Le isole delle rotatorie: x, z, raggio, bordo esterno. */\nexport const ISLANDS: readonly Row[] = " + flat([[round(x - SHIFT[0], 1), round(z - SHIFT[1], 1), r, o] for x, z, r, o in ROUNDS]) + ";\n")
     f.write(f"/** Le quote in centimetri sopra il traguardo: una ogni `step` metri, una riga per ogni z. */\nexport const GROUND: {{ readonly x: number; readonly z: number; readonly step: number; readonly rows: readonly Row[] }} = {{ x: {GX[0]}, z: {GZ[0]}, step: {GRID}, rows: {rows(heights)} }};\n")
+    if STICK: f.write("/** La quota della strada in ogni punto, in centimetri sopra il traguardo: il viale è in piano da un lato all'altro. */\nexport const PROFILE: readonly number[] = " + many(profile, 30) + ";\n")
     f.write("/** Da che metro del giro comincia ogni via. */\nexport const STREETS: readonly (readonly [number, string])[] = " + flat(streets) + ";\n")
 with open(f"{OUT}/paese.ts", "w") as f:
-    f.write(NOTE % "Camucia attorno alla pista, e Cortona sulla collina: serve solo a chi disegna. Alberi e prati ricavati da Esri World Imagery.")
+    f.write(NOTE % (ABOUT + " Alberi e prati ricavati da Esri World Imagery."))
     f.write("type Row = readonly number[];\n/** Altezza e pianta, x e z di fila. */\nexport const HOUSES: readonly Row[] = " + many([[h, *[v for q in p for v in q]] for h, p, _, _ in town], 4) + ";\n")
     f.write("/** Il tetto di ogni casa, nello stesso ordine: a, b, c tegole dalle più chiare alle più scure, p piano chiaro, g piano grigio o lamiera. */\nexport const ROOFS = " + flat(roofs) + ";\n")
     f.write("/** Larghezza e percorso, x e z di fila. */\nexport const ROADS: readonly Row[] = " + many([[w, *[v for q in p for v in q]] for w, p in roads], 4) + ";\n")
     f.write("/** Nome, cos'è, x, z. */\nexport const SHOPS: readonly (readonly [string, string, number, number])[] = " + many(list(NAMES.values()), 3) + ";\n")
     f.write("/** x, z, quanto è grande. */\nexport const TREES: readonly Row[] = " + many([[*rel(t), t[2]] for t in trees]) + ";\n")
-    f.write("/** Dove c'è verde: una casella ogni 4 metri da x -280, z -240. */\nexport const LAWN: readonly string[] = " + rows(["".join(map(str, r)) for r in lawn]) + ";\n")
+    f.write("/** Dove c'è verde: una casella ogni 4 metri da x " + f"{MAP[0]}, z {MAP[1]}" + ". */\nexport const LAWN: readonly string[] = " + rows(["".join(map(str, r)) for r in lawn]) + ";\n")
     f.write(f"/** Le colline, in metri sopra il traguardo. */\nexport const HILLS: {{ readonly x: number; readonly z: number; readonly step: number; readonly rows: readonly Row[] }} = {{ x: {FX[0]}, z: {FZ[0]}, step: {FAR}, rows: {rows(hills)} }};\n")
     f.write("/** Le case di Cortona: x, z, quota, lunga, larga, alta, girata. */\nexport const CORTONA: readonly Row[] = " + many(old, 10) + ";\n")
 
-if len(sys.argv) > 2:
+if len(sys.argv) > 3:
     im = AER.resize((AER.width * 2, AER.height * 2)); d = ImageDraw.Draw(im); P = lambda q: tuple(2 * v for v in pix(*q))
     for h, p, _, _ in town: d.polygon([P((x + SHIFT[0], z + SHIFT[1])) for x, z in p], outline=(255, 220, 0))
     for _, p in clash: d.polygon([P(q) for q in p], outline=(255, 0, 0), width=4)
@@ -285,4 +353,4 @@ if len(sys.argv) > 2:
     d.line([P(c) for c in C], fill=(0, 255, 255), width=2)
     for x, z, r in trees: u, v = P((x, z)); d.ellipse((u - 7, v - 7, u + 7, v + 7), outline=(120, 255, 120), width=2)
     for i in range(0, len(C), 50): d.text(P(C[i]), str(i * 2), fill=(255, 255, 255))
-    im.save(sys.argv[2])
+    im.save(sys.argv[3])

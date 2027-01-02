@@ -6,11 +6,12 @@ import { castShadows, createView } from "@/components/tavolo3d/stage";
 import { SPARK_INK } from "../colori";
 import { framing } from "../inquadratura";
 import { sparkOf, type World, type WorldEvent } from "../mondo";
-import { clamp, ground, locate, spotAt, turnOf } from "../pista";
+import { clamp, turnOf } from "../pista";
 import { createTown } from "./citta";
 import { createThings } from "./cose3d";
 import { createEffects } from "./effetti";
 import { createGarage } from "./kart3d";
+import type { Place } from "./paesi";
 import { Driver } from "./pilota";
 
 /** `giro`: la camera gira attorno alla griglia, prima di cominciare. */
@@ -21,14 +22,15 @@ export interface Scene {
   frame: (now: number, dt: number, events: readonly WorldEvent[], shot: Shot) => void;
   dispose: () => void;
 }
-interface Options { world: World; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
+interface Options { world: World; place: Place; lookOf: (name: string, seat: number) => Look; slow: () => void; lost: () => void }
 
 const { damp, lerp, smoothstep } = THREE.MathUtils;
 const { PI, abs, cos, hypot, max, min, sin } = Math;
 /** Quanto dura il passaggio dal giro attorno alla griglia alla camera di gara (secondi). */
 const SWOOP = 1.5;
 
-export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
+export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, place: where, lookOf, slow, lost }: Options): Scene {
+  const { ground, locate, spotAt } = world.track;
   const own: { dispose: () => void }[] = [];
   let frame = framing(1), zoom = 0;
   const view = createView(el, () => { frame = framing(camera.aspect); lens(); }), { scene, camera, renderer } = view;
@@ -43,7 +45,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   scene.background = null;
   scene.fog = new THREE.FogExp2("#f0cfa4", 0.00022);
   scene.environmentIntensity = 0.45;
-  const town = createTown(own), garage = createGarage(own), things = createThings(own), effects = createEffects(own);
+  const town = createTown(own, world.track, where), garage = createGarage(own), things = createThings(own), effects = createEffects(own);
   scene.add(town.group, effects.group);
   const inks = SPARK_INK.map((c) => new THREE.Color(c)), hot = new THREE.Color("#ffb13a"), blue = new THREE.Color("#7fd4ff");
 
@@ -149,6 +151,11 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     const r = "who" in e ? racers[e.who] : null, mine = r?.k === world.me, near = r ? r.lean.position.distanceTo(camera.position) < 60 : true;
     if (e.type === "botto" && near) { effects.crash(...e.at, e.hard); if (mine) shake = max(shake, 0.5 + e.hard); if (r) r.squash = -0.25 * e.hard; }
     else if (e.type === "urto" && near && r) { const o = racers[e.other].k; effects.crash((r.k.x + o.x) / 2, r.k.y + 0.4, (r.k.z + o.z) / 2, 0.2); if (mine || o === world.me) shake = max(shake, 0.4); }
+    else if (e.type === "frontale" && near && r) {
+      const o = racers[e.other];
+      effects.crash((r.k.x + o.k.x) / 2, r.k.y + 0.5, (r.k.z + o.k.z) / 2, e.hard); r.squash = o.squash = -0.35 * e.hard;
+      if (mine || o.k === world.me) shake = 1.3;
+    }
     else if (e.type === "atterra" && r) { if (near) effects.land(r.k.x, r.k.y, r.k.z, 0.5 + e.hard); r.squash = -0.35 * e.hard - 0.1; if (mine) shake = max(shake, e.hard * 0.7); }
     else if (e.type === "saltello" && r) r.squash = 0.12;
     else if (e.type === "acrobazia" && r) { r.flip = 1; r.d.cheer(); }
@@ -157,7 +164,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
     else if (e.type === "colpito" && r) { if (near && e.what !== "asso" && e.what !== "boccia") effects.splash(r.k.x, r.k.y, r.k.z, e.what === "olio" ? "olio" : "cinghiale"); if (mine) shake = 1.1; }
     else if (e.type === "rotto") effects.splash(...e.at, e.kind);
     else if (e.type === "multa" && r) effects.fire(r.k.x, r.k.y + 2, r.k.z, inks[0], 0, 0);
-    else if (e.type === "arrivo" && r) { const p = spotAt(4); if (near || r.k === world.me) for (const o of [-3, 3]) effects.confetti(p.x + p.tz * o, ground(p.x, p.z), p.z - p.tx * o); }
+    else if (e.type === "arrivo" && r) { const p = spotAt(r.k.start + 4); if (near || r.k === world.me) for (const o of [-3, 3]) effects.confetti(p.x + p.tz * o, ground(p.x, p.z), p.z - p.tx * o); }
   };
 
   const Y = new THREE.Vector3(0, 1, 0), tilt = new THREE.Vector3(), lay = new THREE.Quaternion(), turned = new THREE.Quaternion();

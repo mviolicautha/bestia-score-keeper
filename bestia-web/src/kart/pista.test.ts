@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { HOUSES, ROOFS, SHOPS } from "./camucia/paese";
 import { AHEAD, framing, seen, WIDE } from "./inquadratura";
-import { CRATES, fence, gap, ground, LAP, locate, PADS, raceLine, RAMPS, ROUNDS, spotAt, streetAt } from "./pista";
+import * as parterre from "./parterre/paese";
+import { trackOf } from "./pista";
+
+const { CRATES, fence, gap, ground, LAP, locate, PADS, raceLine, RAMPS, ROUNDS, spotAt, streetAt } = trackOf("camucia");
 
 describe("pista di Camucia", () => {
   it("è un giro chiuso lungo più di un chilometro, sempre abbastanza largo per tre kart", () => {
@@ -32,6 +35,31 @@ describe("pista di Camucia", () => {
     const o = ROUNDS[0], p = { x: o.x + 1, z: o.z };
     fence(p, 0.8);
     expect(Math.hypot(p.x - o.x, p.z - o.z)).toBeCloseTo(o.r + 0.8, 1);
+  });
+});
+
+describe("pista del Parterre", () => {
+  const t = trackOf("parterre");
+  it("va dalla Carbonaia ai campi da tennis e torna sulla stessa strada, girando attorno a un'isola per parte", () => {
+    expect(t.LAP).toBeGreaterThan(2200);
+    expect(t.LAP).toBeLessThan(2400);
+    expect([10, 500, 1000, 1500, 2160].map(t.streetAt)).toEqual(["Parterre", "Parterre", "Campi da tennis", "Parterre", "Piazza Carbonaia"]);
+    expect(t.ROUNDS).toHaveLength(2);
+    const back = (s: number) => { const p = t.spotAt(s); return Math.min(...Array.from({ length: Math.floor(t.LAP) }, (_, k) => t.spotAt(k)).filter((q) => q.tx * p.tx + q.tz * p.tz < -0.9).map((q) => Math.hypot(q.x - p.x, q.z - p.z))); };
+    for (const s of [30, 300, 600, 900]) expect(back(s)).toBeLessThan(1.1);
+  });
+  it("attorno alle boe si gira in senso antiorario, tenendo la destra", () => {
+    for (const [s, o] of [[1000, t.ROUNDS[1]], [2160, t.ROUNDS[0]]] as const) { const p = t.spotAt(s); expect(t.locate(o.x, o.z, p.i).d).toBeLessThan(-8); }
+  });
+  it("il viale è in piano da un lato all'altro, e non ci sono scalini", () => {
+    for (let s = 0; s < t.LAP; s += 7) { const [a, b, c] = [-5, 0, 5].map((d) => { const p = t.spotAt(s, d); return t.ground(p.x, p.z); }); expect(Math.abs(a - c)).toBeLessThan(0.5); const n = t.spotAt(s + 2); expect(Math.abs(t.ground(n.x, n.z) - b)).toBeLessThan(0.25); }
+  });
+  it("strisce, dossi e casse stanno sulla strada; la linea buona tiene la destra e non tocca le isole", () => {
+    for (const o of [...t.PADS, ...t.RAMPS, ...t.CRATES]) { const p = t.spotAt(o.s, o.d); expect(t.fence({ x: p.x, z: p.z }, 0.9, p.i), `${o.s} ${o.d}`).toBeNull(); }
+    for (let s = 0; s < t.LAP; s += 5) { const d = t.raceLine(s), p = t.spotAt(s, d); expect(t.fence({ x: p.x, z: p.z }, 0.9, p.i)).toBeNull(); if (s < 930) expect(d).toBeGreaterThan(1); }
+  });
+  it("nessuna casa entra in strada", () => {
+    for (const h of parterre.HOUSES) for (let i = 1; i < h.length; i += 2) { const q = t.locate(h[i], h[i + 1]), p = t.spotAt(q.s); if (Math.hypot(h[i] - p.x, h[i + 1] - p.z) < 25) expect(q.d > -q.left && q.d < q.right).toBe(false); }
   });
 });
 

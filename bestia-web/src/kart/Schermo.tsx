@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import { coatOf } from "./colori";
 import type { World } from "./mondo";
+import type { Track } from "./pista";
 import { ALL, ITEMS, type ItemId } from "./oggetti";
-import { OUTLINE, streetAt } from "./pista";
 
 export interface Row { id: number; name: string; place: number; time: number; done: boolean; best: number | null; me: boolean }
 /** Una fotografia della gara, per lo schermo. */
@@ -15,7 +15,7 @@ export function hudOf(w: World): Hud {
   const { me } = w;
   return {
     phase: w.phase, count: w.phase === "via" ? Math.min(3, Math.ceil(w.clock)) : 0, place: me.place, lap: me.lap, laps: w.setup.laps, time: Math.floor((me.done ?? w.time) * 10) / 10, kmh: Math.round((Math.abs(me.v) * 3.6) / 2) * 2,
-    item: me.item && { id: me.item, label: ITEMS[me.item].label, icon: ITEMS[me.item].icon, uses: me.uses }, rolling: me.rolling > 0, wrong: me.wrong > 0.8, street: streetAt(me.run), hunted: w.balls.some((b) => b.goal === me.id && b.by !== me.id),
+    item: me.item && { id: me.item, label: ITEMS[me.item].label, icon: ITEMS[me.item].icon, uses: me.uses }, rolling: me.rolling > 0, wrong: me.wrong > 0.8, street: w.track.streetAt(me.spot.s), hunted: w.balls.some((b) => b.goal === me.id && b.by !== me.id),
     rows: w.phase === "fine" ? w.order().map((k) => ({ id: k.id, name: k.name, place: k.place, time: Math.round(w.timeOf(k) * 100) / 100, done: k.done !== null, best: k.laps.length ? Math.min(...k.laps) : null, me: k === me })) : [],
   };
 }
@@ -39,9 +39,12 @@ export function ItemSlot({ hud }: { hud: Hud }) {
   );
 }
 
+/** La pista vista dall'alto: il riquadro, con un margine attorno, e il disegno della strada. */
+export function planOf({ OUTLINE }: Pick<Track, "OUTLINE">, edge = 16) {
+  const xs = OUTLINE.map((p) => p[0]), zs = OUTLINE.map((p) => p[1]), x = Math.min(...xs) - edge, z = Math.min(...zs) - edge, w = Math.max(...xs) - x + edge, h = Math.max(...zs) - z + edge;
+  return { w, h, view: `${x} ${z} ${w} ${h}`, path: `M${OUTLINE.map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join("L")}Z` };
+}
 /** La piantina del giro: un puntino per ognuno, il proprio più grosso. Si muove da sola, senza passare dallo schermo. */
-const xs = OUTLINE.map((p) => p[0]), zs = OUTLINE.map((p) => p[1]), BOX = { x: Math.min(...xs) - 16, z: Math.min(...zs) - 16, w: Math.max(...xs) - Math.min(...xs) + 32, h: Math.max(...zs) - Math.min(...zs) + 32 };
-const PATH = `M${OUTLINE.map(([x, z]) => `${x.toFixed(0)} ${z.toFixed(0)}`).join("L")}Z`;
 export function MiniMap({ world }: { world: World }) {
   const dots = useRef<(SVGCircleElement | null)[]>([]);
   useEffect(() => {
@@ -53,13 +56,15 @@ export function MiniMap({ world }: { world: World }) {
     move();
     return () => cancelAnimationFrame(id);
   }, [world]);
-  const [a, b] = OUTLINE;
+  const { OUTLINE, STARTS, LAP } = world.track, { view, path, w } = planOf(world.track, world.track.twoWay ? 34 : 16);
+  // Una pista più lunga sta nello stesso posto: linee e puntini si ingrossano, se no non si vedono.
+  const k = w / 440;
   return (
-    <svg aria-hidden viewBox={`${BOX.x} ${BOX.z} ${BOX.w} ${BOX.h}`} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
-      <path d={PATH} fill="none" stroke="rgba(10,12,20,.65)" strokeWidth={22} strokeLinejoin="round" />
-      <path d={PATH} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={10} strokeLinejoin="round" />
-      <path d={`M${a[0] + (b[1] - a[1]) * 2} ${a[1] - (b[0] - a[0]) * 2}L${a[0] - (b[1] - a[1]) * 2} ${a[1] + (b[0] - a[0]) * 2}`} stroke="#e0392b" strokeWidth={9} />
-      {[...world.karts].reverse().map((k) => <circle key={k.id} ref={(el) => { dots.current[k.id] = el; }} r={k === world.me ? 17 : 11} fill={coatOf(k.id)} stroke={k === world.me ? "#fff" : "#1a1c26"} strokeWidth={k === world.me ? 6 : 4} />)}
+    <svg aria-hidden viewBox={view} className="h-24 w-auto drop-shadow-[0_1px_3px_rgba(0,0,0,.7)]">
+      <path d={path} fill="none" stroke="rgba(10,12,20,.65)" strokeWidth={22 * k} strokeLinejoin="round" />
+      <path d={path} fill="none" stroke="#fff" strokeOpacity={0.9} strokeWidth={10 * k} strokeLinejoin="round" />
+      {STARTS.map((s) => { const i = Math.round((s / LAP) * OUTLINE.length), [a, b] = [OUTLINE[i], OUTLINE[i + 1]]; return <path key={s} d={`M${a[0] + (b[1] - a[1]) * 2 * k} ${a[1] - (b[0] - a[0]) * 2 * k}L${a[0] - (b[1] - a[1]) * 2 * k} ${a[1] + (b[0] - a[0]) * 2 * k}`} stroke="#e0392b" strokeWidth={9 * k} />; })}
+      {[...world.karts].reverse().map((o) => <circle key={o.id} ref={(el) => { dots.current[o.id] = el; }} r={(o === world.me ? 17 : 11) * k} fill={coatOf(o.id)} stroke={o === world.me ? "#fff" : "#1a1c26"} strokeWidth={(o === world.me ? 6 : 4) * k} />)}
     </svg>
   );
 }

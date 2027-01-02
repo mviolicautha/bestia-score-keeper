@@ -46,3 +46,16 @@ it("con le dita il gas è sempre giù, e durante il conto alla rovescia lo dà i
   c.use();
   expect([c.intent().use, c.intent().use]).toEqual([true, false]);
 });
+
+it("ogni pista ha i suoi giri e i suoi record", () => {
+  saveChoice({ ...DEFAULT, track: "parterre", laps: 5 });
+  expect(loadChoice()).toMatchObject({ track: "parterre", laps: 2 });
+  window.localStorage.setItem("kart:partita", '{"laps":5}');
+  expect(loadChoice()).toMatchObject({ track: "camucia", laps: 5 });
+  for (const [track, time] of [["camucia", 50], ["parterre", 110]] as const) {
+    const w = new World(setupOf({ ...DEFAULT, track, laps: 2, size: 1 }));
+    Object.assign(w.me, { laps: [time, time], done: time * 2, place: 1 });
+    expect(saveResult(w)).toEqual({ lap: true, total: true });
+  }
+  expect(loadTally()).toMatchObject({ laps: { "100": 50, "parterre:100": 110 }, total: { "100-2": 100, "parterre:100-2": 220 } });
+});
