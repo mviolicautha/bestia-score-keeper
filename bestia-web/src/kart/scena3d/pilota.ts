@@ -4,7 +4,7 @@ import { Character3D, type Assets, type ExprId, type Look } from "@/components/t
 import { createBody, mix, WRIST_TO_PALM, type Body, type Stance, type V3 } from "@/components/tavolo3d/inpiedi";
 import { castShadows } from "@/components/tavolo3d/stage";
 import type { Kart } from "../mondo";
-import { WHEEL } from "./kart3d";
+import { WHEEL } from "./garage";
 
 const { damp } = THREE.MathUtils;
 const { sin, cos } = Math;

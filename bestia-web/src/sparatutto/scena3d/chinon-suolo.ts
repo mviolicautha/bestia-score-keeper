@@ -21,7 +21,7 @@ export const ROADS: readonly { wide: number; at: readonly P[] }[] = [
 const EDGE: readonly P[] = [[-62, -18], [-50, -16], [-34, -14], [-33, -3], [-36, 2], [-33, 12], [-29, 19], [-28, 27], [-22, 32], [-8, 37.5], [4, 39], [20, 44], [33, 48], [39, 50], [40, 34], [47, 29], [56, 28], [60, 18], [67.5, -13], [38.6, -21.8], [4, -32.5], [-7, -40.5], [-50.5, -50.5], [-54, -46]];
 const LOT: readonly P[] = [[-42, 48.1], [-49.9, 43.5], [-58.6, 38.3], [-74.2, 30.8], [-96.2, 27.4], [-119.9, 29.7], [-139.3, 37], [-150.2, 43.9], [-137.6, 57.7], [-123.5, 50.4], [-99.5, 45.9], [-89.8, 46.2], [-73.9, 49.7], [-55.2, 58.5]];
 
-const trace = (c: C, pts: readonly P[], shut = true) => { c.beginPath(); pts.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z))); if (shut) c.closePath(); };
+export const trace = (c: C, pts: readonly P[], shut = true) => { c.beginPath(); pts.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z))); if (shut) c.closePath(); };
 /** Una linea dolce che passa vicino ai punti. */
 const flow = (c: C, pts: readonly P[]) => {
   c.beginPath(); c.moveTo(...pts[0]);
@@ -29,7 +29,7 @@ const flow = (c: C, pts: readonly P[]) => {
   c.lineTo(...pts[pts.length - 1]);
 };
 /** Macchie morbide sparse in un rettangolo: `tint` riceve un numero a caso e dà il colore senza opacità. */
-function blots(c: C, seed: number, n: number, [x0, z0, x1, z1]: readonly [number, number, number, number], [small, big]: readonly [number, number], alpha: number, tint: (k: number) => string) {
+export function blots(c: C, seed: number, n: number, [x0, z0, x1, z1]: readonly [number, number, number, number], [small, big]: readonly [number, number], alpha: number, tint: (k: number) => string) {
   const d = dice(seed);
   for (let i = 0; i < n; i++) {
     const s = small + d() ** 2 * (big - small), g = c.createRadialGradient(0, 0, 0, 0, 0, 1), rgb = tint(d()), a = alpha * (0.3 + d() * 0.7);
@@ -38,14 +38,14 @@ function blots(c: C, seed: number, n: number, [x0, z0, x1, z1]: readonly [number
   }
 }
 /** Una crepa: va a zonzo, e ogni tanto si divide. */
-function crack(c: C, d: () => number, x: number, z: number, way: number, n: number, wide: number) {
+export function crack(c: C, d: () => number, x: number, z: number, way: number, n: number, wide: number) {
   c.lineWidth = wide; c.beginPath(); c.moveTo(x, z);
   const more: [number, number, number][] = [];
   for (let i = 0; i < n; i++) { way += (d() - 0.5) * 0.9; x += cos(way) * 0.8; z += sin(way) * 0.8; c.lineTo(x, z); if (d() < 0.12 && n > 8) more.push([x, z, way + (d() < 0.5 ? 1 : -1) * 1.1]); }
   c.stroke();
   for (const [a, b, w] of more) crack(c, d, a, b, w, Math.floor(n / 2), wide * 0.8);
 }
-const SHADE: P = [0.9, -0.63];
+export const SHADE: P = [0.9, -0.63];
 
 /** Tutto visto dall'alto, in metri. `fine`: da vicino, con crepe e strisce; se no è quello che sta lontano. */
 function paint(c: C, far: number, fine: boolean) {
@@ -74,8 +74,11 @@ function paint(c: C, far: number, fine: boolean) {
   for (const r of ROADS) { flow(c, r.at); c.strokeStyle = "#b3aea3"; c.lineWidth = r.wide + 3.4; c.stroke(); }
   c.fillStyle = "#9c968c"; trace(c, LOT); c.fill();
   for (const r of ROADS) { flow(c, r.at); c.strokeStyle = "#8f8b85"; c.lineWidth = r.wide; c.stroke(); c.strokeStyle = "rgba(60,58,58,.13)"; c.lineWidth = r.wide * 0.55; c.stroke(); }
-  if (!fine) return;
-
+  if (fine) paintYard(c);
+}
+/** La piazza: il piazzale, il giardino dei pini e quello della scuola. `alone`: anche le righe delle strade attorno. */
+export function paintYard(c: C, alone = true) {
+  c.lineJoin = c.lineCap = "round";
   // --- Il piazzale ---
   const yard = RING.map(({ at }) => at);
   trace(c, yard); c.fillStyle = "#797f4d"; c.fill();
@@ -139,7 +142,7 @@ function paint(c: C, far: number, fine: boolean) {
   c.fillStyle = "rgba(240,238,232,.75)";
   for (const [x, z, turn, w] of [[-58, 28.5, -0.72, 8], [63.5, 24, TILT, 7.4], [-2, 53, -0.42, 8], [-59, -43, TILT + PI, 6.4]]) { c.save(); c.translate(x, z); c.rotate(-turn); for (let i = 0; i < w; i++) c.fillRect(-1.6, i - w / 2, 3.2, 0.5); c.restore(); }
   c.strokeStyle = "rgba(240,238,232,.55)"; c.lineWidth = 0.13; c.setLineDash([3, 4.5]);
-  for (const r of ROADS.slice(0, 2)) { flow(c, r.at); c.stroke(); }
+  if (alone) for (const r of ROADS.slice(0, 2)) { flow(c, r.at); c.stroke(); }
   c.setLineDash([]);
   // Il buio sotto macchine, tronchi e cassonetti: ci vuole anche quando l'ombra vera non arriva.
   for (const s of SOLIDS) {
@@ -191,23 +194,30 @@ function web(own: Own) {
   return t;
 }
 
-export function createGround(own: Own) {
-  const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; }, detail = fine(own), cracks = web(own);
-  const canvas = (size: number, far: number, near: boolean) => painted(size, size, (c) => { const k = size / (2 * far); c.setTransform(k, 0, 0, k, size / 2, size / 2); paint(c, far, near); }, own);
-  const dressed = (map: THREE.Texture, metres: number) => {
-    const m = keep(new THREE.MeshStandardMaterial({ map, roughness: 0.96 }));
+/** Veste un suolo dipinto con la grana che si vede da vicino. `metres`: quanto è largo il disegno; senza, la grana segue il posto nel mondo e non si vede dove finisce un pezzo e ne comincia un altro. */
+export function createDetail(own: Own) {
+  const detail = fine(own), cracks = web(own);
+  return (map: THREE.Texture, metres?: number, more: THREE.MeshStandardMaterialParameters = {}, /** In GLSL: quanto si vedono le crepe in un posto (`metre`). */ worn = "1.05") => {
+    const m = new THREE.MeshStandardMaterial({ map, roughness: 0.96, ...more });
+    own.push(m);
     m.onBeforeCompile = (s) => {
       s.uniforms.fine = { value: detail }; s.uniforms.web = { value: cracks };
-      s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D fine, web;").replace("#include <map_fragment>", `#include <map_fragment>
-        vec2 metre = vMapUv * ${metres.toFixed(1)};
+      if (!metres) s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vPlace;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlace = vec2(position.x, -position.z);");
+      s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D fine, web;${metres ? "" : "\nvarying vec2 vPlace;"}`).replace("#include <map_fragment>", `#include <map_fragment>
+        vec2 metre = ${metres ? `vMapUv * ${metres.toFixed(1)}` : "vPlace"};
         vec3 near1 = texture2D(fine, metre / 2.3).rgb, near2 = texture2D(fine, metre.yx / 7.1).rgb, wide = texture2D(fine, metre / 31.0).rgb;
         float green = smoothstep(-0.004, 0.03, diffuseColor.g - diffuseColor.r);
         float grit = mix(0.62 + 0.76 * near1.r, 0.34 + 1.5 * near1.g, green) * mix(0.8 + 0.4 * near2.r, 0.5 + 1.1 * near2.g, green);
         float crack = (texture2D(web, mat2(0.958, 0.286, -0.286, 0.958) * metre / 11.0).r - 0.5) * smoothstep(0.38, 0.62, texture2D(fine, metre / 67.0).b) * (1.0 - green);
-        diffuseColor.rgb *= grit * (0.8 + 0.4 * wide.b) * (1.0 + 1.05 * crack);`);
+        diffuseColor.rgb *= grit * (0.8 + 0.4 * wide.b) * (1.0 + ${worn} * crack);`);
     };
     return m;
   };
+}
+
+export function createGround(own: Own) {
+  const group = new THREE.Group(), keep = <T extends { dispose: () => void }>(x: T) => { own.push(x); return x; }, dressed = createDetail(own);
+  const canvas = (size: number, far: number, near: boolean) => painted(size, size, (c) => { const k = size / (2 * far); c.setTransform(k, 0, 0, k, size / 2, size / 2); paint(c, far, near); }, own);
   const sheet = (lines: number[], far: number, skip: (x: number, z: number) => boolean) => {
     const g = keep(new THREE.BufferGeometry()), pos: number[] = [], uv: number[] = [], idx: number[] = [], n = lines.length;
     for (const z of lines) for (const x of lines) { pos.push(x, ground(x, z), z); uv.push(0.5 + x / (2 * far), 0.5 - z / (2 * far)); }
