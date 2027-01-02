@@ -147,6 +147,21 @@ describe("nuova partita", () => {
   });
 });
 
+it("nell'elenco si legge chi ha giocato contro chi e com'è finita, anche nelle partite con il vecchio nome", async () => {
+  const store = new LocalStore();
+  setStoreForTests(store);
+  const old = await store.create("Biliardo del 2/1/2027", first());
+  await store.play(old.id, { type: "resigned", playerId: "p1" }, 1, true);
+  await store.create("La bella", first({ target: 3 }));
+  render(<BiliardoHome />);
+  const done = within(await screen.findByRole("region", { name: "Finite" })).getByRole("link");
+  expect(done).toHaveTextContent(/Anna vs Bruno.*Vince Anna per abbandono/);
+  expect(done).not.toHaveTextContent("Biliardo del");
+  expect(within(screen.getByRole("region", { name: "In corso" })).getByRole("link")).toHaveTextContent(/Anna vs Bruno.*Si arriva a 3.*La bella/);
+  await user.click(screen.getAllByRole("button", { name: "Elimina Anna vs Bruno" })[1]);
+  expect(screen.getByText(/"Anna vs Bruno" verrà eliminata/)).toBeInTheDocument();
+});
+
 describe("in sala", () => {
   it("si tira indietro la stecca e il tiro parte; poi tocca all'altro", async () => {
     const { store, game } = await table();

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Bot, ChevronRight, KeyRound, Plus, Trash2, Tv } from "lucide-react";
 import { NewGame } from "@/biliardo/NuovaPartita";
 import { field } from "@/biliardo/parti";
+import { gameName, RigaPartita } from "@/biliardo/RigaPartita";
 import { Ball } from "@/biliardo/Segnapunti";
 import type { GameInfo } from "@/biliardo/store";
 import { useBiliardoGames } from "@/biliardo/useBiliardo";
@@ -61,7 +62,7 @@ export default function BiliardoHome() {
   const askDelete = (g: GameInfo) =>
     setConfirm({
       title: "Eliminare la partita?",
-      message: `"${g.title}" verrà eliminata per tutti${g.ended ? ", anche dalle statistiche" : ""}. Non si può annullare.`,
+      message: `"${gameName(g)}" verrà eliminata per tutti${g.ended ? ", anche dalle statistiche" : ""}. Non si può annullare.`,
       confirmLabel: "Elimina",
       danger: true,
       onConfirm: () => void remove(g.id),
@@ -144,14 +145,10 @@ function GameRow({ game: g, group, onDelete }: { game: GameInfo; group: string |
   return (
     <li className={`relative rounded-2xl bg-night-800 ring-1 ${g.ended ? "ring-white/5" : "ring-gold-400/30"}`}>
       <Link href={`/biliardo/g/${g.code}`} className="block p-4 pr-12">
-        <span className="block truncate text-lg font-bold">{g.title}</span>
-        <span className="block truncate text-xs text-white/50">
-          {group && `${group} · `}
-          {g.ended ? "Finita" : g.playing === false ? "Guarda" : "Torna al tavolo"} · codice <span className="font-mono">{g.code}</span>
-        </span>
+        <RigaPartita game={g} notes={[group, !g.ended && g.playing === false && "da guardare", !g.ended && `codice ${g.code}`]} />
       </Link>
       {g.mine && (
-        <button onClick={onDelete} aria-label={`Elimina ${g.title}`} className="absolute right-2 top-2 rounded-full p-2 text-white/30 hover:bg-white/10 hover:text-red-400">
+        <button onClick={onDelete} aria-label={`Elimina ${gameName(g)}`} className="absolute right-2 top-2 rounded-full p-2 text-white/30 hover:bg-white/10 hover:text-red-400">
           <Trash2 size={18} />
         </button>
       )}

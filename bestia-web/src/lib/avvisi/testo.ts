@@ -1,3 +1,5 @@
+import { ownTitle, targetText, versus, type Match } from "@/biliardo/incontro";
+
 /** Quello che il database dice di una partita appena creata (push_people in 0027_avvisi.sql). */
 export interface Called {
   title: string | null;
@@ -15,8 +17,19 @@ const GAMES: Record<string, { what: string; url: string }> = {
   sparatutto: { what: "ti aspetta in piazza", url: "/sparatutto/s/" },
 };
 
-export function noticeOf(kind: string, c: Called): Notice {
+const same = (a: string, b: string | null) => a.trim().toLowerCase() === b?.trim().toLowerCase();
+
+/** Del biliardo si dice chi sfida chi e a quanto si gioca: le partite sono tante, e se no gli avvisi sono tutti uguali. */
+function billiards(c: Called, m: Match): Pick<Notice, "title" | "body"> {
+  const mine = m.teams.findIndex((t) => t.split(" e ").some((n) => same(n, c.from)));
+  const title = mine < 0 ? `Biliardo: ${versus(m.teams)}` : `${m.teams[mine]} ${m.teams[mine].includes(" e ") ? "sfidano" : "sfida"} ${m.teams[1 - mine]} a biliardo`;
+  return { title, body: `${[targetText(m.target), c.title && ownTitle(c.title, m.teams), c.group].filter(Boolean).join(" · ")}\nTocca per giocare o guardare` };
+}
+
+/** `match`: chi gioca, solo per il biliardo; se non si è riusciti a saperlo l'avviso resta generico. */
+export function noticeOf(kind: string, c: Called, match?: Match | null): Notice {
   const g = GAMES[kind];
+  if (kind === "biliardo" && match) return { ...billiards(c, match), url: g.url + c.code, tag: `${kind}:${c.code}` };
   return { title: `${c.from ?? "Un amico"} ${g.what}`, body: `${[c.title, c.group].filter(Boolean).join(" · ")}\nTocca per entrare`, url: g.url + c.code, tag: `${kind}:${c.code}` };
 }
 
