@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { Brain } from "./computer";
+import { IDLE, sparkOf, SPARKS, World, type Intent, type Setup, type WorldEvent } from "./mondo";
+import { ALL, draw } from "./oggetti";
+import { LAP, PADS, RAMPS, spotAt, surface, locate } from "./pista";
+
+const dice = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+const GO: Intent = { ...IDLE, gas: true }, DT = 1 / 60;
+const make = (o: Partial<Setup> = {}, names = ["Anna"]) => new World({ racers: names.map((name) => ({ name })), laps: 1, engine: "100", skill: "sveglio", ...o }, dice(5));
+const run = (w: World, seconds: number, want: Intent | ((w: World) => Intent) = GO) => {
+  const out: WorldEvent[] = [];
+  for (let t = 0; t < seconds; t += DT) { w.step(DT, typeof want === "function" ? want(w) : want); out.push(...w.take()); }
+  return out;
+};
+/** Salta il conto alla rovescia e mette il kart a `s` metri dal traguardo. */
+const drop = (w: World, s: number, d = 0, v = 18, who = 0) => {
+  if (w.phase === "via") run(w, 3.5, IDLE);
+  const k = w.karts[who], p = spotAt(s, d), spot = locate(p.x, p.z);
+  Object.assign(k, { x: p.x, z: p.z, y: surface(p.x, p.z, spot), yaw: p.yaw, v, spot, run: s, air: false, vy: 0, boost: 0, pad: 0 });
+  return k;
+};
+const kinds = (e: WorldEvent[]) => e.map((x) => x.type);
+
+describe("partenza", () => {
+  it("prima del via non ci si muove, e il gas a tempo giusto fa partire a razzo", () => {
+    const early = make(), x = early.me.x;
+    run(early, 2, GO);
+    expect(early.me.x).toBe(x);
+    expect(run(early, 1.6, GO).filter((e) => e.type === "turbo")).toEqual([]);
+    const sharp = make(), out = [...run(sharp, 2.7, IDLE), ...run(sharp, 0.9, GO)];
+    expect(out).toContainEqual(expect.objectContaining({ type: "turbo", why: "partenza" }));
+  });
+  it("chi gioca parte dal fondo", () => {
+    expect(make({}, ["Anna", "Bruno", "Carla", "Dino"]).order().map((k) => k.name)).toEqual(["Bruno", "Carla", "Dino", "Anna"]);
+  });
+});
+
+describe("guida", () => {
+  it("volante a destra, kart a destra; i muri tengono dentro", () => {
+    const w = make(), k = drop(w, 30), out = run(w, 0.3, { ...GO, steer: 1 });
+    expect(k.spot.d).toBeGreaterThan(0.2);
+    out.push(...run(w, 2, { ...GO, steer: 1 }));
+    expect(kinds(out)).toContain("botto");
+    expect(k.spot.d).toBeLessThanOrEqual(k.spot.right);
+  });
+  it("derapando si carica il turbo, e lasciando scatta", () => {
+    const w = make(), k = drop(w, 100, 12, 18), turn: Intent = { ...GO, steer: -0.3, drift: true };
+    let level = 0;
+    for (let i = 0; i < 240 && level < 1; i++) { w.step(DT, turn); level = sparkOf(k.charge); }
+    expect(level).toBe(1);
+    w.take();
+    expect(run(w, 0.05, GO)).toContainEqual(expect.objectContaining({ type: "turbo", why: "derapata", level: 1 }));
+    expect(k.boost).toBeGreaterThan(SPARKS[0].boost - 0.1);
+  });
+  it("la striscia dà il turbo, e si va più forte del massimo", () => {
+    const w = make(), p = PADS[0], k = drop(w, p.s - 8, p.d);
+    expect(run(w, 0.8)).toContainEqual(expect.objectContaining({ type: "turbo", why: "striscia" }));
+    expect(k.v).toBeGreaterThan(w.top * 1.1);
+  });
+  it("dalla rampa si vola, e con l'acrobazia si atterra scattando", () => {
+    for (const r of RAMPS) {
+      const w = make(), k = drop(w, r.s - 6, r.d, 21), out: WorldEvent[] = [];
+      for (let i = 0; i < 150; i++) { w.step(DT, { ...GO, drift: k.jumped && k.air && !k.trick }); out.push(...w.take()); }
+      expect(kinds(out)).toEqual(expect.arrayContaining(["volo", "acrobazia", "atterra"]));
+      expect(out).toContainEqual(expect.objectContaining({ type: "turbo", why: "salto" }));
+    }
+  });
+});
+
+describe("oggetti", () => {
+  const give = (w: World, item: (typeof ALL)[number], who = 0) => Object.assign(w.karts[who], { item, uses: 1 });
+  it("una cassa dà un oggetto, che si usa una volta", () => {
+    const w = make(), c = w.crates[1], k = drop(w, c.s - 5, c.d, 12), out = run(w, 2.4, { ...GO, gas: false });
+    expect(kinds(out)).toEqual(expect.arrayContaining(["cassa", "pronto"]));
+    expect(["caffe", "moka"]).toContain(k.item);
+    expect(kinds(run(w, 0.02, { ...GO, use: true }))).toContain("usa");
+  });
+  it("chi prende la boccia gira su sé stesso, chi ha l'asso no", () => {
+    for (const star of [0, 5]) {
+      const w = make({}, ["Anna", "Bruno"]);
+      drop(w, 30); drop(w, 44, 0, 0, 1);
+      w.karts[1].star = star;
+      give(w, "boccia");
+      const hit = run(w, 0.8, (x) => ({ ...IDLE, use: !!x.me.item })).some((e) => e.type === "colpito" && e.who === 1 && e.what === "boccia");
+      expect(hit).toBe(star === 0);
+    }
+  });
+  it("l'autovelox multa solo chi sta davanti", () => {
+    const w = make({}, ["Anna", "Bruno", "Carla"]);
+    drop(w, 60); drop(w, 90, 0, 15, 1); drop(w, 30, 0, 15, 2);
+    run(w, 0.02, IDLE);
+    give(w, "autovelox");
+    expect(run(w, 0.02, { ...IDLE, use: true }).filter((e) => e.type === "multa").map((e) => e.type === "multa" && e.who)).toEqual([1]);
+  });
+  it("il primo trova olio, l'ultimo le cose grosse; da soli solo scatti", () => {
+    const many = (back: number, alone = false) => { const r = dice(9); return new Set(Array.from({ length: 300 }, () => draw(back, r, alone))); };
+    expect([...many(0)].sort()).toEqual(["boccia", "caffe", "olio"]);
+    expect(many(1).has("olio")).toBe(false);
+    expect([...many(1)]).toEqual(expect.arrayContaining(["asso", "autovelox", "cinghiale", "moka"]));
+    expect([...many(0.5, true)].sort()).toEqual(["caffe", "moka"]);
+  });
+});
+
+describe("gara", () => {
+  it("il giro conta solo se è intero: avanti e indietro sul traguardo non vale", () => {
+    const w = make({ laps: 2 }), k = drop(w, -3, 0, 15);
+    run(w, 0.5);
+    k.yaw += Math.PI;
+    run(w, 0.8);
+    k.yaw += Math.PI;
+    run(w, 0.8);
+    expect(k.laps).toEqual([]);
+    k.run = LAP - 5;
+    drop(w, LAP - 5);
+    expect(run(w, 0.6)).toContainEqual(expect.objectContaining({ type: "giro", who: 0, lap: 1 }));
+  });
+  it("il computer finisce il giro in tutte le cilindrate, e a gara finita la classifica torna", () => {
+    for (const engine of ["50", "150"] as const) {
+      const w = make({ engine }, ["Anna", "Bruno", "Carla", "Dino"]), me = new Brain(w.me, "sveglio", dice(3));
+      for (let i = 0; i < 130 * 30 && w.karts.some((k) => k.done === null); i++) w.step(1 / 30, me.think(w, 1 / 30));
+      expect(w.phase).toBe("fine");
+      expect(w.karts.every((k) => k.done !== null && k.done > 35 && k.done < 110)).toBe(true);
+      const times = w.order().map((k) => k.done!);
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+    }
+  });
+});
