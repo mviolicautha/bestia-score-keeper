@@ -61,7 +61,7 @@ const G = 9.81;
 const SLIDE = 0.2, ROLL = 0.0135, TWIST = 11;
 /** Rimbalzi: tra bilie e sulle sponde, che ai colpi forti rendono meno. */
 const BOUNCE = 0.95, CUSHION = 0.84, CUSHION_LOSS = 0.032, CUSHION_MIN = 0.58, CUSHION_GRIP = 0.16;
-/** Dopo la sponda resta poco del rotolamento verso di lei: il bordo lo frena. */
+/** Dopo la sponda resta poco del rotolamento verso di lei: il bordo lo frena. Vale per chi ci arriva rotolando. */
 const ROLL_BACK = -0.3;
 const STILL = 0.006;
 /** Quando resta solo una bilia che gira su sé stessa non succede più niente: dopo questi passi il tiro è finito. */
@@ -241,10 +241,11 @@ function bounce(b: Body, [px, py]: Point, [qx, qy]: Point): number {
   b.vx += nx * speed * (1 + back) + tx * push;
   b.vy += ny * speed * (1 + back) + ty * push;
   b.wz -= (2.5 * push) / R;
-  // Il rotolamento verso la sponda gira attorno alla tangente.
-  const spin = b.wx * tx + b.wy * ty;
-  b.wx += tx * spin * (ROLL_BACK - 1);
-  b.wy += ty * spin * (ROLL_BACK - 1);
+  // Il rotolamento verso la sponda gira attorno alla tangente. L'attrito del bordo frena in proporzione al colpo: una bilia
+  // che arriva piano ma gira forte (ha appena dato la sua velocità a un'altra) si tiene quasi tutto il suo giro.
+  const spin = b.wx * tx + b.wy * ty, stop = ((1 - ROLL_BACK) * speed) / R, full = spin * (1 - ROLL_BACK), lost = full > stop ? stop : full < -stop ? -stop : full;
+  b.wx -= tx * lost;
+  b.wy -= ty * lost;
   return speed;
 }
 

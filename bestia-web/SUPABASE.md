@@ -89,6 +89,8 @@ Poi, sempre nel SQL Editor, esegui anche gli altri script in [`supabase/migratio
   biliardo funziona lo stesso ma solo su un dispositivo (ci si passa il telefono) e contro il computer.
 - `0027_avvisi.sql`: gli **avvisi sul telefono** quando parte una partita della compagnia. Da solo non basta: serve anche
   il segreto su Vercel (passo 7). Finché manca uno dei due tutto il resto funziona come prima.
+- `0028_biliardo_chat.sql`: la **chat** dentro la partita di biliardo, per chi gioca e chi guarda. Va dopo la `0026`. Finché
+  non lo esegui, il bottone della chat non compare e il biliardo funziona come prima.
 
 ## 4. Copia URL e chiave pubblica
 Vai in **Project Settings → API Keys** (o **Data API**) e copia:
