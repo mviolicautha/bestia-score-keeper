@@ -1,7 +1,7 @@
 /** Chi è mosso dal computer: cerca qualcuno, si arma, si ripara quando è messo male e spara con la mira che ha. */
-import { clamp, clear, floor, Paths, turnOf, walkable } from "./arena";
+import { clamp, turnOf, type Paths } from "./arena";
 import { LOB, WEAPONS, type WeaponId } from "./armi";
-import { chest, still, type Fighter, type Intent, type Pad, type World } from "./mondo";
+import { still, type Fighter, type Intent, type Pad, type World } from "./mondo";
 
 export type Skill = "scarso" | "sveglio" | "cecchino";
 export const SKILLS: Record<Skill, { label: string; about: string; /** Secondi per accorgersi, errore di mira (radianti), giri al secondo della mira (rad/s). */ react: number; miss: number; turn: number; /** Quanto spesso schiva. */ dodge: number }> = {
@@ -14,7 +14,6 @@ const RANGE: Record<WeaponId, number> = { pistola: 9, doppietta: 4, mitra: 10, b
 const { hypot, atan2, max, min, sign, exp } = Math;
 
 export class Brain {
-  private readonly paths = new Paths();
   private foe: Fighter | null = null;
   /** Da quanto lo vede, e da quanto no. */
   private seen = 0;
@@ -30,7 +29,7 @@ export class Brain {
   private dodge = false;
   private stuck = 0;
   private pitch = 0;
-  constructor(private readonly skill: Skill, private readonly random: () => number) {
+  constructor(private readonly paths: Paths, private readonly skill: Skill, private readonly random: () => number) {
     this.look = random() * 0.3;
   }
   reset() {
@@ -53,7 +52,7 @@ export class Brain {
       if (d > 4 && off > 1.25 && o !== this.foe) continue;
       // Chi è già nel mirino resta un po' preferito.
       const worth = d * (0.7 + o.hp / 300) * (o === this.foe ? 0.75 : 1);
-      if (worth < best && clear(chest(f, 1.5), chest(o, 1.3))) { best = worth; pick = o; }
+      if (worth < best && w.arena.clear(w.chest(f, 1.5), w.chest(o, 1.3))) { best = worth; pick = o; }
     }
     if (pick) {
       if (pick !== this.foe || this.lost > 0.6) this.seen = 0;
@@ -94,7 +93,7 @@ export class Brain {
     const foe = this.foe, sees = !!foe && this.lost < 0.3;
     if (sees) this.seen += dt;
     let wx = 0, wz = 0, face = f.yaw, tilt = 0;
-    const path = this.paths.next(f), toPad = this.pad && walkable(f, this.pad, 0.36);
+    const path = this.paths.next(f), toPad = this.pad && w.arena.walkable(f, this.pad, 0.36);
     if (this.pad && toPad) { wx = this.pad.x - f.x; wz = this.pad.z - f.z; }
     else if (path) [wx, wz] = path;
     const far = hypot(wx, wz) || 1;
@@ -106,7 +105,7 @@ export class Brain {
       face = atan2(dx, dz);
       // Con la granata si mira ai piedi, un po' più su per quanto cade.
       const drop = lob ? (LOB.gravity * (d / LOB.speed) ** 2) / 2 - 1.6 * (d / LOB.speed) : 0;
-      tilt = atan2((lob ? 0.3 : 1.2) + drop - 1.38 + floor(foe.x, foe.z) - floor(f.x, f.z), d);
+      tilt = atan2((lob ? 0.3 : 1.2) + drop - 1.38 + w.arena.floor(foe.x, foe.z) - w.arena.floor(f.x, f.z), d);
       // All'inizio la mira balla, poi si assesta.
       const loose = s.miss * (1 + 1.6 * exp(-this.seen * 1.5)) * (hypot(foe.vx, foe.vz) > 2 ? 1.35 : 1);
       face += this.missX * loose;

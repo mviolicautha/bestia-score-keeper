@@ -3,10 +3,10 @@ import * as THREE from "three";
 import type { Assets, Look } from "@/components/tavolo3d/characters3d";
 import { createPacer } from "@/components/tavolo3d/ritmo";
 import { createView } from "@/components/tavolo3d/stage";
-import { cast, floor } from "../arena";
 import { HP, TEAMS, type Fighter, type World, type WorldEvent } from "../mondo";
 import { createArms } from "./armi3d";
 import { painted } from "./batch";
+import { createCamucia } from "./chinon";
 import { createEffects } from "./effetti";
 import { createSquare } from "./piazza";
 import { Shooter } from "./tiratore";
@@ -24,6 +24,7 @@ const FRIEND = "#69f0ae", FOE = "#ff6b6b", ME = "#ffd54a";
 
 const UP = new THREE.Vector3(0, 1, 0), slant = new THREE.Vector3();
 export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets, { world, lookOf, slow, lost }: Options): Scene {
+  const { cast, floor } = world.arena;
   const own: { dispose: () => void }[] = [];
   const shape = () => {
     // In verticale lo schermo è stretto: la camera sta più indietro e quasi dietro alla testa.
@@ -34,12 +35,14 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   };
   const view = createView(el, () => shape()), { scene, camera, renderer } = view;
   view.light("bassa");
+  const square = world.setup.map === "chinon" ? createCamucia(own) : createSquare(own), { fog, far, env } = square.air;
   camera.near = 0.08;
-  camera.far = 160;
+  camera.far = far;
   scene.background = null;
-  scene.fog = new THREE.Fog("#f3b98c", 30, 120);
-  scene.environmentIntensity = 0.42;
-  const square = createSquare(own), arms = createArms(own), effects = createEffects(own);
+  scene.fog = new THREE.Fog(fog[0], fog[1], fog[2]);
+  scene.environmentIntensity = env;
+  if ("mirror" in square) scene.environment = square.mirror(renderer);
+  const arms = createArms(own), effects = createEffects(own, floor);
   scene.add(square.group, effects.group);
 
   // Un cerchio ai piedi dice subito da che parte sta.
@@ -48,7 +51,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
   const friend = (f: Fighter) => f === world.me || !world.foes(world.me, f);
   const inkOf = (f: Fighter) => (world.setup.mode === "squadre" ? TEAMS[f.team].color : f === world.me ? ME : FOE);
   const people = world.fighters.map((f) => {
-    const s = new Shooter(arms), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
+    const s = new Shooter(arms, floor), m = new THREE.MeshBasicMaterial({ color: inkOf(f), transparent: true, opacity: 0.75, depthWrite: false }), ring = new THREE.Mesh(halo, m);
     own.push(m);
     ring.position.y = 0.02;
     scene.add(s.group, ring);
@@ -235,7 +238,7 @@ export function createScene(el: HTMLElement, names: HTMLElement, assets: Assets,
       if (s) m.position.set(s.x, s.y, s.z);
     });
     effects.update(dt);
-    square.update(v.set(world.me.x, 0, world.me.z));
+    square.update(v.set(world.me.x, 0, world.me.z), camera);
   };
 
   view.resize();

@@ -51,3 +51,12 @@ it("tutti contro tutti: cambiano i traguardi, e si può comandare un altro", asy
   await user.click(screen.getByRole("button", { name: "In piazza!" }));
   expect(loadChoice()).toMatchObject({ mode: "tutti", goal: 25, people: [{ name: "Carla" }, { name: "Anna" }] });
 });
+
+it("si sceglie la piazza, e la volta dopo si ritrova", async () => {
+  render(<ShooterHome />);
+  const piazze = within(await screen.findByRole("radiogroup", { name: "In che piazza" }));
+  expect(piazze.getByRole("radio", { name: /Repubblica/ })).toBeChecked();
+  await user.click(piazze.getByRole("radio", { name: /Château-Chinon/ }));
+  await user.click(screen.getByRole("button", { name: "In piazza!" }));
+  expect(loadChoice().map).toBe("chinon");
+});

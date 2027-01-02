@@ -43,7 +43,7 @@ it("messaggi rotti o di un'altra versione non fanno danni", () => {
   let hear!: (t: string) => void;
   const got: Msg[] = [], quiet = vi.spyOn(console, "error").mockImplementation(() => {});
   createWire("a", "X", (_, h) => { hear = h; return { up: true, send() {}, close() {} }; }, (_, m) => got.push(m));
-  for (const t of ["boh", "null", '{"v":9,"f":"b","s":"1","to":null,"l":[{"k":"x"}]}', '{"v":1,"f":"b","s":"1","to":null,"l":[null,{"k":"bene"}]}']) hear(t);
+  for (const t of ["boh", "null", '{"v":9,"f":"b","s":"1","to":null,"l":[{"k":"x"}]}', '{"v":2,"f":"b","s":"1","to":null,"l":[null,{"k":"bene"}]}']) hear(t);
   expect(got).toEqual([{ k: "bene" }]);
   quiet.mockRestore();
 });

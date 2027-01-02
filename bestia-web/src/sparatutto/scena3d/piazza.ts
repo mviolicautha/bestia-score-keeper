@@ -1,19 +1,16 @@
 /**
  * Piazza della Repubblica a Cortona, al tramonto: il Palazzo Comunale con la scalinata, la torre dell'orologio sopra via
- * Roma, la loggetta rialzata. Muri e ripari stanno dove li mette arena.ts; qui si vestono, con lo stesso tratto del resto.
+ * Roma, la loggetta rialzata. Muri e ripari stanno dove li mette mappe/repubblica.ts; qui si vestono, con lo stesso tratto del resto.
  */
 import * as THREE from "three";
-import { FOOT, ground, RING, SOLIDS, STAIR, type Solid } from "../arena";
-import { REACH, STEP } from "../quote";
-import { Batch, dice, painted, type Own } from "./batch";
+import type { Solid } from "../arena";
+import { FOOT, ground, RING, SOLIDS, STAIR, type What } from "../mappe/repubblica";
+import { REACH, STEP } from "../mappe/repubblica-quote";
+import { at, Batch, box, dice, lathe, mesh, painted, type Own } from "./batch";
 import { ATLAS, atlas, CELLS, HOUSES, type Cell, type Wall } from "./case";
 
 const { PI, sin, cos, min } = Math;
 type C = CanvasRenderingContext2D;
-const at = (x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) =>
-  new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")), new THREE.Vector3(sx, sy, sz));
-const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
-const lathe = (pts: readonly (readonly [number, number])[], n = 28) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), n);
 
 /** Macchie e grana, perché niente sia di un colore solo. */
 export function grain(c: C, w: number, h: number, seed: number, n: number, dark = 0.07, light = 0.05) {
@@ -153,13 +150,6 @@ export function createSquare(own: Own) {
 
   // --- Muri tirati su dalla pianta ---
   type P = readonly [number, number];
-  const mesh = (pos: number[], uv: number[]) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-    g.computeVertexNormals();
-    return g;
-  };
   /** Un rettangolo di muro da `p` a `q` (si guarda da fuori con `p` a sinistra). */
   const quad = ([ax, az]: P, [bx, bz]: P, y0: number, y1: number, [u0, v0, u1, v1]: readonly [number, number, number, number]) =>
     mesh([ax, y0, az, bx, y0, bz, bx, y1, bz, ax, y0, az, bx, y1, bz, ax, y1, az], [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1]);
@@ -324,7 +314,7 @@ export function createSquare(own: Own) {
 
   // --- Ripari ---
   let stall = 0;
-  const wear: Record<Solid["what"], (s: Solid, w: number, d: number, L: (x: number, y: number, z: number, ry?: number, rx?: number, rz?: number, sx?: number, sy?: number, sz?: number) => THREE.Matrix4) => void> = {
+  const wear: Record<What, (s: Solid, w: number, d: number, L: (x: number, y: number, z: number, ry?: number, rx?: number, rz?: number, sx?: number, sy?: number, sz?: number) => THREE.Matrix4) => void> = {
     spalletta(s, w, d, L) {
       b.add(rock, box(w, s.y1 - 0.1, d + 0.01), L(0, (s.y1 - 0.1) / 2, 0));
       b.add(stone, box(w + 0.12, 0.12, d + 0.02), L(0, s.y1 - 0.05, 0));
@@ -447,6 +437,8 @@ export function createSquare(own: Own) {
 
   return {
     group, sun,
+    /** L'aria: colore, inizio e fine della foschia; fin dove si vede; quanto contano i riflessi. */
+    air: { fog: ["#f3b98c", 30, 120], far: 160, env: 0.42 } as const,
     /** Le ombre si disegnano attorno a chi gioca. */
     update(me: THREE.Vector3) {
       // A passi, se no il bordo delle ombre trema.

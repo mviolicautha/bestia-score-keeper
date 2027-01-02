@@ -1,10 +1,11 @@
 import { expect, it } from "vitest";
+import { MAPS } from "../mappe";
 import { still, type Intent, type WorldEvent } from "../mondo";
 import type { Msg, Wire } from "./filo";
 import { write } from "./pacco";
 import { Session, type Rules, type Saved } from "./stanza";
 
-const RULES: Rules = { mode: "squadre", size: 4, goal: 50, minutes: 10, skill: "sveglio" };
+const RULES: Rules = { map: "repubblica", mode: "squadre", size: 4, goal: 50, minutes: 10, skill: "sveglio" };
 function dice(seed: number) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
@@ -124,6 +125,18 @@ it("i colpi di chi non è l'arbitro contano, e i punti sono uguali per tutti", (
   expect(score(a)[1] + score(a)[2]).toBeGreaterThan(0);
   const sum = (k: number[]) => k.reduce((x, y) => x + y, 0);
   for (const p of [b, c]) expect(Math.abs(sum(score(p)) - sum(score(a)))).toBeLessThanOrEqual(1);
+});
+
+it("la piazza la sceglie uno, e tutti giocano in quella", () => {
+  const { bar, a, b, c } = trio();
+  b.s.setRules({ map: "chinon" });
+  bar.run(0.5);
+  c.s.begin();
+  bar.run(6);
+  for (const p of [a, b, c]) {
+    expect(p.w.arena).toBe(MAPS.chinon.arena);
+    expect(p.w.phase).toBe("gioco");
+  }
 });
 
 it("l'arbitro va in crash: la partita continua da dov'era, lui torna e ritrova il suo personaggio", () => {

@@ -1,10 +1,13 @@
 /** Cosa si è scelto per la partita, chi c'è in campo e com'è andata finora. Tutto su questo dispositivo. */
 import { isEmpty, normalize, type CharacterConfig } from "@/lib/avatar/catalog";
 import { SKILLS, type Skill } from "./computer";
+import { MAP_IDS, type MapId } from "./mappe";
 import type { Mode, Setup, Team, World } from "./mondo";
 
 export interface Person { name: string; /** Il personaggio del profilo, se si conosce. */ character?: CharacterConfig | null; team?: Team }
 export interface Choice {
+  /** In che piazza ci si sfida. */
+  map: MapId;
   mode: Mode;
   /** Il primo sei tu. */
   people: Person[];
@@ -16,7 +19,7 @@ export interface Choice {
 }
 export const SIZES = [2, 4, 6, 8] as const, MAX = 8, MINUTES = [3, 5, 10] as const;
 export const GOALS: Record<Mode, readonly number[]> = { squadre: [15, 30, 50], tutti: [10, 15, 25] };
-export const DEFAULT: Choice = { mode: "squadre", people: [], size: 6, goal: 30, minutes: 5, skill: "sveglio" };
+export const DEFAULT: Choice = { map: "repubblica", mode: "squadre", people: [], size: 6, goal: 30, minutes: 5, skill: "sveglio" };
 
 /** I clienti del bar: riempiono i posti vuoti, ognuno con il suo vestito. */
 export const REGULARS: readonly Person[] = [
@@ -50,7 +53,7 @@ export function lineup({ people, size, mode }: Pick<Choice, "people" | "size" | 
   }
   return out;
 }
-export const setupOf = (c: Choice): Setup => ({ mode: c.mode, goal: c.goal, seconds: c.minutes * 60, skill: c.skill, fighters: lineup(c).map(({ name, team }) => ({ name, team })) });
+export const setupOf = (c: Choice): Setup => ({ map: c.map, mode: c.mode, goal: c.goal, seconds: c.minutes * 60, skill: c.skill, fighters: lineup(c).map(({ name, team }) => ({ name, team })) });
 
 const KEY = "sparatutto:partita", TALLY = "sparatutto:conti";
 const read = (key: string): unknown => {
@@ -75,7 +78,7 @@ export function loadChoice(): Choice {
   const people = (Array.isArray(c.people) ? c.people : []).filter((p): p is Person => typeof p?.name === "string" && !!p.name.trim()).slice(0, MAX)
     .map(({ name, character, team }) => ({ name, character: isEmpty(normalize(character)) ? null : normalize(character), ...((team === 0 || team === 1) && { team }) }));
   return {
-    mode, people, size: one(SIZES, c.size, DEFAULT.size), goal: one(GOALS[mode], c.goal, GOALS[mode][1]), minutes: one(MINUTES, c.minutes, DEFAULT.minutes),
+    map: one(MAP_IDS, c.map, DEFAULT.map), mode, people, size: one(SIZES, c.size, DEFAULT.size), goal: one(GOALS[mode], c.goal, GOALS[mode][1]), minutes: one(MINUTES, c.minutes, DEFAULT.minutes),
     skill: one(Object.keys(SKILLS) as Skill[], c.skill, DEFAULT.skill),
   };
 }

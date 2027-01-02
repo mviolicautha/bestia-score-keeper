@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { BASES, blocked, cast, clear, floor, FOOT, ground, inside, Paths, place, push, SPAWNS, STAIR, type Vec } from "./arena";
+import { place, type Vec } from "./arena";
 import { WEAPONS } from "./armi";
 import type { Skill } from "./computer";
+import { MAP_IDS, MAPS, type MapId } from "./mappe";
+import { FOOT, REPUBBLICA, STAIR } from "./mappe/repubblica";
 import { HP, RESPAWN, SAFE, still, World, type Intent, type Mode, type WorldEvent } from "./mondo";
 
+const { blocked, cast, clear, floor, ground, push } = REPUBBLICA;
 /** Numeri a caso sempre uguali. */
 function dice(seed: number) {
   let s = seed;
   return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 }
 const NAMES = ["Anna", "Bruno", "Carla", "Dino", "Elio", "Fabio", "Gina", "Ugo"];
-const make = (n: number, mode: Mode = "tutti", o: { goal?: number; seconds?: number; skill?: Skill; seed?: number } = {}) =>
-  new World({ mode, fighters: NAMES.slice(0, n).map((name, i) => ({ name, team: (i % 2) as 0 | 1 })), goal: o.goal ?? 15, seconds: o.seconds ?? 300, skill: o.skill ?? "sveglio" }, dice(o.seed ?? 7));
+const make = (n: number, mode: Mode = "tutti", o: { goal?: number; seconds?: number; skill?: Skill; seed?: number; map?: MapId } = {}) =>
+  new World({ mode, map: o.map, fighters: NAMES.slice(0, n).map((name, i) => ({ name, team: (i % 2) as 0 | 1 })), goal: o.goal ?? 15, seconds: o.seconds ?? 300, skill: o.skill ?? "sveglio" }, dice(o.seed ?? 7));
 const DT = 1 / 60;
 function run(w: World, seconds: number, mine: Partial<Intent> | ((w: World) => Partial<Intent>) = {}) {
   const seen: WorldEvent[] = [];
@@ -43,12 +46,12 @@ function at(w: World, y = 1.15): Partial<Intent> {
 }
 
 describe("piazza", () => {
-  it("si entra in campo dove c'è posto, e da ogni ingresso si arriva a tutti gli altri", () => {
-    const paths = new Paths();
-    for (const [x, z] of [...SPAWNS, ...BASES.flat(), ...make(2).pads.map((p) => [p.x, p.z] as const)]) {
+  it.each(MAP_IDS)("%s: si entra in campo dove c'è posto, e da ogni ingresso si arriva a tutti gli altri", (map) => {
+    const { bases, blocked, pads, paths: routes, spawns } = MAPS[map].arena, paths = routes();
+    for (const [x, z] of [...spawns, ...bases.flat(), ...pads.map(([, x, z]) => [x, z] as const)]) {
       expect(blocked(x, z, 0.4), `${x},${z}`).toBe(false);
       paths.aim([{ x, z }]);
-      for (const [a, b] of SPAWNS) expect(paths.steps({ x: a, z: b })).toBeLessThan(Infinity);
+      for (const [a, b] of spawns) expect(paths.steps({ x: a, z: b }), `${a},${b} -> ${x},${z}`).toBeLessThan(Infinity);
     }
   });
   it("le facciate fermano i colpi, le transenne no, il banco solo in basso", () => {
@@ -79,6 +82,22 @@ describe("piazza", () => {
     expect(Math.hypot(p.x + 10, p.z - 8.6)).toBeCloseTo(0.85);
     expect(push(q, 0.35)).toBe(true);
     expect(blocked(q.x, q.z, 0.34)).toBe(false);
+  });
+});
+
+describe("piazza Château-Chinon", () => {
+  const { cast, clear, floor } = MAPS.chinon.arena, from = (x: number, y: number, z: number): Vec => [x, floor(x, z) + y, z];
+  it("oltre il cofano di una macchina si spara, oltre l'abitacolo no", () => {
+    // La prima della fila sotto la scuola media: muso a settentrione.
+    const nose = place({ x: -29, z: -41.3, turn: -0.29 }, 0, -1.5), back = place({ x: -29, z: -41.3, turn: -0.29 }, 0, 0.6);
+    const across = ([x, z]: readonly [number, number], y: number) => clear(from(x - 1.4, y, z), from(x + 1.25, y, z));
+    expect([across(nose, 1.25), across(nose, 0.6), across(back, 1.25)]).toEqual([true, false, false]);
+  });
+  it("le ringhiere non fermano i colpi, la facciata della scuola sì", () => {
+    expect(cast(from(-60, 1.4, 12), [-0.9, 0.1, 0.43], 50)).toBe(50);
+    const far = cast(from(18, 2, -24), [0.28, 0.02, -0.96], 50);
+    expect(far).toBeGreaterThan(15);
+    expect(far).toBeLessThan(26);
   });
 });
 
@@ -185,8 +204,8 @@ describe("partita", () => {
 });
 
 describe("computer", () => {
-  it.each(["tutti", "squadre"] as const)("%s: le partite finiscono, tutti si danno da fare e nessuno esce dalla piazza", (mode) => {
-    const w = make(8, mode, { goal: mode === "tutti" ? 10 : 25, seed: 11 });
+  it.each(MAP_IDS.flatMap((map) => (["tutti", "squadre"] as const).map((mode) => [map, mode] as const)))("%s, %s: le partite finiscono, tutti si danno da fare e nessuno esce dalla piazza", (map, mode) => {
+    const w = make(8, mode, { goal: mode === "tutti" ? 10 : 25, seed: 11, map }), { inside } = w.arena;
     const me: Vec[] = [];
     for (let t = 0; t < 303 && w.phase !== "fine"; t += 1 / 30) {
       w.step(1 / 30, still());
@@ -200,7 +219,8 @@ describe("computer", () => {
     expect(w.phase).toBe("fine");
     expect(w.fighters.slice(1).every((f) => f.shots > 5)).toBe(true);
     expect(w.fighters.reduce((n, f) => n + f.kills, 0)).toBeGreaterThan(10);
-  });
+    // Cinque minuti di partita tutti d'un fiato: con il computer occupato ci vuole un po'.
+  }, 20_000);
   it("chi è più bravo vince contro chi è scarso", () => {
     const hit = (skill: Skill) => {
       let shots = 0, hits = 0;

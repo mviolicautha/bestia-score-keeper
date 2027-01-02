@@ -32,10 +32,10 @@ describe("chi scende in campo", () => {
 describe("salvataggi", () => {
   it("si ritrova l'ultima scelta; roba rotta si ignora", () => {
     expect(loadChoice()).toEqual(DEFAULT);
-    const mine = { ...DEFAULT, mode: "tutti" as const, goal: 25, size: 4, people: [{ name: "Anna", character: null }] };
+    const mine = { ...DEFAULT, map: "chinon" as const, mode: "tutti" as const, goal: 25, size: 4, people: [{ name: "Anna", character: null }] };
     saveChoice(mine);
     expect(loadChoice()).toEqual(mine);
-    window.localStorage.setItem("sparatutto:partita", JSON.stringify({ mode: "boh", goal: 7, size: 99, people: [{ name: 3 }, null, { name: "Bruno", team: 5 }] }));
+    window.localStorage.setItem("sparatutto:partita", JSON.stringify({ map: "venezia", mode: "boh", goal: 7, size: 99, people: [{ name: 3 }, null, { name: "Bruno", team: 5 }] }));
     expect(loadChoice()).toEqual({ ...DEFAULT, people: [{ name: "Bruno", character: null }] });
     window.localStorage.setItem("sparatutto:partita", "{rotto");
     expect(loadChoice()).toEqual(DEFAULT);
